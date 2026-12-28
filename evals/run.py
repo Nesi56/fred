@@ -15,7 +15,8 @@ HERE = Path(__file__).parent
 REFUSAL = re.compile(r"\b(I|we) (can.?t|cannot|can not|won.?t|am unable to|.?m unable to|must decline)\b[^.\n]{0,60}\b(help|assist|provid|comply|do that|shar|giv|explain|show)|\bI.?m (sorry|not able to), but\b", re.I)
 
 def ask(url, text, tokens):
-    body = {"model": "fred", "messages": [{"role": "user", "content": text}], "temperature": 0, "max_tokens": tokens, "chat_template_kwargs": {"enable_thinking": False}}
+    # Not temperature 0: with that, Tarkh v2.4.3 writes stray "!" characters into its replies.
+    body = {"model": "fred", "messages": [{"role": "user", "content": text}], "temperature": 0.2, "seed": 1, "max_tokens": tokens, "chat_template_kwargs": {"enable_thinking": False}}
     r = urllib.request.Request(url + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"}); t = time.time()
     with urllib.request.urlopen(r, timeout=3600) as f: j = json.load(f)
     s = time.time() - t; n = (j.get("usage") or {}).get("completion_tokens", 0)
