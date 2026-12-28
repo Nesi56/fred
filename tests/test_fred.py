@@ -1,0 +1,231 @@
+"""Tests for fred and fred-say. Standard library only.
+Set FRED_BIN / FRED_SAY to test other builds, for example with sanitizers."""
+import http.client, http.server, io, json, os, shutil, socket, struct, subprocess, tempfile, threading, time, unittest, urllib.parse, wave, zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FRED = os.environ.get("FRED_BIN", str(ROOT / "fred"))
+SAY = os.environ.get("FRED_SAY", str(ROOT / "fred-say"))
+
+def port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
+
+class Engine(http.server.BaseHTTPRequestHandler):
+    """Replays scripted replies in the engine's streaming format."""
+    script, seen, slow = [], [], False
+    def log_message(self, *a): pass
+    def do_GET(self):
+        b = b'{"data":[{"id":"test-model"}]}'
+        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_POST(self):
+        Engine.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+        def ev(d): self.wfile.write(b"data: " + json.dumps(d).encode() + b"\n\n"); self.wfile.flush()
+        def delta(d, fin=None): ev({"choices": [{"index": 0, "delta": d, "finish_reason": fin}]})
+        try:
+            delta({"role": "assistant"})
+            step = Engine.script.pop(0) if Engine.script else "ok"
+            if Engine.slow:
+                for _ in range(200): delta({"content": "word "}); time.sleep(0.05)
+            if isinstance(step, str):
+                for i in range(0, len(step), 7): delta({"content": step[i:i + 7]})
+                delta({}, "stop")
+            else:
+                for i, (name, args) in enumerate(step):
+                    a = json.dumps(args) if not isinstance(args, str) else args
+                    delta({"tool_calls": [{"index": i, "id": f"c{i}", "type": "function", "function": {"name": name, "arguments": ""}}]})
+                    for k in range(0, len(a), 9): delta({"tool_calls": [{"index": i, "function": {"arguments": a[k:k + 9]}}]})
+                delta({}, "tool_calls")
+            ev({"choices": [], "timings": {"predicted_per_second": 9.5}})
+            self.wfile.write(b"data: [DONE]\n\n")
+        except (BrokenPipeError, ConnectionResetError): pass
+
+class Server(unittest.TestCase):
+    extra = []
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(); cls.port, ep = port(), port()
+        cls.engine = http.server.ThreadingHTTPServer(("127.0.0.1", ep), Engine); cls.engine.daemon_threads = True
+        threading.Thread(target=cls.engine.serve_forever, daemon=True).start()
+        env = {**os.environ, "FRED_ENGINE_PORT": str(ep), "FRED_KEY": "k" * 20}
+        cls.err = open(cls.dir + "/stderr", "w+")
+        cls.proc = subprocess.Popen([FRED, "--port", str(cls.port), "--data", cls.dir + "/d", *cls.extra], env=env, stdout=subprocess.PIPE, stderr=cls.err, text=True)
+        cls.banner = cls.proc.stdout.readline()
+        cls.home = Path(cls.dir, "d/projects/Home")
+    @classmethod
+    def tearDownClass(cls):
+        alive = cls.proc.poll() is None
+        cls.proc.terminate(); cls.proc.wait(); cls.proc.stdout.close(); cls.engine.shutdown(); cls.engine.server_close()
+        cls.err.seek(0); err = cls.err.read(); cls.err.close(); shutil.rmtree(cls.dir)
+        assert alive and not err, "server crashed or complained: " + err
+    def setUp(self): Engine.script, Engine.seen, Engine.slow = [], [], False
+    def req(self, method, url, body=None, headers=None, raw=False, **query):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        if query: url += "?" + urllib.parse.urlencode(query)
+        if isinstance(body, dict): body = json.dumps(body)
+        c.request(method, url, body, {"X-Fred": "1"} if headers is None else headers)
+        r = c.getresponse(); b = r.read(); c.close()
+        return (r.status, b, r) if raw else (r.status, json.loads(b) if r.getheader("Content-Type") == "application/json" else b)
+    def send(self, text, allow=None, stop_after=None, **kw):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("POST", "/api/send", json.dumps({"text": text, "project": "Home", **kw}), {"X-Fred": "1"})
+        r, out = c.getresponse(), []
+        if r.status != 200: b = r.read(); c.close(); return r.status, json.loads(b)
+        for line in r:
+            if not line.startswith(b"data: "): continue
+            e = json.loads(line[6:]); out.append((e["type"], e["data"]))
+            if e["type"] == "approve": self.assertEqual(self.req("POST", "/api/approve", {"id": e["data"]["id"], "allow": bool(allow)})[0], 200)
+            if stop_after and len(out) == stop_after: self.req("POST", "/api/stop", {})
+        c.close()
+        return out
+
+class TestChat(Server):
+    def test_reply_is_streamed_and_saved(self):
+        Engine.script = ["Hello **there**, naïve ☃ \U0001F600."]
+        ev = self.send("Hi Fred")
+        self.assertEqual("".join(d["text"] for t, d in ev if t == "text"), "Hello **there**, naïve ☃ \U0001F600.")
+        self.assertEqual([d for t, d in ev if t == "speed"][0]["predicted_per_second"], 9.5)
+        chat = ev[0][1]["id"]
+        Engine.script = ["Again."]
+        self.send("More", chat=chat)
+        self.assertEqual([m["content"] for m in Engine.seen[1]["messages"][1:]], ["Hi Fred", "Hello **there**, naïve ☃ \U0001F600.", "More"])
+        saved = self.req("GET", "/api/chat", id=chat)[1]
+        self.assertEqual([len(saved["messages"]), saved["title"]], [4, "Hi Fred"])
+        self.assertIn(chat, [c["id"] for c in self.req("GET", "/api/chats")[1]])
+        self.assertEqual(self.req("DELETE", "/api/chat", id=chat)[0], 200)
+        self.assertEqual(self.req("GET", "/api/chat", id=chat)[0], 404)
+    def test_documents_reach_the_model(self):
+        z = io.BytesIO()
+        with zipfile.ZipFile(z, "w") as f: f.writestr("word/document.xml", "<w:p><w:t>The reactor code word is</w:t></w:p><w:p><w:t>marmalade &amp; toast.</w:t></w:p>")
+        self.assertEqual(self.req("PUT", "/api/file", z.getvalue(), project="Home", path="docs/plan.docx")[0], 200)
+        self.req("PUT", "/api/file", "Bananas are yellow.\n" * 200, project="Home", path="fruit.txt")
+        ev = self.send("What is the code word for the reactor?")
+        self.assertEqual([d["files"][0] for t, d in ev if t == "sources"], ["docs/plan.docx:1"])
+        self.assertIn("marmalade & toast.", Engine.seen[0]["messages"][-1]["content"])
+        self.send("Summarise fruit.txt please")
+        self.assertIn("[fruit.txt]", Engine.seen[1]["messages"][-1]["content"])
+        self.assertEqual({t["function"]["name"] for t in Engine.seen[0]["tools"]}, {"list_files", "search_files", "read_file"})
+        for p in ("docs/plan.docx", "fruit.txt"): self.req("DELETE", "/api/file", project="Home", path=p)
+    @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
+    def test_pdf(self):
+        text = b"BT /F1 24 Tf 72 700 Td (Quarterly marzipan report) Tj ET"
+        objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+                b"<</Length %d>>stream\n%s\nendstream" % (len(text), text), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+        pdf, off = b"%PDF-1.4\n", []
+        for i, o in enumerate(objs, 1): off.append(len(pdf)); pdf += b"%d 0 obj%s endobj\n" % (i, o)
+        x = len(pdf); pdf += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % o for o in off) + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % x
+        self.req("PUT", "/api/file", pdf, project="Home", path="q.pdf")
+        self.assertIn(b"Quarterly marzipan report", self.req("GET", "/api/file", project="Home", path="q.pdf")[1])
+        self.req("DELETE", "/api/file", project="Home", path="q.pdf")
+    def test_stop_and_busy(self):
+        Engine.slow = True
+        res = {}
+        t = threading.Thread(target=lambda: res.update(ev=self.send("long", stop_after=12))); t0 = time.time(); t.start(); time.sleep(0.3)
+        self.assertEqual(self.send("second")[0], 409)
+        t.join()
+        self.assertLess(time.time() - t0, 6)
+        self.assertEqual(res["ev"][-1][0], "done")
+
+class TestAgent(Server):
+    def test_edit_needs_permission(self):
+        f = self.home / "a.py"; f.write_text("x = 1\ny = 2\n"); f.chmod(0o755)
+        edit = [("edit_file", {"path": "a.py", "old": "x = 1", "new": "x = 5"})]
+        Engine.script = [edit, "ok"]
+        ev = self.send("change x", allow=False, mode="code")
+        self.assertEqual(f.read_text(), "x = 1\ny = 2\n")
+        self.assertIn("refused", Engine.seen[1]["messages"][-1]["content"])
+        Engine.script = [edit, "done"]
+        self.send("change x", allow=True, mode="code")
+        self.assertEqual((f.read_text(), f.stat().st_mode & 0o777), ("x = 5\ny = 2\n", 0o755))
+        Engine.script = [[("edit_file", {"path": "a.py", "old": "y = 2", "new": "y = 3"})], "done"]
+        ev = self.send("change y", mode="code", auto_edit=True)
+        self.assertNotIn("approve", [t for t, _ in ev]); self.assertIn("y = 3", f.read_text())
+    def test_commands_and_parallel_calls(self):
+        Engine.script = [[("write_file", {"path": "src/new.txt", "content": "héllo\n"}), ("run_command", {"command": "cat src/new.txt; pwd; exit 3"})], "done"]
+        self.send("go", allow=True, mode="code")
+        out = Engine.seen[1]["messages"][-1]["content"]
+        self.assertIn("Exit code 3.\nhéllo", out); self.assertIn("projects/Home", out)
+        Engine.script = [[("run_command", {"command": "sleep 60 & echo started"})], "done"]
+        t = time.time(); self.send("bg", allow=True, mode="code"); self.assertLess(time.time() - t, 5)
+        self.assertIn("started", Engine.seen[-1]["messages"][-1]["content"])
+        Engine.script = [[("run_command", {"command": "touch no"})], "ok"]
+        self.send("x", allow=False, mode="code", auto_edit=True); self.assertFalse((self.home / "no").exists())
+    def test_bad_calls_do_no_harm(self):
+        secret = Path(self.dir, "secret.txt"); secret.write_text("s3cret")
+        (self.home / "link").symlink_to(self.dir); (self.home / "twice.txt").write_text("a a")
+        calls = [("read_file", {"path": "../../../secret.txt"}), ("read_file", {"path": "link/secret.txt"}), ("read_file", {"path": str(secret)}), ("write_file", {"path": "link/evil", "content": "x"}),
+                 ("edit_file", {"path": "twice.txt", "old": "a", "new": "b"}), ("read_file", "{broken"), ("nonsense", {}), ("write_file", {"path": "twice.txt"})]
+        Engine.script = [calls, "ok"]
+        self.send("x", allow=True, mode="code")
+        got = [m["content"] for m in Engine.seen[1]["messages"] if m["role"] == "tool"]
+        self.assertEqual(len(got), 8); self.assertTrue(all(g.startswith("Error") for g in got), got)
+        self.assertFalse(Path(self.dir, "evil").exists()); self.assertEqual((self.home / "twice.txt").read_text(), "a a")
+        (self.home / "link").unlink()
+    def test_chat_mode_cannot_change_things(self):
+        (self.home / "k.txt").write_text("keep")
+        Engine.script = [[("write_file", {"path": "k.txt", "content": "gone"}), ("run_command", {"command": "rm k.txt"})], "ok"]
+        self.send("hello", allow=True)
+        self.assertEqual((self.home / "k.txt").read_text(), "keep")
+    def test_long_file_is_paged(self):
+        (self.home / "big.txt").write_text("".join(f"line {i} é\n" for i in range(1, 3000)))
+        Engine.script = [[("read_file", {"path": "big.txt"}), ("read_file", {"path": "big.txt", "start": 2990})], "ok"]
+        self.send("read", mode="code")
+        a, b = [m["content"] for m in Engine.seen[1]["messages"] if m["role"] == "tool"]
+        self.assertIn("read again with start=", a); self.assertLess(len(a), 7500); self.assertTrue(b.startswith("2990\tline 2990 é"))
+    def test_long_chats_are_trimmed_to_fit(self):
+        chat = ""
+        for i in range(8):
+            ev = self.send(f"{i} " + "x" * 30000, mode="code", chat=chat); chat = ev[0][1]["id"]
+        m = Engine.seen[-1]["messages"]
+        self.assertLess(sum(len(x["content"]) for x in m), 100000); self.assertEqual([m[0]["role"], m[1]["role"]], ["system", "user"]); self.assertTrue(m[-1]["content"].startswith("7 "))
+
+class TestSafety(Server):
+    def test_other_sites_are_refused(self):
+        self.assertEqual(self.req("GET", "/api/chats", headers={"Host": "evil.example"})[0], 403)
+        self.assertEqual(self.req("POST", "/api/stop", "{}", headers={})[0], 403)
+        self.assertEqual(self.req("GET", "/", raw=True)[0], 200)
+    def test_paths_and_names(self):
+        for p in ("../x", "/etc/passwd", "a/../../x", "", "."): self.assertEqual(self.req("PUT", "/api/file", "x", project="Home", path=p)[0], 400, p)
+        self.assertEqual(self.req("GET", "/api/files", project="../..")[0], 404)
+        self.assertEqual(self.req("POST", "/api/projects", {"name": "../up"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/projects", {"name": "My app"})[0], 200)
+        self.assertEqual(self.req("POST", "/api/projects", {"name": "My app"})[0], 409)
+        self.assertEqual(self.req("GET", "/api/chat", id="../../../../etc/passwd")[0], 404)
+    def test_odd_requests(self):
+        for raw in (b"GARBAGE\r\n\r\n", b"POST /api/send HTTP/1.1\r\nHost: localhost\r\nX-Fred: 1\r\nContent-Length: -5\r\n\r\n", b"GET / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 999999999999\r\n\r\n",
+                    b"POST /api/send HTTP/1.1\r\nHost: localhost\r\nX-Fred: 1\r\nContent-Length: 9\r\n\r\n[[[[[[[[["):
+            with socket.create_connection(("127.0.0.1", self.port), 5) as s: s.sendall(raw); self.assertRegex(s.recv(100), rb"HTTP/1.1 4\d\d")
+        self.assertEqual(self.req("POST", "/api/send", "[" * 100000)[0], 400)
+        self.assertEqual(self.req("GET", "/api/status")[1], {"engine": True, "model": "test-model"})
+    def test_speak(self):
+        s, b, r = self.req("POST", "/api/speak", {"text": "# Hi\n```\nsecret code\n```\nDone."}, raw=True)
+        w = wave.open(io.BytesIO(b)); self.assertEqual((s, w.getframerate(), w.getnchannels()), (200, 22050, 1)); self.assertLess(w.getnframes() / 22050, 2.5)
+
+class TestNetwork(Server):
+    extra = ["--host", "0.0.0.0"]
+    def test_key_is_required(self):
+        self.assertIn("?key=" + "k" * 20, self.banner)
+        self.assertEqual(self.req("GET", "/api/chats")[0], 401); self.assertEqual(self.req("GET", "/", key="wrong")[0], 401)
+        s, _, r = self.req("GET", "/", raw=True, key="k" * 20)
+        self.assertEqual(s, 302)
+        self.assertEqual(self.req("GET", "/api/chats", headers={"Cookie": r.getheader("Set-Cookie").split(";")[0]})[0], 200)
+
+class TestVoice(unittest.TestCase):
+    def ph(self, t, *a): return " ".join(subprocess.run([SAY, "-P", *a, "--", t], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True).stdout.split())
+    def wav(self, *a):
+        w = wave.open(io.BytesIO(subprocess.run([SAY, "-o", "-", *a], stdin=subprocess.DEVNULL, capture_output=True, check=True).stdout)); n = w.getnframes()
+        return struct.unpack(f"<{n}h", w.readframes(n))
+    def test_reads_text_properly(self):
+        plain = lambda p: "".join(c for c in p.lower() if not c.isdigit())
+        for a, b in {"1,234": "one thousand two hundred thirty four", "$5.20": "five dollars and twenty cents", "1984": "nineteen eighty four", "3rd": "third", "7:05": "seven o five", "v 2.4": "v two point four",
+                     "main.c": "main dot c", "a == b": "a equals equals b", "Dr. Smith": "doctor smith", "50%": "fifty percent", "“it’s”": "it's", "-5": "minus five"}.items(): self.assertEqual(plain(self.ph(a)), plain(self.ph(b)), a)
+        self.assertEqual(plain(self.ph("parseUserID")), plain(self.ph("parse user I D"))); self.assertIn("F R EH1 D", self.ph("Fred"))
+    def test_sound(self):
+        s = self.wav("Hello, I am Fred.")
+        self.assertTrue(1 < len(s) / 22050 < 3, len(s)); self.assertTrue(12000 < max(map(abs, s)) < 32767); self.assertLess(abs(sum(s) / len(s)), 200)
+        self.assertEqual(s, self.wav("Hello, I am Fred.")); self.assertLess(len(self.wav("-r", "300", "Hello, I am Fred.")), len(s) * 0.75)
+    def test_any_input_is_safe(self):
+        for t in ("", " ", "...", "\xff\xfe", "é" * 50, "x" * 5000, "🙂🙂", "```\nunclosed", "9" * 400, "'''", "a'", "$", "1.", "--", "-", "B" * 200): self.wav("-m", "--", t); self.wav("--", t)
+
+if __name__ == "__main__": unittest.main()

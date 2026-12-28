@@ -1,0 +1,316 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const log = $("log"), hello = $("hello");
+let chat = "", busy = false, files = [];
+
+async function api(path, opt = {}) {
+  let r;
+  try { r = await fetch(path, { ...opt, headers: { "X-Fred": "1" } }); }
+  catch { throw new Error("Fred is not running."); }
+  if (!r.ok) { let m = "Something went wrong."; try { m = (await r.json()).error || m; } catch { } throw new Error(m); }
+  return r;
+}
+const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
+const q = o => new URLSearchParams(o).toString();
+
+/* ---- settings kept in this browser ---- */
+const VOICE = { rate: 200, pitch: 100, inflection: 0.55 };
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem("fred." + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("fred." + k, JSON.stringify(v)); } catch { } } };
+const voice = { ...VOICE, ...store.get("voice", {}) };
+function showVoice() { for (const k in VOICE) { $(k).value = voice[k]; $(k).nextElementSibling.value = voice[k]; } }
+for (const k in VOICE) $(k).oninput = () => { voice[k] = +$(k).value; store.set("voice", voice); showVoice(); };
+showVoice();
+for (const k of ["speak", "think"]) { $(k).checked = store.get(k, false); $(k).onchange = () => { store.set(k, $(k).checked); if (k === "speak" && !$(k).checked) speaker.stop(); }; }
+
+/* ---- Fred's face: a 16 by 16 grid; the mouth follows the sound ---- */
+const face = $("face").getContext("2d");
+function drawFace(open = 0, blink = false) {
+  const css = getComputedStyle(document.documentElement), ink = css.getPropertyValue("--ink"), paper = css.getPropertyValue("--paper"), s = 6;
+  const box = (x, y, w, h, c) => { face.fillStyle = c; face.fillRect(x * s, y * s, w * s, h * s); };
+  face.clearRect(0, 0, 96, 96);
+  box(1, 0, 14, 16, ink); box(0, 1, 16, 14, ink); box(2, 2, 12, 12, paper);
+  if (blink) { box(4, 6, 2, 1, ink); box(10, 6, 2, 1, ink); } else { box(4, 4, 2, 3, ink); box(10, 4, 2, 3, ink); }
+  const h = Math.round(open * 3);
+  box(4, 10, 8, 1, ink);
+  if (h) { box(4, 11, 1, h, ink); box(11, 11, 1, h, ink); box(5, 10 + h, 6, 1, ink); }
+}
+drawFace();
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => { if (!speaker.source) { drawFace(0, true); setTimeout(() => speaker.source || drawFace(), 130); } }, 4200);
+
+/* ---- speech: sentences are spoken as soon as they are complete ---- */
+const speaker = {
+  ctx: null, queue: [], source: null, run: 0, buf: "", fence: false,
+  start() { this.stop(); this.ctx ??= new AudioContext(); this.ctx.resume(); },
+  stop() { this.run++; this.queue = []; this.buf = ""; this.fence = false; if (this.source) { this.source.onended = null; try { this.source.stop(); } catch { } } this.source = null; drawFace(); },
+  feed(t, end) {
+    this.buf += t;
+    for (;;) {
+      if (this.fence) {
+        const m = /(^|\n)[ \t]*```[^\n]*(\n|$)/.exec(this.buf);
+        if (!m || (!end && m[2] === "")) { if (end) this.buf = ""; return; }
+        this.buf = this.buf.slice(m.index + m[0].length); this.fence = false; continue;
+      }
+      const f = /(^|\n)[ \t]*```[^\n]*\n/.exec(this.buf);
+      const s = /(?<!(?:^|\n)[ \t]*\d{1,3})[.!?:][)"'*_]*\s|\n/.exec(this.buf);
+      if (f && (!s || f.index <= s.index + s[0].length)) { this.say(this.buf.slice(0, f.index)); this.buf = this.buf.slice(f.index + f[0].length); this.fence = true; continue; }
+      if (s) { const n = s.index + s[0].length; if (/^[ \t]*`{1,3}$/.test(this.buf.slice(0, n).trim())) return; this.say(this.buf.slice(0, n)); this.buf = this.buf.slice(n); continue; }
+      if (end) { this.say(this.buf); this.buf = ""; }
+      return;
+    }
+  },
+  say(text) {
+    if (!/[\p{L}\p{N}]/u.test(text)) return;
+    const run = this.run;
+    const wav = post("/api/speak", { text, ...voice }).then(r => r.arrayBuffer()).then(b => this.ctx.decodeAudioData(b));
+    wav.catch(() => { });
+    this.queue.push(wav);
+    if (this.queue.length === 1 && !this.source) this.next(run);
+  },
+  async next(run) {
+    if (run !== this.run) return;
+    if (!this.queue.length) { this.source = null; drawFace(); return; }
+    let b;
+    try { b = await this.queue[0]; } catch { if (run === this.run) { this.queue.shift(); this.next(run); } return; }
+    if (run !== this.run) return;
+    this.queue.shift();
+    const s = this.source = this.ctx.createBufferSource(), a = this.ctx.createAnalyser(), d = new Uint8Array(256);
+    a.fftSize = 256; s.buffer = b; s.connect(a); a.connect(this.ctx.destination);
+    s.onended = () => this.next(run);
+    s.start();
+    const move = () => { if (this.source !== s) return; a.getByteTimeDomainData(d); let p = 0; for (const v of d) p = Math.max(p, Math.abs(v - 128)); drawFace(Math.min(1, p / 60)); requestAnimationFrame(move); };
+    move();
+  },
+};
+
+/* ---- Markdown, built as elements so nothing in a reply can run ---- */
+function inline(parent, s) {
+  const re = /(`+)([\s\S]*?[^`])\1(?!`)|\*\*([^\n]+?)\*\*|\*([^\s*][^\n*]*?)\*|\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g;
+  let at = 0, m;
+  while ((m = re.exec(s))) {
+    parent.append(s.slice(at, m.index));
+    if (m[1]) parent.append(el("code", "", m[2]));
+    else if (m[3]) { const b = el("strong"); inline(b, m[3]); parent.append(b); }
+    else if (m[4]) { const i = el("em"); inline(i, m[4]); parent.append(i); }
+    else { const a = el("a", "", m[5]); a.href = m[6]; a.target = "_blank"; a.rel = "noreferrer"; parent.append(a); }
+    at = re.lastIndex;
+  }
+  parent.append(s.slice(at));
+}
+function codeBox(text, lang) {
+  const box = el("div", "code"), bar = el("div", "bar"), b = el("button", "", "Copy"), pre = el("pre");
+  b.type = "button";
+  b.onclick = async () => { try { await navigator.clipboard.writeText(text); } catch { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy"); } b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1200); };
+  bar.append(el("span", "", lang || "text"), b);
+  pre.append(el("code", "", text));
+  box.append(bar, pre);
+  return box;
+}
+function markdown(root, src) {
+  root.replaceChildren();
+  const L = src.replace(/\r/g, "").split("\n");
+  const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+  for (let i = 0; i < L.length;) {
+    let m;
+    if (!L[i].trim()) { i++; continue; }
+    if ((m = /^\s*```\s*([\w+#.-]*)/.exec(L[i]))) { const c = []; for (i++; i < L.length && !/^\s*```\s*$/.test(L[i]); i++) c.push(L[i]); i++; root.append(codeBox(c.join("\n"), m[1])); continue; }
+    if ((m = /^(#{1,6})\s+(.*)$/.exec(L[i]))) { const h = el("h3"); inline(h, m[2]); root.append(h); i++; continue; }
+    if (/^\s*(---+|\*\*\*+)\s*$/.test(L[i])) { root.append(el("hr")); i++; continue; }
+    if (L[i].includes("|") && /^\s*\|?[\s:|-]*-[\s:|-]*$/.test(L[i + 1] || "") && L[i + 1].includes("|")) {
+      const t = el("table"), row = (s, tag) => { const r = el("tr"); for (const c of s.trim().replace(/^\||\|$/g, "").split("|")) { const d = el(tag); inline(d, c.trim()); r.append(d); } t.append(r); };
+      row(L[i], "th");
+      for (i += 2; i < L.length && L[i].includes("|"); i++) row(L[i], "td");
+      root.append(t); continue;
+    }
+    if (item.test(L[i])) {
+      const stack = [];
+      for (; i < L.length && ((m = item.exec(L[i])) || (/^\s{2,}\S/.test(L[i]) && !/^\s*```/.test(L[i]))); i++) {
+        if (!m) { const top = stack[stack.length - 1]; top.list.lastChild.append(" "); inline(top.list.lastChild, L[i].trim()); continue; }
+        const depth = m[1].length;
+        while (stack.length > 1 && depth < stack[stack.length - 1].depth) stack.pop();
+        if (!stack.length || depth > stack[stack.length - 1].depth + 1) {
+          const list = el(/\d/.test(m[2]) ? "ol" : "ul");
+          if (list.tagName === "OL") list.start = parseInt(m[2], 10);
+          (stack.length ? stack[stack.length - 1].list.lastChild : root).append(list);
+          stack.push({ depth, list });
+        }
+        const li = el("li"); inline(li, m[3]); stack[stack.length - 1].list.append(li);
+      }
+      continue;
+    }
+    const p = [];
+    for (; i < L.length && L[i].trim() && !/^\s*(```|#{1,6}\s)/.test(L[i]) && !(p.length && item.test(L[i])); i++) p.push(L[i].replace(/^>\s?/, ""));
+    const e = el("p"); inline(e, p.join("\n")); root.append(e);
+  }
+}
+
+/* ---- conversation ---- */
+function add(node) { hello.hidden = true; const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; log.append(node); if (low) log.scrollTop = log.scrollHeight; return node; }
+function follow(fn) { const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; fn(); if (low) log.scrollTop = log.scrollHeight; }
+const problem = t => add(el("div", "bad-note", t));
+const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
+function toolTitle(name, a) {
+  return { list_files: `Looked in ${a.folder || "the project"}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${a.path}${a.start > 1 ? ` from line ${a.start}` : ""}`,
+    write_file: `Write ${a.path}`, edit_file: `Edit ${a.path}`, run_command: `Run ${a.command}` }[name] || name;
+}
+function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.append(s); return add(d); }
+function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
+
+function lines(pre, text, cls, mark) { for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", cls, `${mark} ${l}\n`)); }
+function askBox(a) {
+  const box = el("div", "ask"), pre = el("pre"), row = el("div", "row"), yes = el("button", "main", "Allow"), no = el("button", "", "Refuse"), g = a.args || {};
+  const title = a.tool === "run_command" ? "Fred wants to run this command" : a.tool === "edit_file" ? `Fred wants to edit ${g.path}` : `Fred wants to ${a.before == null ? "create" : "replace"} ${g.path}`;
+  if (a.tool === "run_command") pre.textContent = g.command;
+  else if (a.tool === "edit_file") { lines(pre, g.old || "", "del", "-"); lines(pre, g.new || "", "add", "+"); }
+  else { if (a.before != null) lines(pre, a.before, "del", "-"); lines(pre, g.content || "", "add", "+"); }
+  const answer = async allow => { yes.disabled = no.disabled = true; try { await post("/api/approve", { id: a.id, allow }); box.remove(); } catch (e) { row.replaceChildren(e.message); } };
+  yes.type = no.type = "button"; yes.onclick = () => answer(true); no.onclick = () => answer(false);
+  row.append(yes, no); box.append(el("h3", "", title), pre, row);
+  add(box); box.scrollIntoView({ block: "nearest" }); no.focus({ preventScroll: true });
+  return box;
+}
+
+function userMsg(m) { add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
+function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; }
+function thoughts(text) { const d = el("details"); d.append(el("summary", "", "Fred's reasoning"), el("pre", "", text)); return d; }
+async function openChat(id) {
+  if (busy) return;
+  try {
+    const c = await (await api("/api/chat?" + q({ id }))).json(), calls = {};
+    speaker.stop(); clearLog(); chat = id;
+    if ([...$("project").options].some(o => o.value === c.project)) { $("project").value = c.project; loadFiles(); }
+    for (const m of c.messages) {
+      if (m.role === "user") userMsg(m);
+      else if (m.role === "assistant") {
+        if (m.thinking) add(thoughts(m.thinking));
+        if (m.content) markdown(add(el("div", "msg")), m.content);
+        for (const t of m.tool_calls || []) calls[t.id] = toolBox(t.function.name, t.function.arguments);
+      } else if (calls[m.tool_call_id]) toolResult(calls[m.tool_call_id], m.content);
+    }
+    log.scrollTop = log.scrollHeight;
+    document.body.classList.remove("side");
+    loadChats();
+  } catch (e) { problem(e.message); }
+}
+function setBusy(b) { busy = b; $("send").hidden = b; $("stop").hidden = !b; $("stop").disabled = false; for (const id of ["project", "new-chat", "new-project"]) $(id).disabled = b; }
+
+async function send(text) {
+  const speak = $("speak").checked;
+  if (speak) speaker.start(); else speaker.stop();
+  setBusy(true);
+  add(el("div", "msg user", text)); log.scrollTop = log.scrollHeight;
+  const wait = add(el("p", "note", "Reading…"));
+  let body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null;
+  const paint = () => { frame = 0; if (body) follow(() => markdown(body, src)); };
+  const closeText = () => { if (frame) { cancelAnimationFrame(frame); paint(); } body = null; src = ""; think = null; };
+  const on = {
+    chat(d) { const fresh = !chat; chat = d.id; if (fresh) loadChats(); },
+    sources(d) { wait.before(el("p", "note", "From your files: " + d.files.join(", "))); },
+    reading(d) { if (d.total) { wait.textContent = `Reading ${Math.round(100 * d.processed / d.total)}%`; wait.hidden = false; } },
+    thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
+    text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
+    tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
+    approve(d) { ask = askBox(d); },
+    result(d) { ask?.remove(); ask = null; toolResult(tool, d.result); log.append(wait); wait.textContent = "Reading…"; wait.hidden = false; if (/^(write_file|edit_file|run_command)$/.test(d.name)) loadFiles(); },
+    speed(d) { if (d.predicted_per_second) speed = d.predicted_per_second; },
+    error(d) { closeText(); problem(d.text); },
+    done() { },
+  };
+  try {
+    const r = await post("/api/send", { chat, project: $("project").value, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").checked, auto_edit: $("auto-edit").checked });
+    const rd = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await rd.read();
+      if (done) break;
+      buf += value;
+      let n;
+      while ((n = buf.indexOf("\n\n")) >= 0) { const e = parse(buf.slice(6, n)); buf = buf.slice(n + 2); on[e.type]?.(e.data); }
+    }
+  } catch (e) { problem(e.message); if (!$("text").value) $("text").value = text; }
+  closeText(); ask?.remove(); wait.remove();
+  if (speak) speaker.feed("", true);
+  if (speed) add(el("p", "note", `${speed.toFixed(1)} tokens per second`));
+  setBusy(false); loadChats(); $("text").focus();
+}
+
+/* ---- side panel ---- */
+function row(list, label, open, remove, what) {
+  const li = el("li"), a = el("button", "", label), x = el("button", "x", "×");
+  a.title = label; a.onclick = open; x.setAttribute("aria-label", `Delete ${label}`);
+  x.onclick = async () => { if (!confirm(`Delete ${what} “${label}”? This cannot be undone.`)) return; try { await remove(); } catch (e) { problem(e.message); } };
+  li.append(a, x); list.append(li); return a;
+}
+async function loadProjects(pick) {
+  const p = await (await api("/api/projects")).json(), s = $("project"), want = pick || s.value || store.get("project", "Home");
+  s.replaceChildren(...p.map(n => new Option(n, n)));
+  s.value = p.includes(want) ? want : p[0] || "";
+  store.set("project", s.value);
+  await loadFiles();
+}
+async function loadFiles() {
+  const project = $("project").value, list = $("files");
+  try { files = await (await api("/api/files?" + q({ project }))).json(); } catch { files = []; }
+  list.replaceChildren();
+  if (!files.length) list.append(el("li", "none", "Drop files here to add them."));
+  for (const f of files.slice(0, 500)) row(list, f.path, () => view(f.path), async () => { await api("/api/file?" + q({ project, path: f.path }), { method: "DELETE" }); loadFiles(); }, "file");
+  if (files.length > 500) list.append(el("li", "none", `and ${files.length - 500} more`));
+}
+async function loadChats() {
+  const list = $("chats");
+  let c = [];
+  try { c = await (await api("/api/chats")).json(); } catch { }
+  list.replaceChildren();
+  if (!c.length) list.append(el("li", "none", "No chats yet."));
+  for (const x of c) {
+    const b = row(list, x.title, () => openChat(x.id), async () => { await api("/api/chat?" + q({ id: x.id }), { method: "DELETE" }); if (x.id === chat && !busy) newChat(); loadChats(); }, "chat");
+    if (x.id === chat) b.setAttribute("aria-current", "true");
+  }
+}
+async function view(path) {
+  try {
+    const t = await (await api("/api/file?" + q({ project: $("project").value, path }))).text(), d = $("viewer");
+    d.querySelector("strong").textContent = path; d.querySelector("pre").textContent = t; d.showModal();
+  } catch (e) { alert(`${path}: ${e.message}`); }
+}
+async function upload(list) {
+  const project = $("project").value, have = new Set(files.map(f => f.path));
+  const items = [...list].map(f => [f, f.webkitRelativePath || f.name]).filter(([, p]) => !/(^|\/)(\.git|node_modules|__pycache__)\//.test(p));
+  const clash = items.filter(([, p]) => have.has(p));
+  if (clash.length && !confirm(`Replace ${clash.length === 1 ? clash[0][1] : clash.length + " files"} already in ${project}?`)) return;
+  const bad = [];
+  let n = 0;
+  for (const [f, path] of items) {
+    $("files").replaceChildren(el("li", "none", `Adding ${++n} of ${items.length}…`));
+    try { await api("/api/file?" + q({ project, path }), { method: "PUT", body: f }); } catch (e) { bad.push(`${path}: ${e.message}`); }
+  }
+  if (bad.length) alert("Not added:\n" + bad.slice(0, 10).join("\n"));
+  loadFiles();
+}
+function newChat() { chat = ""; speaker.stop(); clearLog(); loadChats(); document.body.classList.remove("side"); $("text").focus(); }
+
+$("project").onchange = () => { store.set("project", $("project").value); newChat(); loadFiles(); };
+$("new-project").onclick = async () => { const name = prompt("Name for the new project")?.trim(); if (!name) return; try { await post("/api/projects", { name }); await loadProjects(name); newChat(); } catch (e) { alert(e.message); } };
+$("new-chat").onclick = newChat;
+$("add-files").onclick = () => $("pick-files").click();
+$("add-folder").onclick = () => $("pick-folder").click();
+for (const id of ["pick-files", "pick-folder"]) $(id).onchange = async e => { await upload(e.target.files); e.target.value = ""; };
+$("viewer").querySelector("button").onclick = () => $("viewer").close();
+$("menu").onclick = () => $("menu").setAttribute("aria-expanded", document.body.classList.toggle("side"));
+$("voice-open").onclick = () => $("voice").hidden = !$("voice").hidden;
+$("voice-reset").onclick = () => { Object.assign(voice, VOICE); store.set("voice", voice); showVoice(); };
+const demo = () => { speaker.start(); speaker.feed("Hello, I am Fred. I run entirely on this computer.", true); };
+$("voice-test").onclick = demo; $("say-hello").onclick = demo;
+for (const r of document.getElementsByName("mode")) r.onchange = () => document.body.classList.toggle("coding", document.querySelector("[name=mode]:checked").value === "code");
+$("stop").onclick = () => { speaker.stop(); $("stop").disabled = true; post("/api/stop", {}).catch(() => { }); };
+$("composer").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim(); if (!t || busy) return; $("text").value = ""; send(t); };
+$("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } };
+for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); document.body.classList.toggle("drop", t === "dragover"); if (t === "drop" && e.dataTransfer.files.length) upload(e.dataTransfer.files); });
+
+async function status() {
+  const s = $("status");
+  try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, offline` : "The engine is not running"; s.className = j.engine ? "" : "bad"; }
+  catch (e) { s.textContent = e.message; s.className = "bad"; }
+}
+status(); setInterval(() => { if (!busy && !document.hidden) status(); }, 15000);
+loadProjects().catch(e => problem(e.message)); loadChats();
