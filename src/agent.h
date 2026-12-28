@@ -1,0 +1,30 @@
+#ifndef FRED_AGENT_H
+#define FRED_AGENT_H
+#include "util.h"
+
+typedef struct {
+    char *engine_host, *engine_port, *engine_key;
+    int ctx;               /* engine context, tokens */
+    int max_tokens;        /* longest single reply */
+} EngineConfig;
+
+typedef struct Turn {
+    const EngineConfig *engine;
+    const char *root;      /* project folder */
+    int code;              /* 1: agent with tools that change things */
+    int think;             /* let the model reason first */
+    int auto_edit;         /* file edits need no approval */
+    volatile int *stop;
+    void *user;
+    /* Sends an event to the browser. Returns 0 when it has gone away. */
+    int (*event)(void *user, const char *type, const Json *data);
+    /* Blocks until the person answers: 1 allow, 0 refuse. */
+    int (*approve)(void *user, const char *tool, const Json *args, const char *preview);
+} Turn;
+
+/* Runs one user message to completion, appending to messages. */
+int turn_run(Turn *t, Json *messages, const char *text);
+
+/* 1 if the engine answers; name gets the model name. */
+int engine_alive(const EngineConfig *e, char *name, size_t cap);
+#endif

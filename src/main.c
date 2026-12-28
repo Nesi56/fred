@@ -1,0 +1,563 @@
+/* fred: the local web interface, chats and projects. Everything stays on this
+ * machine; the only connection it makes is to the engine beside it. */
+#include "agent.h"
+#include "files.h"
+#include "util.h"
+#include "voice.h"
+#include <arpa/inet.h>
+#include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <netdb.h>
+#include <poll.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/random.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#include <time.h>
+#include <unistd.h>
+
+#define MAX_BODY (64u << 20)
+#define MAX_CLIENTS 48
+
+extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[];
+
+static struct {
+    char *data, *host, *port, *token; /* token is NULL when only this machine can connect */
+    EngineConfig engine;
+} cfg;
+static int clients;
+
+/* One reply at a time: the engine has one set of weights in one small memory. */
+static pthread_mutex_t turn_lock = PTHREAD_MUTEX_INITIALIZER;
+static volatile int stop_flag;
+static pthread_mutex_t ask_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t ask_cond = PTHREAD_COND_INITIALIZER;
+static char ask_id[33];
+static int ask_answer; /* 0 waiting, 1 allow, 2 refuse */
+static pthread_mutex_t file_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void random_hex(char *out, size_t bytes) {
+    unsigned char r[32];
+    if (bytes > sizeof r) bytes = sizeof r;
+    if (getrandom(r, bytes, 0) != (ssize_t)bytes) { perror("getrandom"); exit(1); }
+    for (size_t i = 0; i < bytes; i++) sprintf(out + i * 2, "%02x", r[i]);
+}
+
+/* ---- HTTP ---- */
+typedef struct { int fd; char method[8], path[256]; char *query, *body; size_t body_n; char host[256]; char cookie[512]; int ours; } Req;
+
+static int put(int fd, const void *d, size_t n) {
+    const char *p = d;
+    while (n) { ssize_t w = send(fd, p, n, MSG_NOSIGNAL); if (w < 0 && errno == EINTR) continue; if (w <= 0) return 0; p += w; n -= (size_t)w; }
+    return 1;
+}
+static const char SAFE[] =
+    "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\n"
+    "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:; img-src 'self' data:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'\r\n";
+static void reply(int fd, int code, const char *type, const void *body, size_t n, const char *extra) {
+    Buf h = { 0 };
+    const char *w = code == 200 ? "OK" : code == 302 ? "Found" : code == 400 ? "Bad Request" : code == 401 ? "Unauthorized" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : code == 409 ? "Conflict" : code == 413 ? "Too Large" : "Error";
+    buf_fmt(&h, "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: close\r\n%s%s\r\n", code, w, type, n, SAFE, extra ? extra : "");
+    if (put(fd, h.s, h.n)) put(fd, body, n);
+    buf_free(&h);
+}
+static void reply_json(int fd, int code, const Json *j) { Buf b = { 0 }; json_write(&b, j); reply(fd, code, "application/json", b.s, b.n, NULL); buf_free(&b); }
+static void fail(int fd, int code, const char *msg) { Json *j = json_obj(); json_set_str(j, "error", msg); reply_json(fd, code, j); json_free(j); }
+static void done(int fd) { reply(fd, 200, "application/json", "{\"ok\":true}", 11, NULL); }
+
+static char *url_decode(const char *s, size_t n) {
+    char *o = xmalloc(n + 1); size_t k = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] == '%' && i + 2 < n && isxdigit((unsigned char)s[i + 1]) && isxdigit((unsigned char)s[i + 2])) { char h[3] = { s[i + 1], s[i + 2], 0 }; o[k++] = (char)strtol(h, NULL, 16); i += 2; }
+        else o[k++] = s[i] == '+' ? ' ' : s[i];
+    }
+    o[k] = 0;
+    return o;
+}
+static char *param(const Req *r, const char *name) { /* never NULL */
+    size_t nl = strlen(name);
+    for (const char *p = r->query ? r->query : ""; *p;) {
+        size_t n = strcspn(p, "&");
+        if (n > nl && !strncmp(p, name, nl) && p[nl] == '=') return url_decode(p + nl + 1, n - nl - 1);
+        p += n; if (*p) p++;
+    }
+    return xstrdup("");
+}
+
+static int read_request(Req *r) { /* 1 ok, 0 closed, else a status code */
+    Buf b = { 0 };
+    char t[8192], *end = NULL;
+    while (!end) {
+        ssize_t n = recv(r->fd, t, sizeof t, 0);
+        if (n <= 0) { buf_free(&b); return 0; }
+        buf_add(&b, t, (size_t)n);
+        end = memmem(b.s, b.n, "\r\n\r\n", 4);
+        if (!end && b.n > 32768) { buf_free(&b); return 413; }
+    }
+    size_t head = (size_t)(end - b.s) + 4, len = 0;
+    *end = 0;
+    char *save = NULL, *line = strtok_r(b.s, "\r\n", &save), target[2048];
+    if (!line || sscanf(line, "%7s %2047s", r->method, target) != 2 || target[0] != '/') { buf_free(&b); return 400; }
+    char *q = strchr(target, '?');
+    if (q) { *q = 0; r->query = xstrdup(q + 1); }
+    char *path = url_decode(target, strlen(target));
+    snprintf(r->path, sizeof r->path, "%s", path);
+    free(path);
+    int bad = 0;
+    while ((line = strtok_r(NULL, "\r\n", &save))) {
+        char *v = strchr(line, ':');
+        if (!v) continue;
+        *v++ = 0;
+        while (*v == ' ') v++;
+        if (!strcasecmp(line, "content-length")) { char *e; errno = 0; unsigned long long x = strtoull(v, &e, 10); if (errno || !isdigit((unsigned char)*v) || *e) bad = 400; else if (x > MAX_BODY) bad = 413; else len = (size_t)x; }
+        else if (!strcasecmp(line, "transfer-encoding")) bad = 400;
+        else if (!strcasecmp(line, "host")) snprintf(r->host, sizeof r->host, "%s", v);
+        else if (!strcasecmp(line, "cookie")) snprintf(r->cookie, sizeof r->cookie, "%s", v);
+        else if (!strcasecmp(line, "x-fred")) r->ours = 1;
+        else if (!strcasecmp(line, "expect")) put(r->fd, "HTTP/1.1 100 Continue\r\n\r\n", 25);
+    }
+    if (bad) { buf_free(&b); return bad; }
+    r->body = xmalloc(len + 1);
+    size_t have = b.n - head;
+    if (have > len) have = len;
+    memcpy(r->body, b.s + head, have);
+    buf_free(&b);
+    while (have < len) { ssize_t n = recv(r->fd, r->body + have, len - have, 0); if (n <= 0) return 0; have += (size_t)n; }
+    r->body[len] = 0; r->body_n = len;
+    return 1;
+}
+
+/* A web page elsewhere must not be able to drive Fred through the browser. */
+static int host_ok(const Req *r) {
+    if (cfg.token) return 1; /* the cookie decides */
+    char h[256];
+    snprintf(h, sizeof h, "%s", r->host);
+    char *c = strrchr(h, ':');
+    if (c && !strchr(c, ']')) *c = 0;
+    return !strcasecmp(h, "localhost") || !strcmp(h, "127.0.0.1") || !strcmp(h, "[::1]");
+}
+static int same(const char *a, const char *b, size_t n) { unsigned d = 0; for (size_t i = 0; i < n; i++) d |= (unsigned char)a[i] ^ (unsigned char)b[i]; return !d; }
+static int token_ok(const char *t) { return strlen(t) == strlen(cfg.token) && same(t, cfg.token, strlen(cfg.token)); }
+static int signed_in(const Req *r) {
+    if (!cfg.token) return 1;
+    const char *c = strstr(r->cookie, "fred=");
+    if (!c || (c > r->cookie && c[-1] != ' ' && c[-1] != ';')) return 0;
+    char *v = xstrndup(c + 5, strcspn(c + 5, "; "));
+    int ok = token_ok(v);
+    free(v);
+    return ok;
+}
+
+/* ---- projects and chats on disk ---- */
+static int name_ok(const char *n) {
+    size_t l = strlen(n);
+    if (!l || l > 48 || n[0] == ' ' || n[l - 1] == ' ') return 0;
+    for (; *n; n++) if (!isalnum((unsigned char)*n) && !strchr(" _-", *n)) return 0;
+    return 1;
+}
+static int id_ok(const char *s) { return strlen(s) == 16 && strspn(s, "0123456789abcdef") == 16; }
+static char *project_root(const char *name) { /* NULL if there is no such project */
+    if (!name_ok(name)) return NULL;
+    Buf b = { 0 };
+    struct stat st;
+    buf_fmt(&b, "%s/projects/%s", cfg.data, name);
+    if (stat(b.s, &st) || !S_ISDIR(st.st_mode)) { buf_free(&b); return NULL; }
+    return buf_take(&b);
+}
+static char *chat_file(const char *id) { Buf b = { 0 }; buf_fmt(&b, "%s/chats/%s.json", cfg.data, id); return buf_take(&b); }
+static Json *chat_load(const char *id) {
+    if (!id_ok(id)) return NULL;
+    char *f = chat_file(id), *s;
+    pthread_mutex_lock(&file_lock);
+    s = file_read(f, 256u << 20, NULL);
+    pthread_mutex_unlock(&file_lock);
+    Json *j = s ? json_parse(s) : NULL;
+    free(s); free(f);
+    return j;
+}
+static int chat_save(Json *c) {
+    char when[32];
+    snprintf(when, sizeof when, "%lld", (long long)time(NULL));
+    json_set_str(c, "updated", when);
+    Buf b = { 0 };
+    json_write(&b, c);
+    char *f = chat_file(json_str(c, "id", "0"));
+    pthread_mutex_lock(&file_lock);
+    int ok = file_write(f, b.s, b.n);
+    pthread_mutex_unlock(&file_lock);
+    free(f); buf_free(&b);
+    return ok;
+}
+
+static int name_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+static char **dir_names(const char *dir, int *n) {
+    char **v = NULL; int k = 0;
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    while (d && (e = readdir(d))) if (e->d_name[0] != '.') { v = xrealloc(v, (size_t)(k + 1) * sizeof *v); v[k++] = xstrdup(e->d_name); }
+    if (d) closedir(d);
+    if (k) qsort(v, (size_t)k, sizeof *v, name_cmp);
+    *n = k;
+    return v;
+}
+
+static void get_projects(int fd) {
+    Buf d = { 0 }; int n;
+    buf_fmt(&d, "%s/projects", cfg.data);
+    char **v = dir_names(d.s, &n);
+    Json *a = json_arr();
+    for (int i = 0; i < n; i++) { char *r = project_root(v[i]); if (r) json_push(a, json_new_str(v[i])); free(r); free(v[i]); }
+    free(v); buf_free(&d);
+    reply_json(fd, 200, a);
+    json_free(a);
+}
+typedef struct { Json *j; long long t; } Item;
+static int newest(const void *a, const void *b) { long long x = ((const Item *)a)->t, y = ((const Item *)b)->t; return x < y ? 1 : x > y ? -1 : 0; }
+static void get_chats(int fd) {
+    Buf d = { 0 }; int n, k = 0;
+    buf_fmt(&d, "%s/chats", cfg.data);
+    char **v = dir_names(d.s, &n);
+    Item *it = xmalloc((size_t)(n + 1) * sizeof *it);
+    for (int i = 0; i < n; i++) {
+        v[i][strcspn(v[i], ".")] = 0;
+        Json *c = chat_load(v[i]);
+        if (c) {
+            Json *o = json_obj();
+            json_set_str(o, "id", v[i]);
+            json_set_str(o, "title", json_str(c, "title", "Untitled"));
+            json_set_str(o, "project", json_str(c, "project", ""));
+            it[k].t = atoll(json_str(c, "updated", "0")); it[k++].j = o;
+            json_free(c);
+        }
+        free(v[i]);
+    }
+    if (k) qsort(it, (size_t)k, sizeof *it, newest);
+    Json *a = json_arr();
+    for (int i = 0; i < k; i++) json_push(a, it[i].j);
+    reply_json(fd, 200, a);
+    json_free(a); free(it); free(v); buf_free(&d);
+}
+
+static void handle_file(Req *r) {
+    char *pn = param(r, "project"), *path = param(r, "path"), *root = project_root(pn), *full = NULL;
+    int is_put = !strcmp(r->method, "PUT");
+    if (!root) { fail(r->fd, 404, "No such project."); goto end; }
+    full = project_path(root, path, is_put);
+    struct stat st;
+    if (!full || !strcmp(full, root)) fail(r->fd, 400, "That path is not allowed.");
+    else if (is_put) {
+        if (!stat(full, &st) && !S_ISREG(st.st_mode)) fail(r->fd, 400, "A folder with that name exists.");
+        else if (file_write(full, r->body, r->body_n)) done(r->fd);
+        else fail(r->fd, 500, strerror(errno));
+    } else if (!strcmp(r->method, "DELETE")) {
+        if (lstat(full, &st) || S_ISDIR(st.st_mode)) fail(r->fd, 404, "No such file.");
+        else if (unlink(full)) fail(r->fd, 500, strerror(errno));
+        else done(r->fd);
+    } else if (!strcmp(r->method, "GET")) {
+        const char *why;
+        char *t = file_text(full, &why);
+        if (t) reply(r->fd, 200, "text/plain; charset=utf-8", t, strlen(t), NULL); else fail(r->fd, 400, why);
+        free(t);
+    } else fail(r->fd, 400, "Unknown request.");
+end:
+    free(pn); free(path); free(root); free(full);
+}
+
+static void get_files(Req *r) {
+    char *pn = param(r, "project"), *root = project_root(pn);
+    if (!root) fail(r->fd, 404, "No such project.");
+    else {
+        int n;
+        FileInfo *f = project_files(root, &n);
+        Json *a = json_arr(), **tail = &a->child;
+        for (int i = 0; i < n; i++) {
+            Json *o = json_obj();
+            char sz[32];
+            json_set_str(o, "path", f[i].path);
+            snprintf(sz, sizeof sz, "%lld", f[i].size);
+            json_set_str(o, "size", sz);
+            *tail = o; tail = &o->next;
+        }
+        files_free(f, n);
+        reply_json(r->fd, 200, a);
+        json_free(a);
+    }
+    free(pn); free(root);
+}
+
+/* ---- a turn, streamed as server-sent events ---- */
+static int gone(int fd) {
+    char c;
+    ssize_t n = recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
+    return n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR);
+}
+static int on_event(void *user, const char *type, const Json *data) {
+    int fd = *(int *)user;
+    Buf b = { 0 };
+    buf_str(&b, "data: {\"type\":");
+    json_quote(&b, type);
+    buf_str(&b, ",\"data\":");
+    json_write(&b, data);
+    buf_str(&b, "}\n\n");
+    int ok = put(fd, b.s, b.n);
+    if (!ok) stop_flag = 1;
+    buf_free(&b);
+    return ok;
+}
+static int on_approve(void *user, const char *tool, const Json *args, const char *preview) {
+    int fd = *(int *)user, allow = 0;
+    Json *o = json_obj();
+    char id[33];
+    random_hex(id, 16);
+    pthread_mutex_lock(&ask_lock);
+    strcpy(ask_id, id); ask_answer = 0;
+    pthread_mutex_unlock(&ask_lock);
+    json_set_str(o, "id", id);
+    json_set_str(o, "tool", tool);
+    json_set(o, "args", json_copy(args));
+    if (preview) json_set_str(o, "before", preview);
+    int ok = on_event(user, "approve", o);
+    json_free(o);
+    pthread_mutex_lock(&ask_lock);
+    while (ok && !ask_answer && !stop_flag) {
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_nsec += 500000000;
+        if (ts.tv_nsec >= 1000000000) { ts.tv_nsec -= 1000000000; ts.tv_sec++; }
+        pthread_cond_timedwait(&ask_cond, &ask_lock, &ts);
+        if (gone(fd)) { stop_flag = 1; ok = 0; }
+    }
+    allow = ask_answer == 1;
+    ask_id[0] = 0;
+    pthread_mutex_unlock(&ask_lock);
+    return allow;
+}
+
+static void handle_send(Req *r) {
+    Json *in = json_parse(r->body), *chat = NULL;
+    const char *text = json_str(in, "text", ""), *id = json_str(in, "chat", "");
+    char *root = NULL;
+    if (!text[strspn(text, " \t\r\n")]) { fail(r->fd, 400, "Type a message first."); goto end; }
+    if (*id && !(chat = chat_load(id))) { fail(r->fd, 404, "That chat no longer exists."); goto end; }
+    root = project_root(chat ? json_str(chat, "project", "") : json_str(in, "project", ""));
+    if (!root) { fail(r->fd, 404, "That project no longer exists."); goto end; }
+    if (pthread_mutex_trylock(&turn_lock)) { fail(r->fd, 409, "Fred is still busy with another message."); goto end; }
+    stop_flag = 0;
+    if (!chat) {
+        char nid[17];
+        random_hex(nid, 8);
+        chat = json_obj();
+        json_set_str(chat, "id", nid);
+        size_t n = strcspn(text, "\n");
+        char *title = xstrndup(text, n);
+        title[utf8_cut(title, 60)] = 0;
+        json_set_str(chat, "title", *title ? title : "Untitled");
+        free(title);
+        json_set_str(chat, "project", json_str(in, "project", ""));
+        json_set(chat, "messages", json_arr());
+    }
+    Json *msgs = json_get(chat, "messages");
+    if (!msgs || msgs->type != J_ARR) { msgs = json_arr(); json_set(chat, "messages", msgs); }
+    Buf h = { 0 };
+    buf_fmt(&h, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n%s\r\n", SAFE);
+    put(r->fd, h.s, h.n);
+    buf_free(&h);
+    Json *o = json_obj();
+    json_set_str(o, "id", json_str(chat, "id", "")); json_set_str(o, "title", json_str(chat, "title", ""));
+    on_event(&r->fd, "chat", o);
+    Turn t = { .engine = &cfg.engine, .root = root, .code = !strcmp(json_str(in, "mode", "chat"), "code"), .think = json_true(in, "think"),
+               .auto_edit = json_true(in, "auto_edit"), .stop = &stop_flag, .user = &r->fd, .event = on_event, .approve = on_approve };
+    turn_run(&t, msgs, text);
+    int saved = chat_save(chat);
+    pthread_mutex_unlock(&turn_lock);
+    if (!saved) { json_set_str(o, "text", "This chat could not be saved. Is the disk full?"); on_event(&r->fd, "error", o); }
+    on_event(&r->fd, "done", o);
+    json_free(o);
+end:
+    json_free(in); json_free(chat); free(root);
+}
+
+static void handle_speak(Req *r) {
+    Json *in = json_parse(r->body);
+    VoiceParams v = voice_fred();
+    v.wpm = json_num(in, "rate", v.wpm); v.pitch = json_num(in, "pitch", v.pitch);
+    v.inflection = json_num(in, "inflection", v.inflection);
+    char *full = voice_plain(json_str(in, "text", ""));
+    size_t n = 0;
+    if (full) full[utf8_cut(full, 6000)] = 0;
+    unsigned char *wav = full ? voice_wav(full, &v, &n) : NULL;
+    if (wav) reply(r->fd, 200, "audio/wav", wav, n, NULL); else fail(r->fd, 500, "Out of memory.");
+    free(wav); free(full); json_free(in);
+}
+
+static void route(Req *r) {
+    int get = !strcmp(r->method, "GET"), post = !strcmp(r->method, "POST");
+    const char *p = r->path;
+    if (!host_ok(r)) { fail(r->fd, 403, "Open Fred at http://localhost instead."); return; }
+    if (cfg.token && get && !strcmp(p, "/")) { /* http://pi:8484/?key=... signs this browser in */
+        char *k = param(r, "key");
+        if (*k && token_ok(k)) {
+            Buf h = { 0 };
+            buf_fmt(&h, "Set-Cookie: fred=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000\r\nLocation: /\r\n", cfg.token);
+            reply(r->fd, 302, "text/plain", "", 0, h.s);
+            buf_free(&h); free(k);
+            return;
+        }
+        free(k);
+    }
+    if (!signed_in(r)) { fail(r->fd, 401, "Open the address with the key that Fred printed when it started."); return; }
+    if (get && !strcmp(p, "/")) { reply(r->fd, 200, "text/html; charset=utf-8", ui_html_start, (size_t)(ui_html_end - ui_html_start), NULL); return; }
+    if (get && !strcmp(p, "/style.css")) { reply(r->fd, 200, "text/css; charset=utf-8", ui_css_start, (size_t)(ui_css_end - ui_css_start), NULL); return; }
+    if (get && !strcmp(p, "/app.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_js_start, (size_t)(ui_js_end - ui_js_start), NULL); return; }
+    if (!get && !r->ours) { fail(r->fd, 403, "Missing X-Fred header."); return; }
+
+    if (get && !strcmp(p, "/api/status")) {
+        char m[128];
+        Json *o = json_obj();
+        json_set(o, "engine", json_parse(engine_alive(&cfg.engine, m, sizeof m) ? "true" : "false"));
+        json_set_str(o, "model", m);
+        reply_json(r->fd, 200, o);
+        json_free(o);
+    } else if (get && !strcmp(p, "/api/projects")) get_projects(r->fd);
+    else if (post && !strcmp(p, "/api/projects")) {
+        Json *in = json_parse(r->body);
+        const char *n = json_str(in, "name", "");
+        Buf d = { 0 };
+        buf_fmt(&d, "%s/projects/%s", cfg.data, n);
+        if (!name_ok(n)) fail(r->fd, 400, "Use letters, numbers, spaces, - and _ (48 at most).");
+        else if (mkdir(d.s, 0755)) fail(r->fd, errno == EEXIST ? 409 : 500, errno == EEXIST ? "That project already exists." : strerror(errno));
+        else done(r->fd);
+        buf_free(&d); json_free(in);
+    } else if (get && !strcmp(p, "/api/files")) get_files(r);
+    else if (!strcmp(p, "/api/file")) handle_file(r);
+    else if (get && !strcmp(p, "/api/chats")) get_chats(r->fd);
+    else if (!strcmp(p, "/api/chat")) {
+        char *id = param(r, "id");
+        if (get) { Json *c = chat_load(id); if (c) reply_json(r->fd, 200, c); else fail(r->fd, 404, "No such chat."); json_free(c); }
+        else if (!strcmp(r->method, "DELETE") && id_ok(id)) { char *f = chat_file(id); if (unlink(f)) fail(r->fd, 404, "No such chat."); else done(r->fd); free(f); }
+        else fail(r->fd, 400, "Unknown request.");
+        free(id);
+    } else if (post && !strcmp(p, "/api/send")) handle_send(r);
+    else if (post && !strcmp(p, "/api/stop")) { stop_flag = 1; pthread_cond_broadcast(&ask_cond); done(r->fd); }
+    else if (post && !strcmp(p, "/api/approve")) {
+        Json *in = json_parse(r->body);
+        pthread_mutex_lock(&ask_lock);
+        int match = ask_id[0] && !strcmp(json_str(in, "id", ""), ask_id);
+        if (match) { ask_answer = json_true(in, "allow") ? 1 : 2; pthread_cond_broadcast(&ask_cond); }
+        pthread_mutex_unlock(&ask_lock);
+        if (match) done(r->fd); else fail(r->fd, 409, "That request is no longer waiting.");
+        json_free(in);
+    } else if (post && !strcmp(p, "/api/speak")) handle_speak(r);
+    else fail(r->fd, 404, "Not found.");
+}
+
+static void *client(void *arg) {
+    Req r = { .fd = (int)(intptr_t)arg };
+    struct timeval tv = { 30, 0 };
+    setsockopt(r.fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    setsockopt(r.fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    int s = read_request(&r);
+    if (s == 1) route(&r);
+    else if (s) fail(r.fd, s, s == 413 ? "That is over 64 MB." : "Bad request.");
+    shutdown(r.fd, SHUT_WR);
+    char sink[4096];
+    struct timeval quick = { 1, 0 };
+    setsockopt(r.fd, SOL_SOCKET, SO_RCVTIMEO, &quick, sizeof quick);
+    for (int i = 0; i < 64 && recv(r.fd, sink, sizeof sink, 0) > 0; i++) { }
+    close(r.fd);
+    free(r.query); free(r.body);
+    __atomic_sub_fetch(&clients, 1, __ATOMIC_SEQ_CST);
+    return NULL;
+}
+
+/* ---- start ---- */
+static char *env(const char *k, const char *fb) { const char *v = getenv(k); return xstrdup(v && *v ? v : fb); }
+static char *load_token(void) {
+    char *v = env("FRED_KEY", "");
+    if (*v) return v;
+    free(v);
+    Buf f = { 0 };
+    buf_fmt(&f, "%s/key", cfg.data);
+    char *t = file_read(f.s, 256, NULL);
+    if (t) t[strcspn(t, "\r\n")] = 0;
+    if (!t || strlen(t) < 16) {
+        char k[33];
+        random_hex(k, 16);
+        free(t); t = xstrdup(k);
+        mode_t old = umask(077);
+        FILE *o = fopen(f.s, "w");
+        umask(old);
+        if (!o || fprintf(o, "%s\n", k) < 0 || fclose(o)) { perror(f.s); exit(1); }
+    }
+    buf_free(&f);
+    return t;
+}
+
+int main(int argc, char **argv) {
+    Buf d = { 0 };
+    buf_fmt(&d, "%s/fred-data", getenv("HOME") ? getenv("HOME") : ".");
+    cfg.data = env("FRED_DATA", d.s);
+    buf_free(&d);
+    cfg.host = env("FRED_HOST", "127.0.0.1");
+    cfg.port = env("FRED_PORT", "8484");
+    cfg.engine.engine_host = env("FRED_ENGINE_HOST", "127.0.0.1");
+    cfg.engine.engine_port = env("FRED_ENGINE_PORT", "8080");
+    cfg.engine.engine_key = env("FRED_ENGINE_KEY", "");
+    char *n = env("FRED_CTX", "32768");
+    cfg.engine.ctx = atoi(n) < 4096 ? 4096 : atoi(n); free(n);
+    n = env("FRED_MAX_TOKENS", "4096");
+    cfg.engine.max_tokens = atoi(n) < 256 ? 256 : atoi(n); free(n);
+    for (int i = 1; i < argc; i++) {
+        char **dst = !strcmp(argv[i], "--host") ? &cfg.host : !strcmp(argv[i], "--port") ? &cfg.port : !strcmp(argv[i], "--data") ? &cfg.data : NULL;
+        if (!dst || i + 1 >= argc) {
+            int help = !strcmp(argv[i], "--help") || !strcmp(argv[i], "-h");
+            fputs("fred [--host ADDRESS] [--port 8484] [--data FOLDER]\n"
+                  "Listens on this machine only, unless --host is given (0.0.0.0 for your network).\n"
+                  "Settings can also come from FRED_HOST, FRED_PORT, FRED_DATA, FRED_ENGINE_HOST,\n"
+                  "FRED_ENGINE_PORT, FRED_CTX and FRED_MAX_TOKENS.\n", help ? stdout : stderr);
+            return help ? 0 : 2;
+        }
+        free(*dst); *dst = xstrdup(argv[++i]);
+    }
+    signal(SIGPIPE, SIG_IGN);
+    static const char *const DIRS[] = { "projects/Home", "chats", "cache" };
+    for (int i = 0; i < 3; i++) {
+        Buf b = { 0 };
+        buf_fmt(&b, "%s/%s", cfg.data, DIRS[i]);
+        if (!make_dirs(b.s)) { perror(b.s); return 1; }
+        if (i == 2) files_cache_dir(b.s);
+        buf_free(&b);
+    }
+    chmod(cfg.data, 0700);
+    if (strcmp(cfg.host, "127.0.0.1") && strcmp(cfg.host, "::1") && strcmp(cfg.host, "localhost")) cfg.token = load_token();
+
+    struct addrinfo h = { 0 }, *a = NULL;
+    h.ai_socktype = SOCK_STREAM; h.ai_flags = AI_PASSIVE;
+    int e = getaddrinfo(cfg.host, cfg.port, &h, &a), one = 1;
+    if (e) { fprintf(stderr, "fred: %s: %s\n", cfg.host, gai_strerror(e)); return 1; }
+    int s = socket(a->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    if (s < 0 || bind(s, a->ai_addr, a->ai_addrlen) || listen(s, 32)) { fprintf(stderr, "fred: port %s: %s\n", cfg.port, strerror(errno)); return 1; }
+    freeaddrinfo(a);
+    if (cfg.token) printf("Fred is ready. On another device, open http://<this machine>:%s/?key=%s\n", cfg.port, cfg.token);
+    else printf("Fred is ready at http://localhost:%s\n", cfg.port);
+    fflush(stdout);
+    pthread_attr_t at;
+    pthread_attr_init(&at);
+    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&at, 1u << 20);
+    for (;;) {
+        int c = accept4(s, NULL, NULL, SOCK_CLOEXEC);
+        if (c < 0) { if (errno == EMFILE || errno == ENFILE) usleep(100000); continue; }
+        pthread_t t;
+        if (__atomic_add_fetch(&clients, 1, __ATOMIC_SEQ_CST) > MAX_CLIENTS || pthread_create(&t, &at, client, (void *)(intptr_t)c)) { __atomic_sub_fetch(&clients, 1, __ATOMIC_SEQ_CST); close(c); }
+    }
+}

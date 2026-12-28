@@ -1,0 +1,23 @@
+#ifndef FRED_FILES_H
+#define FRED_FILES_H
+#include "util.h"
+
+/* A project is one folder. Fred reads and works only inside it. */
+
+/* Full path of rel inside root, or NULL if it would leave the folder (.. or a
+ * link pointing outside). Parent folders are created when make is set. */
+char *project_path(const char *root, const char *rel, int make);
+
+/* Text of a file: source, notes, PDF, Word, slides. NULL and *why on failure. */
+char *file_text(const char *path, const char **why);
+
+/* Relative paths and sizes of the files Fred can see, newest limits first. */
+typedef struct { char *path; long long size; } FileInfo;
+FileInfo *project_files(const char *root, int *n);
+void files_free(FileInfo *f, int n);
+
+/* The passages that best match the query, formatted with file and line. */
+int project_search(const char *root, const char *query, int hits, size_t each, Buf *out, Json *sources);
+
+void files_cache_dir(const char *dir);
+#endif
