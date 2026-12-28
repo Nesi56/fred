@@ -3,6 +3,8 @@
 
   lora_tarkh.py convert ADAPTER_DIR -o fred-lora.gguf
       a trained PEFT/Unsloth adapter
+  lora_tarkh.py import LLAMA_CPP_LORA.gguf -o free-lora.gguf
+      a LoRA published for llama.cpp
   lora_tarkh.py extract BASE_DIR CHANGED_DIR -o free-lora.gguf
       the difference between two full models, for example an abliterated one and its original
   lora_tarkh.py merge A.gguf B.gguf[=0.8] -o both.gguf
@@ -97,29 +99,64 @@ def write_gguf(path, pairs):
     Path(path).write_bytes(head + b"\0" * (-len(head) % 32) + data)
     print(f"Wrote {path}: {len(pairs)} projections, highest rank {max(a.shape[0] for a, _ in pairs.values())}, {Path(path).stat().st_size / 1e6:.1f} MB")
 
-def read_gguf(path):
-    f = Path(path).read_bytes(); p = 0
-    def take(fmt):
-        nonlocal p; v = struct.unpack_from("<" + fmt, f, p); p += struct.calcsize("<" + fmt); return v if len(v) > 1 else v[0]
-    def text(): nonlocal p; n = take("Q"); p += n; return f[p - n:p].decode()
+def open_gguf(path):
+    """Metadata, and every tensor as a float32 array shaped slowest dimension first."""
+    f = Path(path).read_bytes(); p = 8; plain = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
     if f[:4] != b"GGUF": sys.exit(f"{path} is not a GGUF file.")
-    p = 4; _, nt, nk = take("IQQ")
-    for _ in range(nk):
-        text(); t = take("I")
-        if t == 8: text()
-        elif t == 4: take("I")
-        else: sys.exit(f"{path} was not made by this script.")
-    infos = []
-    for _ in range(nt):
-        n = text()
-        if take("I") != 2: sys.exit(f"{path}: {n} is not a matrix.")
-        infos.append((n, take("QQ"), take("I"), take("Q")))
-    base, got = p + (-p % 32), {}
-    for n, (w, h), t, off in infos:
-        size = w * h // 32 * 34 if t == 8 else w * h * 4; raw = f[base + off:base + off + size]
-        x = un_q8(raw, (h, w)) if t == 8 else np.frombuffer(raw, "<f4").reshape(h, w)
-        got[n] = x.T if n.endswith(".lora_b") and t == 8 else x
-    return {n[:-7]: (got[n], got[n[:-7] + ".lora_b"]) for n in got if n.endswith(".lora_a")}
+    def take(fmt):
+        nonlocal p; v = struct.unpack_from("<" + fmt, f, p); p += struct.calcsize("<" + fmt); return v
+    def text():
+        nonlocal p; n = take("Q")[0]; p += n; return f[p - n:p].decode()
+    def value(t):
+        if t == 8: return text()
+        if t == 9: a, n = take("IQ"); return [value(a) for _ in range(n)]
+        return take(plain[t])[0]
+    nt, nk = take("QQ"); kv, infos, got = {}, [], {}
+    for _ in range(nk): k = text(); kv[k] = value(take("I")[0])
+    for _ in range(nt): n = text(); ne = take(f"{take('I')[0]}Q"); infos.append((n, ne, *take("IQ")))
+    al = kv.get("general.alignment", 32); base = p + (-p % al)
+    for n, ne, t, off in infos:
+        size = int(np.prod(ne)); raw = lambda bytes_: f[base + off:base + off + bytes_]
+        if t == 8: x = un_q8(raw(size // 32 * 34), ne[::-1])
+        elif t == 30: x = (np.frombuffer(raw(size * 2), "<u2").astype(np.uint32) << 16).view(np.float32).reshape(ne[::-1])
+        elif t in (0, 1): x = np.frombuffer(raw(size * (4 if t == 0 else 2)), "<f4" if t == 0 else "<f2").astype(np.float32).reshape(ne[::-1])
+        else: sys.exit(f"{path}: {n} uses a number format this script does not read ({t}).")
+        got[n] = (x, t)
+    return kv, got
+
+def read_gguf(path):
+    """A file written by this script."""
+    kv, got = open_gguf(path)
+    if "adapter.lora.alpha" in kv: sys.exit(f"{path} is a llama.cpp LoRA. Run: lora_tarkh.py import {path} -o NEW.gguf")
+    return {n[:-7]: (got[n][0], b.T if t == 8 else b) for n in got if n.endswith(".lora_a") for b, t in [got[n[:-7] + ".lora_b"]]}
+
+# Qwen4-35B-A3B's DeltaNet has 32 value heads of 128 over 16 key heads. llama.cpp stores the value heads
+# in another order than the original model, which is the order Tarkh uses. HEADS[i] is where row i belongs.
+HEADS = np.concatenate([np.arange(128) + (k * 2 + v) * 128 for v in range(2) for k in range(16)])
+
+def import_llama(path, partial):
+    kv, got = open_gguf(path); pairs, lost = {}, []
+    if kv.get("adapter.type") != "lora" or kv.get("general.architecture") != "qwen4exp": sys.exit(f"{path} is not a llama.cpp LoRA for Qwen4-35B-A3B.")
+    same = {"attn_q", "attn_k", "attn_v", "attn_output", "ffn_gate_shexp", "ffn_up_shexp", "ffn_down_shexp"}
+    for n in got:
+        if not n.endswith(".weight.lora_a"):
+            if not n.endswith(".weight.lora_b"): lost.append(n)
+            continue
+        base = n[:-14]; part = base.split(".")[-1]; a, b = got[n][0], got[base + ".weight.lora_b"][0]
+        if a.ndim != 2 or not re.fullmatch(r"blk\.\d+\.\w+", base) or part not in same | {"ssm_out", "attn_qkv_gate"}: lost.append(base); continue
+        r = a.shape[0]; b = b * np.float32((kv.get("adapter.lora.alpha") or r) / r); layer = base[:base.rindex(".") + 1]
+        if part == "ssm_out":
+            if a.shape[1] != 4096: sys.exit(f"{base} has an unexpected size.")
+            fixed = np.empty_like(a); fixed[:, HEADS] = a; pairs[base] = (fixed, b)
+        elif part == "attn_qkv_gate":  # query and key 4096, value 4096, gate 4096
+            if b.shape[0] != 12288: sys.exit(f"{base} has an unexpected size.")
+            v, z = np.empty_like(b[4096:8192]), np.empty_like(b[8192:]); v[HEADS], z[HEADS] = b[4096:8192], b[8192:]
+            pairs[layer + "ssm_qkv"] = (a, np.vstack([b[:4096], v])); pairs[layer + "ssm_z"] = (a, z)
+        else: pairs[base] = (a, b)
+    if lost:
+        kinds = sorted({re.sub(r"^blk\.\d+\.", "", x) for x in lost}); print(f"{len(lost)} parts of this LoRA have no slot in Tarkh: {', '.join(kinds)}")
+        if not partial: sys.exit("Nothing written. Use --partial to write the rest, then measure it with evals/run.py.")
+    return {n: squeeze(a, b, MAX_RANK)[:2] for n, (a, b) in pairs.items()}
 
 # ---- commands ----
 def convert(folder, rank=MAX_RANK):
@@ -189,15 +226,17 @@ def merge(items, rank):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); c = p.add_subparsers(dest="cmd", required=True)
-    for name, args in (("convert", ["adapter"]), ("extract", ["base", "changed"]), ("merge", ["files"])):
+    for name, args in (("convert", ["adapter"]), ("import", ["lora"]), ("extract", ["base", "changed"]), ("merge", ["files"])):
         q = c.add_parser(name)
         for a in args: q.add_argument(a, **({"nargs": "+"} if a == "files" else {}))
         q.add_argument("-o", "--out", required=True); q.add_argument("--rank", type=int, default=16 if name == "extract" else MAX_RANK)
         if name == "extract":
             q.add_argument("--energy", type=float, default=0.995, help="stop adding rank once this much of a change is kept")
-            q.add_argument("--floor", type=float, default=0.9, help="refuse when less than this is kept"); q.add_argument("--partial", action="store_true")
+            q.add_argument("--floor", type=float, default=0.9, help="refuse when less than this is kept")
+        if name in ("extract", "import"): q.add_argument("--partial", action="store_true", help="write what fits even if some changes are lost")
     a = p.parse_args()
     if not 1 <= a.rank <= MAX_RANK: sys.exit(f"--rank must be 1 to {MAX_RANK}, which is Tarkh's limit.")
+    if a.cmd == "import": return write_gguf(a.out, import_llama(a.lora, a.partial))
     write_gguf(a.out, convert(a.adapter, a.rank) if a.cmd == "convert" else merge(a.files, a.rank) if a.cmd == "merge" else extract(a.base, a.changed, a.rank, a.energy, a.floor, a.partial))
 
 if __name__ == "__main__": main()

@@ -54,6 +54,20 @@ class TestLora(unittest.TestCase):
             self.models(name, change); a = ("extract", self.d / name / "b", self.d / name / "c")
             before = self.out.exists() and self.out.stat().st_mtime_ns; p = self.run_tool(*a); self.assertNotEqual(p.returncode, 0); self.assertEqual(before, self.out.exists() and self.out.stat().st_mtime_ns)
             self.assertEqual(self.run_tool(*a, "--partial").returncode, 0)
+    def test_import_from_llama_cpp(self):
+        """W changed in the original order must equal W changed in llama.cpp's order, once mapped back."""
+        L, r = self.L, 4; order = np.concatenate([np.arange(128) + (k * 2 + v) * 128 for v in range(2) for k in range(16)])
+        s = lambda t: struct.pack("<Q", len(t)) + t.encode(); x = lambda *n: self.r.normal(size=n).astype("f4")
+        ao, bo, ag, bg = x(r, 4096), x(2048, r), x(r, 2048), x(12288, r); g = bg.copy(); g[4096:8192] = bg[4096:8192][order]; g[8192:] = bg[8192:][order]
+        def write(extra=()):
+            T = {"blk.0.ssm_out.weight.lora_a": ao[:, order], "blk.0.ssm_out.weight.lora_b": bo, "blk.0.attn_qkv_gate.weight.lora_a": ag, "blk.0.attn_qkv_gate.weight.lora_b": g, **dict(extra)}; info, data = b"", b""
+            for n, m in T.items(): info += s(n) + struct.pack(f"<I{m.ndim}QIQ", m.ndim, *m.shape[::-1], 0, len(data)); data += m.astype("<f4").tobytes(); data += b"\0" * (-len(data) % 32)
+            h = b"GGUF" + struct.pack("<IQQ", 3, len(T), 3) + s("general.architecture") + struct.pack("<I", 8) + s("qwen4exp") + s("adapter.type") + struct.pack("<I", 8) + s("lora") + s("adapter.lora.alpha") + struct.pack("<If", 6, 8.0) + info
+            (self.d / "l.gguf").write_bytes(h + b"\0" * (-len(h) % 32) + data)
+        write(); p = self.run_tool("import", self.d / "l.gguf"); self.assertEqual(p.returncode, 0, p.stderr); got = L.read_gguf(self.out)
+        self.close(got["blk.0.ssm_out"], 2 * bo @ ao, .02); self.close(got["blk.0.ssm_qkv"], 2 * bg[:8192] @ ag, .02); self.close(got["blk.0.ssm_z"], 2 * bg[8192:] @ ag, .02)
+        self.out.unlink(); write({"blk.0.ffn_down_exps.weight.lora_a": x(3, r, 32), "blk.0.ffn_down_exps.weight.lora_b": x(3, 32, r)}.items())
+        self.assertNotEqual(self.run_tool("import", self.d / "l.gguf").returncode, 0); self.assertFalse(self.out.exists()); self.assertEqual(self.run_tool("import", self.d / "l.gguf", "--partial").returncode, 0)
     def test_merge(self):
         def make(f, r):
             a, b = self.r.normal(size=(r, 64)), self.r.normal(size=(96, r)); self.L.write_gguf(self.d / f, {"blk.0.attn_q": (a, b)}); return b @ a

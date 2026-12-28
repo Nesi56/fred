@@ -59,14 +59,33 @@ Tarkh can apply LoRA to attention, DeltaNet and shared-expert layers. The routed
 
 ### Test an abliterated variant
 
-Download the original and the abliterated model in full precision (about 70 GB each) and extract the difference:
+An abliterated model has its refusals removed. There are three ways to get one, and each ends in a small `.gguf` file that you use like `fred-lora.gguf` above.
+
+**Use a published LoRA.** The quickest way, with a small download and no GPU. Many are made for llama.cpp, which stores part of this model in a different order, so always import them:
+
+```bash
+python training/lora_tarkh.py import some-uncensored-lora-F16.gguf -o free-lora.gguf
+```
+
+**Extract it from a full abliterated model.** Both models are needed in full precision, about 114 GB each. Weight files with the same SHA-256 on both download pages can be left out of both folders:
 
 ```bash
 python training/lora_tarkh.py extract Qwen4-35B-A3B Qwen4-35B-A3B-abliterated -o free-lora.gguf
+```
+
+**Make your own** with [Heretic](https://github.com/p-e-w/heretic) on an NVIDIA GPU. Choose to save the LoRA adapter instead of the merged model, then:
+
+```bash
+python training/lora_tarkh.py convert heretic-output -o free-lora.gguf
+```
+
+Each command stops and says why if the change touches parts that Tarkh cannot load. To use training and abliteration together:
+
+```bash
 python training/lora_tarkh.py merge fred-lora.gguf free-lora.gguf -o both.gguf
 ```
 
-It stops and says why if the variant changed parts that a LoRA cannot carry. An abliterated model refuses less, including when refusing would be right, so keep reading commands before you approve them.
+An abliterated model refuses less, including when refusing would be right, so keep reading commands before you approve them.
 
 ### Compare them
 
