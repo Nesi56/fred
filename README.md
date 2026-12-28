@@ -6,3 +6,78 @@ This is a work in progress.
 Fred doesn’t aim to be everything. Just the smartest in the room.
 
 Start Date: July 27th 2025
+
+## What works now
+
+Fred runs offline on a Raspberry Pi 5 (16 GB) and has three parts:
+
+- **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint). In Code mode it can search, edit and run things in the project folder.
+- **The voice**, in C: a speech synthesizer written from scratch in the style of the classic Macintosh "Fred" voice. No samples, no downloads, no services. It is an original imitation and does not sound identical to Apple's.
+- **The model**: Qwen4-35B-A3B, run by the [Tarkh](https://github.com/RubenTorney/tarkh) engine v2.4.3, with your own training or an abliterated variant added as a small LoRA file.
+
+## Install on the Pi
+
+You need 64-bit Raspberry Pi OS, about 16 GB of free space, and the internet for this step only.
+
+```bash
+./scripts/install-pi.sh
+```
+
+Then open <http://localhost:8484>. Settings are in `~/.config/fred/env`. Projects and chats are in `~/fred-data`.
+
+To use Fred from another device, set `FRED_HOST=0.0.0.0` and restart. `journalctl --user -u fred` then shows an address with a key in it. The connection is not encrypted, so use it only on a network you trust.
+
+### What Fred may do
+
+Chat mode can only read the current project. In Code mode every file change is shown to you first, unless you tick "Edit files without asking". Commands always need your approval. File tools stay inside the project folder, but **an approved command can do anything your user account can**, so read it first.
+
+## The voice alone
+
+```bash
+make fred-say
+./fred-say "Hello, I am Fred."
+./fred-say -r 240 -p 90 -o hello.wav "Faster and lower."
+```
+
+`./fred-say -h` lists the settings. To correct a word, add it to `voice/extra.txt` and rebuild the word list with `voice/make_lexicon.py`.
+
+## Train it
+
+Training needs a computer with an NVIDIA GPU. The Pi only runs the result.
+
+1. Write examples in the format of `training/data/example.jsonl`. A few hundred good ones beat thousands of poor ones.
+2. Train, then convert:
+
+   ```bash
+   python training/train_lora.py mine.jsonl --out out/fred
+   python training/lora_tarkh.py convert out/fred -o fred-lora.gguf
+   ```
+
+3. Copy `fred-lora.gguf` to `~/.local/share/fred/` on the Pi, set `FRED_LORA=fred-lora.gguf` in `~/.config/fred/env`, and run `systemctl --user restart fred-engine`.
+
+Tarkh can apply LoRA to attention, DeltaNet and shared-expert layers. The routed experts stay as they are, so this changes behaviour and skills more than it adds knowledge.
+
+### Test an abliterated variant
+
+Download the original and the abliterated model in full precision (about 70 GB each) and extract the difference:
+
+```bash
+python training/lora_tarkh.py extract Qwen4-35B-A3B Qwen4-35B-A3B-abliterated -o free-lora.gguf
+python training/lora_tarkh.py merge fred-lora.gguf free-lora.gguf -o both.gguf
+```
+
+It stops and says why if the variant changed parts that a LoRA cannot carry. An abliterated model refuses less, including when refusing would be right, so keep reading commands before you approve them.
+
+### Compare them
+
+```bash
+python3 evals/run.py --name base
+python3 evals/run.py --name free
+python3 evals/run.py --compare base free
+```
+
+Restart the engine with a different `FRED_LORA` between runs. Check the speed as well: drafting was tuned for the original model and may help less after training.
+
+## Develop
+
+`make` builds, `make test` tests. The training tests need `numpy`.
