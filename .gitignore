@@ -9,3 +9,7 @@ __pycache__/
 venv/
 /out/
 /evals/results/
+/fred-training/
+/training/data/*
+!/training/data/example.jsonl
+/mine.jsonl
