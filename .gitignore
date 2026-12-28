@@ -1,0 +1,11 @@
+/fred
+/fred-say
+__pycache__/
+*.safetensors
+*.gguf
+*.tarkh
+*.pack
+*.wav
+venv/
+/out/
+/evals/results/
