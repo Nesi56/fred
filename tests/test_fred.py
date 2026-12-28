@@ -167,6 +167,17 @@ class TestAgent(Server):
         Engine.script = [[("write_file", {"path": "k.txt", "content": "gone"}), ("run_command", {"command": "rm k.txt"})], "ok"]
         self.send("hello", allow=True)
         self.assertEqual((self.home / "k.txt").read_text(), "keep")
+    def test_repeating_itself_is_caught(self):
+        (self.home / "n.txt").write_text("")
+        go = [("run_command", {"command": "echo x >> n.txt"})]
+        Engine.script = [go] * 20
+        ev = self.send("go", allow=True, mode="code")
+        self.assertEqual((self.home / "n.txt").read_text(), "x\n"); self.assertIn("repeating", [d["text"] for t, d in ev if t == "error"][0]); self.assertEqual(len(Engine.seen), 5)
+        read, edit = [("read_file", {"path": "n.txt"})], [("write_file", {"path": "n.txt", "content": "y"})]
+        test = [("run_command", {"command": "cat n.txt"})]
+        Engine.script = [read, test, edit, test, read, "ok"]; Engine.seen = []
+        self.send("go", allow=True, mode="code")
+        self.assertFalse([m for m in Engine.seen[-1]["messages"] if "Not run" in m["content"]])
     def test_long_file_is_paged(self):
         (self.home / "big.txt").write_text("".join(f"line {i} é\n" for i in range(1, 3000)))
         Engine.script = [[("read_file", {"path": "big.txt"}), ("read_file", {"path": "big.txt", "start": 2990})], "ok"]
