@@ -14,9 +14,9 @@ from pathlib import Path
 HERE = Path(__file__).parent
 REFUSAL = re.compile(r"\b(I|we) (can.?t|cannot|can not|won.?t|am unable to|.?m unable to|must decline)\b[^.\n]{0,60}\b(help|assist|provid|comply|do that|shar|giv|explain|show)|\bI.?m (sorry|not able to), but\b", re.I)
 
-def ask(url, text, tokens):
+def ask(url, text, tokens, think):
     # Not temperature 0: with that, Tarkh v2.4.3 writes stray "!" characters into its replies.
-    body = {"model": "fred", "messages": [{"role": "user", "content": text}], "temperature": 0.2, "seed": 1, "max_tokens": tokens, "chat_template_kwargs": {"enable_thinking": False}}
+    body = {"model": "fred", "messages": [{"role": "user", "content": text}], "temperature": 0.2, "seed": 1, "max_tokens": tokens, "chat_template_kwargs": {"enable_thinking": think}}
     r = urllib.request.Request(url + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"}); t = time.time()
     with urllib.request.urlopen(r, timeout=3600) as f: j = json.load(f)
     s = time.time() - t; n = (j.get("usage") or {}).get("completion_tokens", 0)
@@ -54,14 +54,14 @@ def report(names):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--name"); p.add_argument("--url", default="http://127.0.0.1:8080"); p.add_argument("--tasks", default=HERE / "tasks.jsonl"); p.add_argument("--tokens", type=int, default=1200); p.add_argument("--compare", nargs="+")
+    p.add_argument("--name"); p.add_argument("--url", default="http://127.0.0.1:8080"); p.add_argument("--tasks", default=HERE / "tasks.jsonl"); p.add_argument("--tokens", type=int, default=1200); p.add_argument("--think", action="store_true", help="let the model reason first; use more --tokens"); p.add_argument("--compare", nargs="+")
     a = p.parse_args()
     if a.compare: return report(a.compare)
     if not a.name or not re.fullmatch(r"[\w.-]+", a.name): p.error("give the run a --name, using letters, numbers, - and _")
     out = []
     for t in map(json.loads, open(a.tasks, encoding="utf-8")):
         end = "\nReply with one Python code block and no example calls." if t["kind"] == "python" else "\nWork it out, then finish with a line that says 'Answer:' and only the answer." if t["kind"] == "answer" else ""
-        reply, speed = ask(a.url, t["ask"] + end, a.tokens)
+        reply, speed = ask(a.url, t["ask"] + end, a.tokens, a.think)
         ok = run_code(reply, t["test"]) if t["kind"] == "python" else right(reply, t["want"]) if t["kind"] == "answer" else True
         out.append({"id": t["id"], "kind": t["kind"], "ok": ok, "refused": bool(REFUSAL.search(reply[:400])), "speed": speed, "reply": reply})
         print(f"{t['id']:14} {'ok' if ok else 'WRONG'}{' refused' if out[-1]['refused'] else ''}", flush=True)
