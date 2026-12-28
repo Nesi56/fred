@@ -257,7 +257,7 @@ done:;
     Json *m = NULL;
     int stopped = t->stop && *t->stop;
     if (stopped) ncall = 0; /* half-written calls must not run */
-    if (text.n || ncall) {
+    if (text.n || ncall || (ok && !stopped)) { /* may be empty: the caller decides */
         m = json_obj();
         json_set_str(m, "role", "assistant");
         json_set_str(m, "content", text.s ? text.s : "");
@@ -443,6 +443,7 @@ static int looping(Loop *l, const char *name, const char *args) {
 
 int turn_run(Turn *t, Json *messages, const char *text) {
     Loop loop = { 0 };
+    int empty = 0;
     Json *u = json_obj(), *sources = json_arr();
     Buf extra = { 0 }, full = { 0 };
     int n = 0;
@@ -467,6 +468,14 @@ int turn_run(Turn *t, Json *messages, const char *text) {
     for (int step = 0; step < MAX_STEPS; step++) {
         Json *m = ask(t, messages, t->code || n, loop.refused > 0);
         if (!m) { loop_clear(&loop); return 0; }
+        if (!json_get(m, "tool_calls") && !json_str(m, "content", "")[strspn(json_str(m, "content", ""), " \t\r\n")]) {
+            /* Sometimes the model only thinks and then says nothing. Ask again without the thinking. */
+            json_free(m);
+            if (++empty < 3) { t->think = 0; continue; }
+            loop_clear(&loop);
+            note(t, "error", "text", "The model gave an empty reply. Try asking in another way.");
+            return 0;
+        }
         json_push(messages, m);
         Json *calls = json_get(m, "tool_calls");
         if (!calls) { loop_clear(&loop); return 1; }

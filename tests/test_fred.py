@@ -28,7 +28,8 @@ class Engine(http.server.BaseHTTPRequestHandler):
             step = Engine.script.pop(0) if Engine.script else "ok"
             if Engine.slow:
                 for _ in range(200): delta({"content": "word "}); time.sleep(0.05)
-            if isinstance(step, str):
+            if step == "THINK ONLY": delta({"reasoning_content": "hmm"}); delta({}, "stop")
+            elif isinstance(step, str):
                 for i in range(0, len(step), 7): delta({"content": step[i:i + 7]})
                 delta({}, "stop")
             else:
@@ -178,6 +179,13 @@ class TestAgent(Server):
         Engine.script = [read, test, edit, test, read, "ok"]; Engine.seen = []
         self.send("go", allow=True, mode="code")
         self.assertFalse([m for m in Engine.seen[-1]["messages"] if "Not run" in m["content"]])
+    def test_empty_replies(self):
+        Engine.script = ["THINK ONLY", "Here."]
+        ev = self.send("go", mode="code", think=True)
+        self.assertEqual("".join(d["text"] for t, d in ev if t == "text"), "Here.")
+        self.assertEqual([r["chat_template_kwargs"]["enable_thinking"] for r in Engine.seen], [True, False])
+        Engine.script = ["THINK ONLY"] * 9
+        self.assertIn("empty", [d["text"] for t, d in self.send("go") if t == "error"][0])
     def test_long_file_is_paged(self):
         (self.home / "big.txt").write_text("".join(f"line {i} é\n" for i in range(1, 3000)))
         Engine.script = [[("read_file", {"path": "big.txt"}), ("read_file", {"path": "big.txt", "start": 2990})], "ok"]
