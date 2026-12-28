@@ -47,13 +47,14 @@ make fred-say
 
 Training needs a computer with an NVIDIA GPU. The Pi only runs the result.
 
-1. Write examples in the format of `training/data/example.jsonl`. A few hundred good ones beat thousands of poor ones.
-2. Train, then convert:
+1. Write examples in the format of `training/data/example.jsonl`. A few hundred good ones beat thousands of poor ones. Files in `training/data` stay out of git, because they may be private. Check yours on any computer with `python3 training/train_lora.py mine.jsonl --check`.
+2. Train on a Linux machine with an NVIDIA GPU, rented or your own. It installs what it needs, downloads the 4-bit model (45 GB), trains and converts the result:
 
    ```bash
-   python training/train_lora.py mine.jsonl --out out/fred
-   python training/lora_tarkh.py convert out/fred -o fred-lora.gguf
+   ./training/train-on-gpu.sh mine.jsonl
    ```
+
+   Choose a machine with about 48 GB of GPU memory, 64 GB of ordinary memory and 100 GB of disk. With less GPU memory, part of the model stays in ordinary memory and training is slower.
 
 3. Copy `fred-lora.gguf` to `~/.local/share/fred/` on the Pi, set `FRED_LORA=fred-lora.gguf` in `~/.config/fred/env`, and run `systemctl --user restart fred-engine`.
 
