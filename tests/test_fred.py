@@ -181,11 +181,20 @@ class TestAgent(Server):
         self.assertFalse([m for m in Engine.seen[-1]["messages"] if "Not run" in m["content"]])
     def test_empty_replies(self):
         Engine.script = ["THINK ONLY", "Here."]
-        ev = self.send("go", mode="code", think=True)
+        ev = self.send("go", mode="code", think="short")
         self.assertEqual("".join(d["text"] for t, d in ev if t == "text"), "Here.")
-        self.assertEqual([r["chat_template_kwargs"]["enable_thinking"] for r in Engine.seen], [True, False])
+        self.assertEqual([r["messages"][-1]["content"] for r in Engine.seen], ["<think>", "<think></think>"])
         Engine.script = ["THINK ONLY"] * 9
         self.assertIn("empty", [d["text"] for t, d in self.send("go") if t == "error"][0])
+    def test_thinking_effort(self):
+        for think, word in (("short", "low"), ("long", "high")):
+            Engine.script, Engine.seen = [[("list_files", {})], "ok"], []
+            self.send("go", mode="code", think=think)
+            for r in Engine.seen:
+                self.assertEqual(r["messages"][0], {"role": "system", "content": f"Reasoning effort is set to {word}."}); self.assertEqual(r["messages"][1]["role"], "system")
+                self.assertEqual(r["messages"][-1], {"role": "assistant", "content": "<think>"}); self.assertTrue(r["continue_final_message"])
+        Engine.seen = []; self.send("go")
+        self.assertFalse(Engine.seen[0]["chat_template_kwargs"]["enable_thinking"]); self.assertNotIn("Reasoning effort", json.dumps(Engine.seen))
     def test_long_file_is_paged(self):
         (self.home / "big.txt").write_text("".join(f"line {i} é\n" for i in range(1, 3000)))
         Engine.script = [[("read_file", {"path": "big.txt"}), ("read_file", {"path": "big.txt", "start": 2990})], "ok"]

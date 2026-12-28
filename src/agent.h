@@ -12,7 +12,8 @@ typedef struct Turn {
     const EngineConfig *engine;
     const char *root;      /* project folder */
     int code;              /* 1: agent with tools that change things */
-    int think;             /* let the model reason first */
+    int think;             /* reason first: 0 no, 1 briefly, 2 at length */
+    int skip;              /* this reply only: answer without reasoning */
     int auto_edit;         /* file edits need no approval */
     volatile int *stop;
     void *user;
