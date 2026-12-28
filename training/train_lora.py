@@ -43,7 +43,7 @@ def encode(tok, r, length):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("data", nargs="+"); p.add_argument("--out", default="out/fred"); p.add_argument("--model", default="unsloth/Qwen4-35B-A3B")
+    p.add_argument("data", nargs="+"); p.add_argument("--out", default="out/fred"); p.add_argument("--model", default="unsloth/Qwen4-35B-A3B-unsloth-bnb-4bit")
     p.add_argument("--rank", type=int, default=16); p.add_argument("--epochs", type=float, default=2); p.add_argument("--rate", type=float, default=1e-4)
     p.add_argument("--length", type=int, default=4096); p.add_argument("--batch", type=int, default=1); p.add_argument("--check", action="store_true", help="only check the data")
     a = p.parse_args(); rows = load(a.data); print(f"{len(rows)} conversations look fine.")
@@ -54,7 +54,8 @@ def main():
     from unsloth import FastLanguageModel  # must come before the others
     from datasets import Dataset
     from trl import SFTConfig, SFTTrainer
-    model, tok = FastLanguageModel.from_pretrained(a.model, max_seq_length=a.length, load_in_4bit=True)
+    model, tok = FastLanguageModel.from_pretrained(a.model, max_seq_length=a.length, load_in_4bit=True,
+                                                      offload_layers="auto")  # layers that do not fit on the GPU stay in ordinary memory
     tok = getattr(tok, "tokenizer", tok)
     model = FastLanguageModel.get_peft_model(model, r=a.rank, lora_alpha=a.rank, target_modules=TARGETS, use_gradient_checkpointing="unsloth", random_state=1)
 
