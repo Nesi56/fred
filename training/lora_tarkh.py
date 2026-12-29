@@ -130,6 +130,33 @@ def read_gguf(path):
     if "adapter.lora.alpha" in kv: sys.exit(f"{path} is a llama.cpp LoRA. Run: lora_tarkh.py import {path} -o NEW.gguf")
     return {n[:-7]: (got[n][0], b.T if t == 8 else b) for n in got if n.endswith(".lora_a") for b, t in [got[n[:-7] + ".lora_b"]]}
 
+# Qwen4-35B-A3B's DeltaNet has 32 value heads of 128 over 16 key heads. llama.cpp stores the value heads
+# in another order than the original model, which is the order Tarkh uses. HEADS[i] is where row i belongs.
+HEADS = np.concatenate([np.arange(128) + (k * 2 + v) * 128 for v in range(2) for k in range(16)])
+
+def import_llama(path, partial):
+    kv, got = open_gguf(path); pairs, lost = {}, []
+    if kv.get("adapter.type") != "lora" or kv.get("general.architecture") != "qwen4exp": sys.exit(f"{path} is not a llama.cpp LoRA for Qwen4-35B-A3B.")
+    same = {"attn_q", "attn_k", "attn_v", "attn_output", "ffn_gate_shexp", "ffn_up_shexp", "ffn_down_shexp"}
+    for n in got:
+        if not n.endswith(".weight.lora_a"):
+            if not n.endswith(".weight.lora_b"): lost.append(n)
+            continue
+        base = n[:-14]; part = base.split(".")[-1]; a, b = got[n][0], got[base + ".weight.lora_b"][0]
+        if a.ndim != 2 or not re.fullmatch(r"blk\.\d+\.\w+", base) or part not in same | {"ssm_out", "attn_qkv_gate"}: lost.append(base); continue
+        r = a.shape[0]; b = b * np.float32((kv.get("adapter.lora.alpha") or r) / r); layer = base[:base.rindex(".") + 1]
+        if part == "ssm_out":
+            if a.shape[1] != 4096: sys.exit(f"{base} has an unexpected size.")
+            fixed = np.empty_like(a); fixed[:, HEADS] = a; pairs[base] = (fixed, b)
+        elif part == "attn_qkv_gate":  # query and key 4096, value 4096, gate 4096
+            if b.shape[0] != 12288: sys.exit(f"{base} has an unexpected size.")
+            v, z = np.empty_like(b[4096:8192]), np.empty_like(b[8192:]); v[HEADS], z[HEADS] = b[4096:8192], b[8192:]
+            pairs[layer + "ssm_qkv"] = (a, np.vstack([b[:4096], v])); pairs[layer + "ssm_z"] = (a, z)
+        else: pairs[base] = (a, b)
+    if lost:
+        kinds = sorted({re.sub(r"^blk\.\d+\.", "", x) for x in lost}); print(f"{len(lost)} parts of this LoRA have no slot in Tarkh: {', '.join(kinds)}")
+        if not partial: sys.exit("Nothing written. Use --partial to write the rest, then measure it with evals/run.py.")
+    return {n: squeeze(a, b, MAX_RANK)[:2] for n, (a, b) in pairs.items()}
 
 # ---- commands ----
 def convert(folder, rank=MAX_RANK):
@@ -199,15 +226,17 @@ def merge(items, rank):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); c = p.add_subparsers(dest="cmd", required=True)
-    for name, args in (("convert", ["adapter"]), ("extract", ["base", "changed"]), ("merge", ["files"])):
+    for name, args in (("convert", ["adapter"]), ("import", ["lora"]), ("extract", ["base", "changed"]), ("merge", ["files"])):
         q = c.add_parser(name)
         for a in args: q.add_argument(a, **({"nargs": "+"} if a == "files" else {}))
         q.add_argument("-o", "--out", required=True); q.add_argument("--rank", type=int, default=16 if name == "extract" else MAX_RANK)
         if name == "extract":
             q.add_argument("--energy", type=float, default=0.995, help="stop adding rank once this much of a change is kept")
-            q.add_argument("--floor", type=float, default=0.9, help="refuse when less than this is kept"); q.add_argument("--partial", action="store_true")
+            q.add_argument("--floor", type=float, default=0.9, help="refuse when less than this is kept")
+        if name in ("extract", "import"): q.add_argument("--partial", action="store_true", help="write what fits even if some changes are lost")
     a = p.parse_args()
     if not 1 <= a.rank <= MAX_RANK: sys.exit(f"--rank must be 1 to {MAX_RANK}, which is Tarkh's limit.")
+    if a.cmd == "import": return write_gguf(a.out, import_llama(a.lora, a.partial))
     write_gguf(a.out, convert(a.adapter, a.rank) if a.cmd == "convert" else merge(a.files, a.rank) if a.cmd == "merge" else extract(a.base, a.changed, a.rank, a.energy, a.floor, a.partial))
 
 if __name__ == "__main__": main()
