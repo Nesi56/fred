@@ -342,6 +342,36 @@ static int my_turn(const Run *r) {
     for (const Run *x = runs; x != r; x = x->next) if (x->waiting && x->quick == r->quick) return 0;
     return 1;
 }
+static int on_step(void *user, double tokens) {
+    Run *r = user;
+    if (tokens > 0) chat_save(r->chat, time(NULL)); /* so little is lost if the power goes */
+    pthread_mutex_lock(&run_lock);
+    r->tokens = tokens;
+    if (holder == r && !r->quick && tokens < SHARE_BELOW) for (Run *x = runs; x; x = x->next) if (x->waiting && x->quick) holder = NULL;
+    if (holder != r) {
+        r->waiting = 1;
+        pthread_cond_broadcast(&run_cond);
+        int told = 0;
+        while (!r->stop && !my_turn(r)) {
+            if (holder && !told) {
+                Json *o = json_obj();
+                json_set_str(o, "title", holder->title); json_set_str(o, "chat", holder->chat_id);
+                run_log(r, "queued", o);
+                json_free(o);
+                told = 1;
+            }
+            pthread_cond_wait(&run_cond, &run_lock);
+        }
+        r->waiting = 0;
+        if (!r->stop) {
+            holder = r;
+            if (told) { Json *o = json_obj(); run_log(r, "go", o); json_free(o); }
+        }
+        pthread_cond_broadcast(&run_cond);
+    }
+    pthread_mutex_unlock(&run_lock);
+    return !r->stop;
+}
 static int gone(int fd) {
     char c;
     ssize_t n = recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
