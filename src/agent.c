@@ -186,3 +186,11 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     buf_str(b, "}");
 }
 
+static int note(Turn *t, const char *type, const char *key, const char *val) {
+    Json *o = json_obj();
+    if (key) json_set_str(o, key, val);
+    int ok = t->event(t->user, type, o);
+    json_free(o);
+    return ok;
+}
+
