@@ -501,3 +501,63 @@ static char *load_token(void) {
     return t;
 }
 
+int main(int argc, char **argv) {
+    Buf d = { 0 };
+    buf_fmt(&d, "%s/fred-data", getenv("HOME") ? getenv("HOME") : ".");
+    cfg.data = env("FRED_DATA", d.s);
+    buf_free(&d);
+    cfg.host = env("FRED_HOST", "127.0.0.1");
+    cfg.port = env("FRED_PORT", "8484");
+    cfg.engine.engine_host = env("FRED_ENGINE_HOST", "127.0.0.1");
+    cfg.engine.engine_port = env("FRED_ENGINE_PORT", "8080");
+    cfg.engine.engine_key = env("FRED_ENGINE_KEY", "");
+    char *n = env("FRED_CTX", "32768");
+    cfg.engine.ctx = atoi(n) < 4096 ? 4096 : atoi(n); free(n);
+    n = env("FRED_MAX_TOKENS", "4096");
+    cfg.engine.max_tokens = atoi(n) < 256 ? 256 : atoi(n); free(n);
+    for (int i = 1; i < argc; i++) {
+        char **dst = !strcmp(argv[i], "--host") ? &cfg.host : !strcmp(argv[i], "--port") ? &cfg.port : !strcmp(argv[i], "--data") ? &cfg.data : NULL;
+        if (!dst || i + 1 >= argc) {
+            int help = !strcmp(argv[i], "--help") || !strcmp(argv[i], "-h");
+            fputs("fred [--host ADDRESS] [--port 8484] [--data FOLDER]\n"
+                  "Listens on this machine only, unless --host is given (0.0.0.0 for your network).\n"
+                  "Settings can also come from FRED_HOST, FRED_PORT, FRED_DATA, FRED_ENGINE_HOST,\n"
+                  "FRED_ENGINE_PORT, FRED_CTX and FRED_MAX_TOKENS.\n", help ? stdout : stderr);
+            return help ? 0 : 2;
+        }
+        free(*dst); *dst = xstrdup(argv[++i]);
+    }
+    signal(SIGPIPE, SIG_IGN);
+    static const char *const DIRS[] = { "projects/Home", "chats", "cache" };
+    for (int i = 0; i < 3; i++) {
+        Buf b = { 0 };
+        buf_fmt(&b, "%s/%s", cfg.data, DIRS[i]);
+        if (!make_dirs(b.s)) { perror(b.s); return 1; }
+        if (i == 2) files_cache_dir(b.s);
+        buf_free(&b);
+    }
+    chmod(cfg.data, 0700);
+    if (strcmp(cfg.host, "127.0.0.1") && strcmp(cfg.host, "::1") && strcmp(cfg.host, "localhost")) cfg.token = load_token();
+
+    struct addrinfo h = { 0 }, *a = NULL;
+    h.ai_socktype = SOCK_STREAM; h.ai_flags = AI_PASSIVE;
+    int e = getaddrinfo(cfg.host, cfg.port, &h, &a), one = 1;
+    if (e) { fprintf(stderr, "fred: %s: %s\n", cfg.host, gai_strerror(e)); return 1; }
+    int s = socket(a->ai_family, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    if (s < 0 || bind(s, a->ai_addr, a->ai_addrlen) || listen(s, 32)) { fprintf(stderr, "fred: port %s: %s\n", cfg.port, strerror(errno)); return 1; }
+    freeaddrinfo(a);
+    if (cfg.token) printf("Fred is ready. On another device, open http://<this machine>:%s/?key=%s\n", cfg.port, cfg.token);
+    else printf("Fred is ready at http://localhost:%s\n", cfg.port);
+    fflush(stdout);
+    pthread_attr_t at;
+    pthread_attr_init(&at);
+    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&at, 1u << 20);
+    for (;;) {
+        int c = accept4(s, NULL, NULL, SOCK_CLOEXEC);
+        if (c < 0) { if (errno == EMFILE || errno == ENFILE) usleep(100000); continue; }
+        pthread_t t;
+        if (__atomic_add_fetch(&clients, 1, __ATOMIC_SEQ_CST) > MAX_CLIENTS || pthread_create(&t, &at, client, (void *)(intptr_t)c)) { __atomic_sub_fetch(&clients, 1, __ATOMIC_SEQ_CST); close(c); }
+    }
+}
