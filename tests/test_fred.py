@@ -141,3 +141,24 @@ class TestAgent(Server):
         Engine.script = [[("edit_file", {"path": "a.py", "old": "y = 2", "new": "y = 3"})], "done"]
         ev = self.send("change y", mode="code", auto_edit=True)
         self.assertNotIn("approve", [t for t, _ in ev]); self.assertIn("y = 3", f.read_text())
+    def test_commands_and_parallel_calls(self):
+        Engine.script = [[("write_file", {"path": "src/new.txt", "content": "héllo\n"}), ("run_command", {"command": "cat src/new.txt; pwd; exit 3"})], "done"]
+        self.send("go", allow=True, mode="code")
+        out = Engine.seen[1]["messages"][-1]["content"]
+        self.assertIn("Exit code 3.\nhéllo", out); self.assertIn("projects/Home", out)
+        Engine.script = [[("run_command", {"command": "sleep 60 & echo started"})], "done"]
+        t = time.time(); self.send("bg", allow=True, mode="code"); self.assertLess(time.time() - t, 5)
+        self.assertIn("started", Engine.seen[-1]["messages"][-1]["content"])
+        Engine.script = [[("run_command", {"command": "touch no"})], "ok"]
+        self.send("x", allow=False, mode="code", auto_edit=True); self.assertFalse((self.home / "no").exists())
+    def test_bad_calls_do_no_harm(self):
+        secret = Path(self.dir, "secret.txt"); secret.write_text("s3cret")
+        (self.home / "link").symlink_to(self.dir); (self.home / "twice.txt").write_text("a a")
+        calls = [("read_file", {"path": "../../../secret.txt"}), ("read_file", {"path": "link/secret.txt"}), ("read_file", {"path": str(secret)}), ("write_file", {"path": "link/evil", "content": "x"}),
+                 ("edit_file", {"path": "twice.txt", "old": "a", "new": "b"}), ("read_file", "{broken"), ("nonsense", {}), ("write_file", {"path": "twice.txt"})]
+        Engine.script = [calls, "ok"]
+        self.send("x", allow=True, mode="code")
+        got = [m["content"] for m in Engine.seen[1]["messages"] if m["role"] == "tool"]
+        self.assertEqual(len(got), 8); self.assertTrue(all(g.startswith("Error") for g in got), got)
+        self.assertFalse(Path(self.dir, "evil").exists()); self.assertEqual((self.home / "twice.txt").read_text(), "a a")
+        (self.home / "link").unlink()
