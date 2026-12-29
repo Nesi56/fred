@@ -216,7 +216,7 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     const Json *from = view(messages), *end = task ? task->last->next : NULL;
     const char *summary = json_str(from, "summary", ""), *asked = json_str(from, "asked", "");
     buf_str(b, "{\"model\":\"fred\",\"stream\":true,\"return_progress\":true,\"stream_options\":{\"include_usage\":true},");
-    buf_fmt(b, "\"max_tokens\":%d,", t->engine->max_tokens);
+    buf_fmt(b, "\"max_tokens\":%d,", task ? task->tokens : t->engine->max_tokens);
     if (t->think) buf_str(b, "\"temperature\":1.0,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,"); /* Qwen's advice for reasoning */
     else buf_fmt(b, "\"temperature\":%s,\"chat_template_kwargs\":{\"enable_thinking\":false},", stuck ? "1.0" : t->code ? "0.6,\"repeat_penalty\":1.0" : "0.7,\"repeat_penalty\":1.0"); /* more variety when it repeats itself */
     buf_str(b, "\"messages\":[");
@@ -224,12 +224,17 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
      * ignores the usual effort setting, so Fred writes it and opens the reasoning himself, below. */
     if (t->think) buf_fmt(b, "{\"role\":\"system\",\"content\":\"Reasoning effort is set to %s.\"},", t->think > 1 ? "high" : "low");
     buf_str(b, "{\"role\":\"system\",\"content\":");
-    json_quote(b, t->code ? CODE_PROMPT : CHAT_PROMPT);
+    Buf sys = { 0 };
+    buf_str(&sys, t->code ? CODE_PROMPT : CHAT_PROMPT);
+    if (*summary) buf_fmt(&sys, "\n\nThis chat is long, so its earlier part was replaced by the summary below, which you wrote. Go on from there.\n\n%s", summary);
+    json_quote(b, sys.s);
+    buf_free(&sys);
     buf_str(b, "}");
+    if (*asked) { buf_str(b, ",{\"role\":\"user\",\"content\":"); json_quote(b, asked); buf_str(b, "}"); }
     static const char *const KEEP[] = { "role", "content", "tool_calls", "tool_call_id" };
     int left = 0;
-    for (const Json *m = from; m; m = m->next) left += pictures_in(m);
-    for (const Json *m = from; m; m = m->next) {
+    for (const Json *m = from; m != end; m = m->next) left += pictures_in(m);
+    for (const Json *m = from; m != end; m = m->next) {
         buf_str(b, ",{");
         int first = 1;
         for (int k = 0; k < 4; k++) {
@@ -238,11 +243,16 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
             if (!first) buf_str(b, ",");
             first = 0;
             json_quote(b, KEEP[k]); buf_str(b, ":");
-            if (k == 1 && pictures_in(m)) picture_content(b, t, m, &left); else json_write(b, v);
+            if (k == 1 && pictures_in(m)) picture_content(b, t, m, &left);
+            else if (k == 1 && task && v->str && strlen(v->str) > task->cut) { /* one message too long to read whole */
+                char *part = xstrndup(v->str, utf8_cut(v->str, task->cut));
+                json_quote(b, part); free(part);
+            } else json_write(b, v);
         }
         buf_str(b, "}");
     }
-    if (t->think) buf_fmt(b, ",{\"role\":\"assistant\",\"content\":\"<think>%s\"}],\"continue_final_message\":true", t->skip ? "</think>" : "");
+    if (task) { buf_str(b, ",{\"role\":\"user\",\"content\":"); json_quote(b, task->text); buf_str(b, "}"); }
+    if (t->think) buf_fmt(b, ",{\"role\":\"assistant\",\"content\":\"<think>%s\"}],\"continue_final_message\":true", t->skip || task ? "</think>" : "");
     else buf_str(b, "]");
     if (tools) buf_str(b, t->code ? ",\"tools\":[" READ_TOOLS "," WRITE_TOOLS "]" : ",\"tools\":[" READ_TOOLS "]");
     buf_str(b, "}");
@@ -257,25 +267,28 @@ static int note(Turn *t, const char *type, const char *key, const char *val) {
 }
 
 /* One reply from the engine. Returns the assistant message, or NULL. */
-static Json *ask(Turn *t, const Json *messages, int tools, int stuck) {
+static Json *ask(Turn *t, const Json *messages, int tools, int stuck, const Task *task) {
     Buf req = { 0 }, line = { 0 }, text = { 0 }, think = { 0 };
     struct { Buf id, name, args; } call[8];
     memset(call, 0, sizeof call);
     int ncall = 0, ok = 0, fd = dial(t->engine, 5000);
+    double tokens = 0;
+    t->rejected = 0;
     if (fd < 0) { note(t, "error", "text", "The engine is not running. Start it, then send that again."); return NULL; }
-    build_request(&req, t, messages, tools, stuck);
+    build_request(&req, t, messages, tools, stuck, task);
     Reader r = { .fd = fd, .stop = t->stop, .ms = 1800000 }; /* a long document can take many minutes on a Pi */
     if (!send_request(fd, t->engine, "POST", "/v1/chat/completions", req.s)) { note(t, "error", "text", "The engine closed the connection."); goto done; }
     int status = read_head(&r);
-    t->rejected = status == 400;
     if (status != 200) {
         Buf all = { 0 };
         if (status) while (read_line(&r, 1, &line) && all.n < 4000) buf_str(&all, line.s);
         if (!(t->stop && *t->stop)) {
             Json *j = all.s ? json_parse(all.s) : NULL;
+            const char *why = json_str(json_get(j, "error"), "message", "");
             Buf m = { 0 };
-            buf_fmt(&m, "The engine refused the request (%d). %s", status, json_str(json_get(j, "error"), "message", ""));
-            note(t, "error", "text", m.s);
+            t->rejected = strstr(why, "context size") ? 2 : status == 400;
+            buf_fmt(&m, "The engine refused the request (%d). %s", status, why);
+            if (t->rejected != 2) note(t, "error", "text", m.s); /* too long: the caller makes room */
             buf_free(&m); json_free(j);
         }
         buf_free(&all);
