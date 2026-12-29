@@ -194,3 +194,91 @@ static int note(Turn *t, const char *type, const char *key, const char *val) {
     return ok;
 }
 
+/* One reply from the engine. Returns the assistant message, or NULL. */
+static Json *ask(Turn *t, const Json *messages, int tools) {
+    Buf req = { 0 }, line = { 0 }, text = { 0 }, think = { 0 };
+    struct { Buf id, name, args; } call[8];
+    memset(call, 0, sizeof call);
+    int ncall = 0, ok = 0, fd = dial(t->engine, 5000);
+    if (fd < 0) { note(t, "error", "text", "The engine is not running. Start it, then send that again."); return NULL; }
+    build_request(&req, t, messages, tools);
+    Reader r = { .fd = fd, .stop = t->stop, .ms = 1800000 }; /* a long document can take many minutes on a Pi */
+    if (!send_request(fd, t->engine, "POST", "/v1/chat/completions", req.s)) { note(t, "error", "text", "The engine closed the connection."); goto done; }
+    int status = read_head(&r);
+    if (status != 200) {
+        Buf all = { 0 };
+        if (status) while (read_line(&r, 1, &line) && all.n < 4000) buf_str(&all, line.s);
+        if (!(t->stop && *t->stop)) {
+            Json *j = all.s ? json_parse(all.s) : NULL;
+            Buf m = { 0 };
+            buf_fmt(&m, "The engine refused the request (%d). %s", status, json_str(json_get(j, "error"), "message", ""));
+            note(t, "error", "text", m.s);
+            buf_free(&m); json_free(j);
+        }
+        buf_free(&all);
+        goto done;
+    }
+    while (read_line(&r, 1, &line)) {
+        if (strncmp(line.s, "data:", 5)) continue;
+        const char *d = line.s + 5;
+        while (*d == ' ') d++;
+        if (!strcmp(d, "[DONE]")) { ok = 1; break; }
+        Json *j = json_parse(d);
+        if (!j) continue;
+        Json *err = json_get(j, "error"), *ch = json_get(j, "choices"), *tm = json_get(j, "timings"), *pg = json_get(j, "prompt_progress");
+        if (err) { note(t, "error", "text", json_str(err, "message", "The engine reported an error.")); json_free(j); goto done; }
+        if (pg) t->event(t->user, "reading", pg);
+        if (tm) t->event(t->user, "speed", tm);
+        ch = ch ? ch->child : NULL;
+        Json *de = json_get(ch, "delta");
+        const char *c = json_str(de, "content", ""), *h = json_str(de, "reasoning_content", "");
+        int live = 1;
+        if (*h) { buf_str(&think, h); live = note(t, "thinking", "text", h); }
+        if (*c) { buf_str(&text, c); live = note(t, "text", "text", c) && live; }
+        Json *tc = json_get(de, "tool_calls");
+        for (tc = tc ? tc->child : NULL; tc; tc = tc->next) {
+            int i = (int)json_num(tc, "index", 0);
+            if (i < 0 || i >= 8) continue;
+            if (i >= ncall) ncall = i + 1;
+            Json *f = json_get(tc, "function");
+            if (!call[i].id.n) buf_str(&call[i].id, json_str(tc, "id", ""));
+            if (!call[i].name.n) buf_str(&call[i].name, json_str(f, "name", ""));
+            buf_str(&call[i].args, json_str(f, "arguments", ""));
+        }
+        if (json_str(ch, "finish_reason", NULL)) ok = 1;
+        json_free(j);
+        if (!live && t->stop) *t->stop = 1;
+        if (t->stop && *t->stop) break;
+    }
+    if (!ok && !(t->stop && *t->stop)) note(t, "error", "text", "The engine stopped in the middle of its reply.");
+done:;
+    Json *m = NULL;
+    int stopped = t->stop && *t->stop;
+    if (stopped) ncall = 0; /* half-written calls must not run */
+    if (text.n || ncall) {
+        m = json_obj();
+        json_set_str(m, "role", "assistant");
+        json_set_str(m, "content", text.s ? text.s : "");
+        if (think.n) json_set_str(m, "thinking", think.s); /* for display only */
+        if (ncall && ok) {
+            Json *a = json_arr();
+            for (int i = 0; i < ncall; i++) {
+                Json *c = json_obj(), *f = json_obj();
+                char id[48];
+                snprintf(id, sizeof id, "call_%d_%ld", i, (long)time(NULL));
+                json_set_str(c, "id", call[i].id.n ? call[i].id.s : id);
+                json_set_str(c, "type", "function");
+                json_set_str(f, "name", call[i].name.s ? call[i].name.s : "");
+                json_set_str(f, "arguments", call[i].args.n ? call[i].args.s : "{}");
+                json_set(c, "function", f);
+                json_push(a, c);
+            }
+            json_set(m, "tool_calls", a);
+        }
+    }
+    for (int i = 0; i < 8; i++) { buf_free(&call[i].id); buf_free(&call[i].name); buf_free(&call[i].args); }
+    buf_free(&req); buf_free(&line); buf_free(&text); buf_free(&think);
+    close(fd);
+    return m;
+}
+
