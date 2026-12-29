@@ -173,3 +173,24 @@ function askBox(a) {
 function userMsg(m) { add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
 function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; }
 function thoughts(text) { const d = el("details"); d.append(el("summary", "", "Fred's reasoning"), el("pre", "", text)); return d; }
+async function openChat(id) {
+  if (busy) return;
+  try {
+    const c = await (await api("/api/chat?" + q({ id }))).json(), calls = {};
+    speaker.stop(); clearLog(); chat = id;
+    if ([...$("project").options].some(o => o.value === c.project)) { $("project").value = c.project; loadFiles(); }
+    for (const m of c.messages) {
+      if (m.role === "user") userMsg(m);
+      else if (m.role === "assistant") {
+        if (m.thinking) add(thoughts(m.thinking));
+        if (m.content) markdown(add(el("div", "msg")), m.content);
+        for (const t of m.tool_calls || []) calls[t.id] = toolBox(t.function.name, t.function.arguments);
+      } else if (calls[m.tool_call_id]) toolResult(calls[m.tool_call_id], m.content);
+    }
+    log.scrollTop = log.scrollHeight;
+    document.body.classList.remove("side");
+    loadChats();
+  } catch (e) { problem(e.message); }
+}
+function setBusy(b) { busy = b; $("send").hidden = b; $("stop").hidden = !b; $("stop").disabled = false; for (const id of ["project", "new-chat", "new-project"]) $(id).disabled = b; }
+
