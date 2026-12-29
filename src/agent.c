@@ -303,3 +303,94 @@ static void number_lines(const char *text, int start, Buf *out) {
 
 static int is_edit(const char *n) { return !strcmp(n, "write_file") || !strcmp(n, "edit_file"); }
 
+static void run_tool(Turn *t, const char *name, const char *raw, Buf *out) {
+    Json *a = json_parse(raw);
+    const char *path = json_str(a, "path", ""), *why = NULL;
+    char *full = NULL;
+    if (!a || a->type != J_OBJ) { buf_str(out, "Error: the arguments were not valid JSON."); goto end; }
+    if (!strcmp(name, "list_files")) {
+        const char *dir = json_str(a, "folder", "");
+        if (!strcmp(dir, ".") || !strcmp(dir, "/")) dir = "";
+        size_t dl = strlen(dir);
+        while (dl && dir[dl - 1] == '/') dl--;
+        int n = 0, shown = 0;
+        FileInfo *f = project_files(t->root, &n);
+        for (int i = 0; i < n; i++) {
+            if (dl && (strncmp(f[i].path, dir, dl) || f[i].path[dl] != '/')) continue;
+            if (out->n > TOOL_CHARS - 200) { buf_fmt(out, "... and more (%d files in all); give a folder to narrow it\n", n); break; }
+            buf_fmt(out, "%s (%lld bytes)\n", f[i].path, f[i].size); shown++;
+        }
+        files_free(f, n);
+        if (!shown) buf_str(out, "No files here yet.");
+        goto end;
+    }
+    if (!strcmp(name, "search_files")) {
+        if (!project_search(t->root, json_str(a, "query", ""), 6, 900, out, NULL)) buf_str(out, "Nothing matched.");
+        goto end;
+    }
+    int edit = is_edit(name), cmd = !strcmp(name, "run_command");
+    if (!strcmp(name, "read_file") || (edit && t->code)) {
+        full = project_path(t->root, path, 0);
+        if (!full) { buf_str(out, "Error: that path is outside the project folder."); goto end; }
+        if (!edit) {
+            char *text = file_text(full, &why);
+            if (!text) buf_fmt(out, "Error: cannot read %s: %s.", path, why);
+            else number_lines(text, (int)json_num(a, "start", 1), out);
+            free(text);
+            goto end;
+        }
+        char *was = file_text(full, &why), *now = NULL;
+        struct stat st;
+        int exists = !stat(full, &st);
+        if (!strcmp(name, "write_file")) {
+            if (!json_get(a, "content")) buf_str(out, "Error: content is missing.");
+            else if (exists && !S_ISREG(st.st_mode)) buf_str(out, "Error: that is not a file.");
+            else now = xstrdup(json_str(a, "content", ""));
+        } else {
+            const char *o = json_str(a, "old", ""), *hit = was && *o ? strstr(was, o) : NULL;
+            const char *dot = strrchr(path, '.');
+            if (!was) buf_fmt(out, "Error: cannot read %s: %s.", path, why);
+            else if (dot && (!strcasecmp(dot, ".pdf") || !strcasecmp(dot, ".docx") || !strcasecmp(dot, ".pptx") || !strcasecmp(dot, ".odt"))) buf_str(out, "Error: documents can be read but not edited.");
+            else if (!hit) buf_str(out, "Error: old text was not found. Read the file and copy it exactly, without line numbers.");
+            else if (strstr(hit + 1, o)) buf_str(out, "Error: old text occurs more than once. Include more surrounding text.");
+            else {
+                Buf b = { 0 };
+                buf_add(&b, was, (size_t)(hit - was)); buf_str(&b, json_str(a, "new", "")); buf_str(&b, hit + strlen(o));
+                now = buf_take(&b);
+            }
+        }
+        if (now) {
+            if (!t->auto_edit && !t->approve(t->user, name, a, exists && !strcmp(name, "write_file") ? was : NULL)) buf_str(out, "The user refused this change.");
+            else {
+                free(full);
+                full = project_path(t->root, path, 1); /* look again: things may have moved while waiting */
+                if (full && file_write(full, now, strlen(now))) buf_fmt(out, "%s %s (%zu bytes).", exists ? "Updated" : "Created", path, strlen(now));
+                else buf_fmt(out, "Error: could not write %s: %s.", path, strerror(errno));
+            }
+        }
+        free(was); free(now);
+        goto end;
+    }
+    if (cmd && t->code) {
+        const char *c = json_str(a, "command", "");
+        if (!*c) { buf_str(out, "Error: command is missing."); goto end; }
+        if (!t->approve(t->user, name, a, NULL)) { buf_str(out, "The user refused this command."); goto end; }
+        char *argv[] = { "/bin/sh", "-c", (char *)c, NULL };
+        Buf o = { 0 };
+        int rc = run_capture(argv, t->root, 1, 120000, 4u << 20, t->stop, &o);
+        if (rc == -2) buf_str(out, "Stopped after 2 minutes.\n");
+        else if (rc == -3) buf_str(out, "Stopped by the user.\n");
+        else buf_fmt(out, "Exit code %d.\n", rc);
+        if (o.n > TOOL_CHARS) { /* the end usually matters most */
+            size_t head = utf8_cut(o.s, TOOL_CHARS / 3), tail = o.n - TOOL_CHARS * 2 / 3;
+            while (tail < o.n && ((unsigned char)o.s[tail] & 0xC0) == 0x80) tail++;
+            buf_add(out, o.s, head); buf_str(out, "\n... output cut ...\n"); buf_str(out, o.s + tail);
+        } else if (o.n) buf_str(out, o.s);
+        buf_free(&o);
+        goto end;
+    }
+    buf_fmt(out, "Error: there is no tool called %s.", name);
+end:
+    json_free(a); free(full);
+}
+
