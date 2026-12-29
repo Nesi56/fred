@@ -14,3 +14,32 @@ aside { display: flex; flex-direction: column; font-size: 14px; }
 aside section { padding: 10px 12px; min-height: 0; }
 aside section + section { border-top: 1.5px solid var(--line); }
 aside .grow { flex: 1; display: flex; flex-direction: column; }
+aside label { display: block; margin-bottom: 4px; font-weight: 600; }
+h2 { font-size: 14px; margin: 0; flex: 1; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row select { flex: 1; min-width: 0; }
+aside ul { list-style: none; margin: 8px -6px 0; padding: 0; overflow: auto; flex: 1; }
+aside li { display: flex; align-items: center; }
+aside li > button:first-child { flex: 1; min-width: 0; text-align: left; border: 0; background: none; box-shadow: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 6px; }
+aside li > button:first-child:hover { background: var(--soft); }
+aside li > button[aria-current] { background: var(--ink); color: var(--paper); }
+aside li.none { color: var(--mute); padding: 4px 6px; }
+.x { border: 0; background: none; padding: 5px 8px; color: var(--mute); }
+.x:hover { color: var(--ink); background: var(--soft); }
+button, select, textarea { font: inherit; color: inherit; background: var(--paper); border: 1.5px solid var(--line); border-radius: 6px; }
+button { padding: 4px 10px; cursor: pointer; font-size: 14px; }
+button:hover { background: var(--soft); }
+button:active, button.main { background: var(--ink); color: var(--paper); }
+button.main { padding: 6px 18px; font-weight: 600; }
+button.main:hover { opacity: .85; }
+button:disabled { opacity: .45; cursor: default; }
+button.plain { border: 0; background: none; font-size: 18px; }
+select { padding: 4px 6px; font-size: 14px; }
+:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 1px; }
+main { display: flex; flex-direction: column; }
+#log { flex: 1; overflow: auto; padding: 24px max(20px, calc((100% - 760px) / 2)); outline: 0; }
+#hello { max-width: 46ch; margin: 6vh auto 0; text-align: center; }
+#hello h1 { font-size: 26px; line-height: 1.2; margin: 18px 0 8px; }
+#hello p { color: var(--mute); margin: 0 0 18px; }
+#face { image-rendering: pixelated; }
+.msg { margin: 0 0 22px; overflow-wrap: anywhere; }
