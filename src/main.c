@@ -459,3 +459,24 @@ static void route(Req *r) {
     else fail(r->fd, 404, "Not found.");
 }
 
+static void *client(void *arg) {
+    Req r = { .fd = (int)(intptr_t)arg };
+    struct timeval tv = { 30, 0 };
+    setsockopt(r.fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    setsockopt(r.fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    int s = read_request(&r);
+    if (s == 1) route(&r);
+    else if (s) fail(r.fd, s, s == 413 ? "That is over 64 MB." : "Bad request.");
+    shutdown(r.fd, SHUT_WR);
+    char sink[4096];
+    struct timeval quick = { 1, 0 };
+    setsockopt(r.fd, SOL_SOCKET, SO_RCVTIMEO, &quick, sizeof quick);
+    for (int i = 0; i < 64 && recv(r.fd, sink, sizeof sink, 0) > 0; i++) { }
+    close(r.fd);
+    free(r.query); free(r.body);
+    __atomic_sub_fetch(&clients, 1, __ATOMIC_SEQ_CST);
+    return NULL;
+}
+
+/* ---- start ---- */
+static char *env(const char *k, const char *fb) { const char *v = getenv(k); return xstrdup(v && *v ? v : fb); }
