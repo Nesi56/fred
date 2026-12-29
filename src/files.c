@@ -80,3 +80,48 @@ static char *strip_xml(const char *x) {
 
 static uint64_t hash(const char *s) { uint64_t h = 14695981039346656037ull; for (; *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211ull; return h; }
 
+char *file_text(const char *path, const char **why) {
+    const char *dummy;
+    if (!why) why = &dummy;
+    struct stat st;
+    *why = "no such file";
+    if (stat(path, &st)) return NULL;
+    if (S_ISDIR(st.st_mode)) { *why = "that is a folder"; return NULL; }
+    if (!S_ISREG(st.st_mode)) return NULL;
+    if ((unsigned long long)st.st_size > MAX_FILE) { *why = "the file is over 32 MB"; return NULL; }
+    int pdf = ends(path, ".pdf"), docx = ends(path, ".docx"), pptx = ends(path, ".pptx"), odt = ends(path, ".odt");
+    if (!(pdf || docx || pptx || odt)) {
+        size_t n = 0;
+        char *t = file_read(path, MAX_TEXT, &n);
+        if (!t) { *why = "the file could not be read or is over 8 MB"; return NULL; }
+        if (memchr(t, 0, n)) { free(t); *why = "not a text file"; return NULL; }
+        return t;
+    }
+    Buf key = { 0 }, cache = { 0 }, out = { 0 };
+    buf_fmt(&key, "%s|%lld|%lld.%09ld", path, (long long)st.st_size, (long long)st.st_mtim.tv_sec, st.st_mtim.tv_nsec);
+    if (cache_root) {
+        buf_fmt(&cache, "%s/%016llx.txt", cache_root, (unsigned long long)hash(key.s));
+        char *t = file_read(cache.s, MAX_TEXT * 2u, NULL);
+        if (t) { buf_free(&key); buf_free(&cache); return t; }
+    }
+    buf_free(&key);
+    char *p = (char *)path;
+    char *a_pdf[] = { "pdftotext", "-q", "-enc", "UTF-8", p, "-", NULL };
+    char *a_docx[] = { "unzip", "-p", p, "word/document.xml", NULL };
+    char *a_pptx[] = { "unzip", "-p", p, "ppt/slides/slide*.xml", NULL };
+    char *a_odt[] = { "unzip", "-p", p, "content.xml", NULL };
+    int rc = run_capture(pdf ? a_pdf : docx ? a_docx : pptx ? a_pptx : a_odt, NULL, 0, 60000, MAX_TEXT, NULL, &out);
+    if (rc) { /* 127: the helper is missing */
+        buf_free(&out); buf_free(&cache);
+        *why = rc == 127 ? (pdf ? "PDF support needs poppler-utils" : "Word support needs unzip") : "the document is damaged, locked or too slow to read";
+        return NULL;
+    }
+    char *t = buf_take(&out);
+    if (!pdf) { char *x = strip_xml(t); free(t); t = x; }
+    else for (char *c = t; *c; c++) if (*c == '\f') *c = '\n';
+    if (!t[strspn(t, " \t\r\n")]) { free(t); buf_free(&cache); *why = "no text inside; it may be a scan"; return NULL; }
+    if (cache.s) file_write(cache.s, t, strlen(t));
+    buf_free(&cache);
+    return t;
+}
+
