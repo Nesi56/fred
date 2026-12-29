@@ -231,3 +231,26 @@ static void by_rule(const char *word, Str *out) {
     free(raw.s);
 }
 
+static const char *const LETTER[26] = {
+ "EY1","B IY1","S IY1","D IY1","IY1","EH1 F","JH IY1","EY1 CH","AY1","JH EY1","K EY1","EH1 L","EH1 M","EH1 N","OW1","P IY1",
+ "K Y UW1","AA1 R","EH1 S","T IY1","Y UW1","V IY1","D AH1 B AH0 L Y UW0","EH1 K S","W AY1","Z IY1" };
+
+static const char *const WEAK[] = { "a","an","and","are","as","at","be","been","but","by","can","could","did","do","does","for","from","had","has","have","he",
+ "her","him","his","i","if","in","into","is","it","its","me","my","of","on","or","our","shall","she","should","so","than","that","the","their","them","then","there",
+ "these","they","this","to","us","was","we","were","which","who","will","with","would","you","your" };
+
+static int weak(const char *w) {
+    for (size_t i = 0; i < sizeof WEAK / sizeof *WEAK; i++) if (!strcmp(WEAK[i], w)) return 1;
+    return 0;
+}
+
+static void last_phone(const char *ph, char out[4]) {
+    size_t n = strlen(ph);
+    while (n && ph[n - 1] == ' ') n--;
+    size_t e = n;
+    while (n && ph[n - 1] != ' ') n--;
+    size_t k = 0;
+    for (; n < e && k < 3; n++) if (isupper((unsigned char)ph[n])) out[k++] = ph[n];
+    out[k] = 0;
+}
+
