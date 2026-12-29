@@ -3,6 +3,7 @@
 __pycache__/
 *.safetensors
 *.gguf
+!/models/uncensored-lora.gguf
 *.tarkh
 *.pack
 *.wav
