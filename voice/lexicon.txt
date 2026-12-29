@@ -5373,3 +5373,1034 @@ dysfunction D IH0 S F AH1 NG K SH AH0 N
 dysfunctional D IH0 S F AH1 NG K SH AH0 N AH0 L
 dyslexia D IH0 S L EH1 K S IY0 AH0
 dyson D AY1 S AH0 N
+eager IY1 G ER0
+eagerly IY1 G ER0 L IY0
+earle ER1 L
+earliest ER1 L IY0 AH0 S T
+earmarked IH1 R M AA2 R K T
+earnest ER1 N IH0 S T
+earphones IH1 R F OW2 N Z
+earring IH1 R IH0 NG
+earrings IH1 R IH0 NG Z
+ears IH1 R Z
+easiest IY1 Z IY0 AH0 S T
+easily IY1 Z AH0 L IY0
+eastman IY1 S T M AH0 N
+eastward IY1 S T W ER0 D
+eau OW1
+ebay IY1 B EY2
+ebola IY0 B OW1 L AH0
+ecclesiastical IH0 K L IY2 Z IY0 AE1 S T IH0 K AH0 L
+echelon EH1 SH AH0 L AA2 N
+echo EH1 K OW0
+echoed EH1 K OW0 D
+echoes EH1 K OW0 Z
+echoing EH1 K OW0 IH0 NG
+eclectic IH0 K L EH1 K T IH0 K
+eclipse IH0 K L IH1 P S
+eclipsed IH0 K L IH1 P S T
+ecological IY0 K AH0 L AA1 JH IH0 K AH0 L
+ecology IH0 K AA1 L AH0 JH IY0
+econ IY1 K AA2 N
+economic EH2 K AH0 N AA1 M IH0 K
+economical EH2 K AH0 N AA1 M IH0 K AH0 L
+economically EH2 K AH0 N AA1 M IH0 K L IY0
+economics EH2 K AH0 N AA1 M IH0 K S
+economies IH0 K AA1 N AH0 M IY0 Z
+economist IH0 K AA1 N AH0 M IH0 S T
+economists IH0 K AA1 N AH0 M IH0 S T S
+economy IH0 K AA1 N AH0 M IY0
+ecosystem IY1 K OW0 S IH2 S T AH0 M
+ecosystems IY1 K OW0 S IH2 S T AH0 M Z
+ecstasy EH1 K S T AH0 S IY0
+ecstatic EH0 K S T AE1 T IH0 K
+ecuador EH1 K W AH0 D AO2 R
+ecumenical EH2 K Y UW0 M EH1 N IH0 K AH0 L
+eczema EH1 K S AH0 M AH0
+edelman EH1 D AH0 L M AH0 N
+edema IH0 D IY1 M AH0
+eden IY1 D AH0 N
+edible EH1 D AH0 B AH0 L
+edict IY1 D IH0 K T
+edifice EH1 D AH0 F AH0 S
+edinburgh EH1 D AH0 N B ER0 OW0
+edison EH1 D IH0 S AH0 N
+edit EH1 D AH0 T
+edith IY1 D IH0 TH
+edition AH0 D IH1 SH AH0 N
+editions IH0 D IH1 SH AH0 N Z
+editorial EH2 D AH0 T AO1 R IY0 AH0 L
+editorials EH2 D AH0 T AO1 R IY0 AH0 L Z
+edmond EH1 D M AH0 N D
+edmonds EH1 D M AH0 N D Z
+edmonton EH1 D M AH0 N T AH0 N
+edo IY1 D OW0
+edu EH1 D Y UW0
+eduardo EH0 D W AA1 R D OW0
+educate EH1 JH AH0 K EY2 T
+educated EH1 JH AH0 K EY2 T IH0 D
+educating EH1 JH AH0 K EY2 T IH0 NG
+education EH2 JH AH0 K EY1 SH AH0 N
+educational EH2 JH AH0 K EY1 SH AH0 N AH0 L
+educator EH1 JH AH0 K EY2 T ER0
+educators EH1 JH AH0 K EY2 T ER0 Z
+edward EH1 D W ER0 D
+edwardian EH0 D W AO1 R D IY0 AH0 N
+edwards EH1 D W ER0 D Z
+eerie IH1 R IY0
+effect IH0 F EH1 K T
+effected IH0 F EH1 K T IH0 D
+effective IH0 F EH1 K T IH0 V
+effectively IH0 F EH1 K T IH0 V L IY0
+effectiveness IH0 F EH1 K T IH0 V N AH0 S
+effects IH0 F EH1 K T S
+efficacy EH1 F IH0 K AE2 S IY0
+efficiencies IH0 F IH1 SH AH0 N S IY0 Z
+efficiency IH0 F IH1 SH AH0 N S IY0
+efficient IH0 F IH1 SH AH0 N T
+efficiently IH0 F IH1 SH AH0 N T L IY0
+effort EH1 F ER0 T
+effortless EH1 F ER0 T L AH0 S
+effortlessly EH1 F ER0 T L AH0 S L IY0
+efforts EH1 F ER0 T S
+egalitarian IH0 G AE2 L AH0 T EH1 R IY0 AH0 N
+egan IY1 G AH0 N
+ego IY1 G OW0
+egos IY1 G OW0 Z
+egregious IH0 G R IY1 JH AH0 S
+egypt IY1 JH AH0 P T
+egypt's IY1 JH AH0 P T S
+egyptian IH0 JH IH1 P SH AH0 N
+egyptians IH0 JH IH1 P SH AH0 N Z
+eid AY1 D
+eiffel AY1 F AH0 L
+eighteen EY0 T IY1 N
+eighteenth EY0 T IY1 N TH
+eighties EY1 T IY0 Z
+eileen AY0 L IY1 N
+ein AY1 N
+einstein AY1 N S T AY0 N
+eisenhower AY1 Z AH0 N HH AW2 ER0
+ejaculation IY0 JH AE2 K Y UW0 L EY1 SH AH0 N
+eject IH0 JH EH1 K T
+ejected IH0 JH EH1 K T IH0 D
+ejection IH0 JH EH1 K SH AH0 N
+elaborate IH0 L AE1 B R AH0 T
+elaborated IH0 L AE1 B ER0 EY0 T AH0 D
+elaine IH0 L EY1 N
+elapsed IH0 L AE1 P S T
+elastic IH0 L AE1 S T IH0 K
+elasticity IY2 L AE2 S T IH1 S AH0 T IY0
+elated IH0 L EY1 T AH0 D
+eldest EH1 L D AH0 S T
+eleanor EH1 L AH0 N AO0 R
+elect IH0 L EH1 K T
+elected IH0 L EH1 K T AH0 D
+electing IH0 L EH1 K T IH0 NG
+election IH0 L EH1 K SH AH0 N
+elections IH0 L EH1 K SH AH0 N Z
+elective IH0 L EH1 K T IH0 V
+elector IH0 L EH1 K T ER0
+electoral IH0 L EH1 K T ER0 AH0 L
+electorate IH0 L EH1 K T ER0 AH0 T
+electors IH0 L EH1 K T ER0 Z
+electric IH0 L EH1 K T R IH0 K
+electrical IH0 L EH1 K T R IH0 K AH0 L
+electrically IH0 L EH1 K T R IH0 K AH0 L IY0
+electrician IH0 L EH0 K T R IH1 SH AH0 N
+electricity IH0 L EH2 K T R IH1 S AH0 T IY0
+electrification IH0 L EH2 K T R AH0 F IH0 K EY1 SH AH0 N
+electrified IH0 L EH1 K T R AH0 F AY2 D
+electro IH0 L EH1 K T R OW0
+electrode IH2 L EH1 K T R OW0 D
+electrodes IH2 L EH1 K T R OW0 D Z
+electrolyte IH0 L EH2 K T R AA0 L AY1 T
+electrolytes IH0 L EH2 K T R AA0 L AY1 T S
+electromagnetic IH2 L EH2 K T R OW0 M AE0 G N EH1 T IH0 K
+electron IH2 L EH1 K T R AA0 N
+electronic IH2 L EH2 K T R AA1 N IH0 K
+electronically IH2 L EH2 K T R AA1 N IH0 K AH0 L IY2
+electronics IH2 L EH2 K T R AA1 N IH0 K S
+electrons IH2 L EH1 K T R AA0 N Z
+electrostatic IH2 L EH2 K T R OW0 S T AE1 T IH0 K
+elects IH2 L EH1 K T S
+elegance EH1 L AH0 G AH0 N S
+elegant EH1 L AH0 G AH0 N T
+elegantly EH1 L IH0 G AH0 N T L IY2
+element EH1 L AH0 M AH0 N T
+elemental EH2 L AH0 M EH1 N T AH0 L
+elementary EH2 L AH0 M EH1 N T R IY0
+elements EH1 L AH0 M AH0 N T S
+elena EH1 L AH0 N AA0
+elephant EH1 L AH0 F AH0 N T
+elephants EH1 L AH0 F AH0 N T S
+elevate EH1 L AH0 V EY2 T
+elevated EH1 L AH0 V EY2 T IH0 D
+elevating EH1 L AH0 V EY2 T IH0 NG
+elevation EH2 L AH0 V EY1 SH AH0 N
+elevations EH2 L AH0 V EY1 SH AH0 N Z
+elevator EH1 L AH0 V EY2 T ER0
+elevators EH1 L AH0 V EY2 T ER0 Z
+eleven IH0 L EH1 V AH0 N
+eleventh IH0 L EH1 V AH0 N TH
+eli IY1 L AY0
+elias AH0 L AY1 AH0 S
+elicit IH0 L IH1 S IH0 T
+eligibility EH2 L IH0 JH AH0 B IH1 L IH0 T IY0
+eligible EH1 L AH0 JH AH0 B AH0 L
+elijah EH0 L AY1 JH AH0
+eliminate IH0 L IH1 M AH0 N EY2 T
+eliminated IH0 L IH1 M AH0 N EY2 T IH0 D
+eliminates IH0 L IH1 M AH0 N EY2 T S
+eliminating IH0 L IH1 M AH0 N EY2 T IH0 NG
+elimination IH0 L IH2 M AH0 N EY1 SH AH0 N
+eliot EH1 L IY0 AH0 T
+elisa AH0 L IY1 S AH0
+elisabeth IH0 L IH1 Z AH0 B IH0 TH
+elise AH0 L IY1 S
+elite IH0 L IY1 T
+elites IH0 L IY1 T S
+elitist EY0 L IY1 T IH0 S T
+elixir IH0 L IH1 K S ER0
+eliza IH0 L AY1 Z AH0
+elizabeth IH0 L IH1 Z AH0 B AH0 TH
+elizabethan EH2 L IH0 Z AH0 B IY1 TH AH0 N
+elliot EH1 L IY0 AH0 T
+elliott EH1 L IY0 AH0 T
+elliptical IH0 L IH1 P T IH0 K AH0 L
+ellison EH1 L IH0 S AH0 N
+ellsworth EH1 L Z W ER0 TH
+elongated IH0 L AO1 NG G EY0 T AH0 D
+eloquent EH1 L AH0 K W AH0 N T
+eloquently EH1 L AH0 K W AH0 N T L IY0
+elsevier EH0 L S EH1 V Y ER0
+elusive IH0 L UW1 S IH0 V
+ely IY1 L AY0
+email IY0 M EY1 L
+emailed IY0 M EY1 L D
+emailing IY0 M EY1 L IH0 NG
+emails IY0 M EY1 L Z
+emanating EH1 M AH0 N EY2 T IH0 NG
+emancipation IH0 M AE2 N S AH0 P EY1 SH AH0 N
+emanuel IH0 M AE1 N Y UW0 AH0 L
+embankment EH0 M B AE1 NG K M AH0 N T
+embargo EH0 M B AA1 R G OW0
+embark EH0 M B AA1 R K
+embarked EH0 M B AA1 R K T
+embarking EH0 M B AA1 R K IH0 NG
+embarrass IH0 M B EH1 R AH0 S
+embarrassed IH0 M B EH1 R AH0 S T
+embarrassing IH0 M B EH1 R AH0 S IH0 NG
+embarrassment IH0 M B EH1 R AH0 S M AH0 N T
+embassies EH1 M B AH0 S IY0 Z
+embassy EH1 M B AH0 S IY0
+embed IH0 M B EH1 D
+embedded EH0 M B EH1 D IH0 D
+embedding EH0 M B EH1 D IH0 NG
+embellished EH0 M B EH1 L IH0 SH T
+embezzlement EH0 M B EH1 Z AH0 L M AH0 N T
+emblem EH1 M B L AH0 M
+emblems EH1 M B L AH0 M Z
+embodied IH0 M B AA1 D IY0 D
+embodies EH0 M B AA1 D IY0 Z
+embodiment EH0 M B AA1 D IY0 M AH0 N T
+embody IH0 M B AA1 D IY0
+embossed IH0 M B AO1 S T
+embrace EH0 M B R EY1 S
+embraced EH0 M B R EY1 S T
+embraces EH0 M B R EY1 S IH0 Z
+embracing EH0 M B R EY1 S IH0 NG
+embroidered EH0 M B R OY1 D ER0 D
+embroidery EH0 M B R OY1 D ER0 IY0
+embroiled EH0 M B R OY1 L D
+embryo EH1 M B R IY0 OW2
+embryonic EH2 M B R IY0 AA1 N IH0 K
+embryos EH1 M B R IY0 OW2 Z
+emerald EH1 M R AH0 L D
+emerge IH0 M ER1 JH
+emerged IH0 M ER1 JH D
+emergence IH0 M ER1 JH AH0 N S
+emergencies IH0 M ER1 JH AH0 N S IY0 Z
+emergency IH0 M ER1 JH AH0 N S IY0
+emergent IH0 M ER1 JH AH0 N T
+emerges IH0 M ER1 JH IH0 Z
+emerging IH0 M ER1 JH IH0 NG
+emeritus IH0 M EH1 R AH0 T AH0 S
+emigrants EH1 M AH0 G R AH0 N T S
+emigrated EH1 M AH0 G R EY2 T IH0 D
+emigration EH2 M AH0 G R EY1 SH AH0 N
+emil EH0 M IY1 L
+emile EY0 M IY1 L
+emilia AH0 M IY1 L IY0 AH0
+emilio AH0 M IY1 L IY0 OW0
+eminem EH1 M AH0 N AH0 M
+eminence EH1 M AH0 N AH0 N S
+eminent EH1 M AH0 N AH0 N T
+emir IH0 M IH1 R
+emirates EH1 M ER0 AH0 T S
+emission IH0 M IH1 SH AH0 N
+emissions IH0 M IH1 SH AH0 N Z
+emit IH0 M IH1 T
+emits IH0 M IH1 T S
+emitted IH0 M IH1 T AH0 D
+emitting IH0 M IH1 T IH0 NG
+emmanuel IH0 M AE1 N Y UW0 AH0 L
+emmett EH1 M IH0 T
+emmys EH1 M IY0 Z
+emo IY1 M OW2
+emory EH1 M ER0 IY0
+emotion IH0 M OW1 SH AH0 N
+emotional IH0 M OW1 SH AH0 N AH0 L
+emotionally IH0 M OW1 SH N AH0 L IY0
+emotions IH0 M OW1 SH AH0 N Z
+empathetic EH2 M P AH0 TH EH1 T IH0 K
+empathy EH1 M P AH0 TH IY0
+emphasis EH1 M F AH0 S AH0 S
+emphasize EH1 M F AH0 S AY2 Z
+emphasized EH1 M F AH0 S AY2 Z D
+emphasizes EH1 M F AH0 S AY2 Z AH0 Z
+emphasizing EH1 M F AH0 S AY2 Z IH0 NG
+emphatic EH0 M F AE1 T IH0 K
+emphatically EH0 M F AE1 T IH0 K L IY0
+empire EH1 M P AY0 ER0
+empires EH1 M P AY0 ER0 Z
+empirical EH2 M P IH1 R IH0 K AH0 L
+employ EH0 M P L OY1
+employed EH0 M P L OY1 D
+employee EH0 M P L OY1 IY0
+employees EH0 M P L OY1 IY0 Z
+employer EH0 M P L OY1 ER0
+employers EH0 M P L OY1 ER0 Z
+employing EH0 M P L OY1 IH0 NG
+employment EH0 M P L OY1 M AH0 N T
+employs EH0 M P L OY1 Z
+empower IH0 M P AW1 ER0
+empowered IH0 M P AW1 ER0 D
+empowering IH0 M P AW1 ER0 IH0 NG
+empowerment IH0 M P AW1 ER0 M AH0 N T
+empowers IH0 M P AW1 ER0 Z
+emptied EH1 M P T IY0 D
+emptiness EH1 M P T IY0 N AH0 S
+ems IY1 EH1 M EH1 S
+emu IY1 M Y UW2
+emulate EH1 M Y AH0 L EY2 T
+emulation EH2 M Y AH0 L EY1 SH AH0 N
+emulator EH1 M Y AH0 L EY2 T ER0
+enable EH0 N EY1 B AH0 L
+enabled EH0 N EY1 B AH0 L D
+enables EH0 N EY1 B AH0 L Z
+enabling EH0 N EY1 B AH0 L IH0 NG
+enact IH0 N AE1 K T
+enacted EH0 N AE1 K T AH0 D
+enacting EH0 N AE1 K T IH0 NG
+enactment EH0 N AE1 K T M AH0 N T
+enamel IH0 N AE1 M AH0 L
+encampment IH0 N K AE1 M P M IH0 N T
+encased EH0 N K EY1 S T
+enchanted EH0 N CH AE1 N T IH0 D
+enchanting EH0 N CH AE1 N T IH0 NG
+enchantment EH0 N CH AE1 N T M AH0 N T
+encircled IH0 N S ER1 K AH0 L D
+enclosed EH0 N K L OW1 Z D
+enclosure EH0 N K L OW1 ZH ER0
+enclosures IH0 N K L OW1 ZH ER0 Z
+encode EH0 N K OW1 D
+encoded EH0 N K OW1 D IH0 D
+encoding EH0 N K OW1 D IH0 NG
+encompass EH0 N K AH1 M P AH0 S
+encompassed EH0 N K AH1 M P AH0 S T
+encompasses EH0 N K AH1 M P AH0 S AH0 Z
+encompassing EH0 N K AH1 M P AH0 S IH0 NG
+encore AA1 N K AO2 R
+encounter IH0 N K AW1 N T ER0
+encountered IH0 N K AW1 N T ER0 D
+encountering EH0 N K AW1 N T ER0 IH0 NG
+encounters IH0 N K AW1 N T ER0 Z
+encourage EH0 N K ER1 IH0 JH
+encouraged EH0 N K ER1 IH0 JH D
+encouragement EH0 N K ER1 IH0 JH M AH0 N T
+encourages EH0 N K ER1 IH0 JH IH0 Z
+encouraging EH0 N K ER1 IH0 JH IH0 NG
+encrypted EH0 N K R IH1 P T IH0 D
+encyclopedia IH0 N S AY2 K L AH0 P IY1 D IY0 AH0
+endanger EH0 N D EY1 N JH ER0
+endangered EH0 N D EY1 N JH ER0 D
+endangering EH0 N D EY1 N JH ER0 IH0 NG
+endearing EH0 N D IY1 R IH0 NG
+endeavor IH0 N D EH1 V ER0
+endeavors IH0 N D EH1 V ER0 Z
+endeavour IH0 N D EH1 V ER0
+endless EH1 N D L AH0 S
+endlessly EH1 N D L AH0 S L IY0
+endocrine EH1 N D OW0 K R AY2 N
+endogenous EH2 N D AO1 JH EH0 N AH0 S
+endorse EH0 N D AO1 R S
+endorsed EH0 N D AO1 R S T
+endorsement EH0 N D AO1 R S M AH0 N T
+endorsements EH0 N D AO1 R S M AH0 N T S
+endorses EH0 N D AO1 R S IH0 Z
+endorsing EH0 N D AO1 R S IH0 NG
+endothelial EH2 N D OW0 TH IY1 L IY2 AH0 L
+endowed EH0 N D AW1 D
+endowment EH0 N D AW1 M AH0 N T
+endurance EH1 N D ER0 AH0 N S
+endure EH0 N D Y UH1 R
+endured EH0 N D Y UH1 R D
+endures EH0 N D Y UH1 R Z
+enduring EH0 N D Y UH1 R IH0 NG
+enemies EH1 N AH0 M IY0 Z
+enemy EH1 N AH0 M IY0
+enemy's EH1 N AH0 M IY0 Z
+energetic EH2 N ER0 JH EH1 T IH0 K
+energies EH1 N ER0 JH IY0 Z
+enforce EH0 N F AO1 R S
+enforceable EH0 N F AO1 R S AH0 B AH0 L
+enforced EH0 N F AO1 R S T
+enforcement EH0 N F AO1 R S M AH0 N T
+enforcer EH0 N F AO1 R S ER0
+enforcing EH0 N F AO1 R S IH0 NG
+engage EH0 N G EY1 JH
+engaged EH0 N G EY1 JH D
+engagement EH0 N G EY1 JH M AH0 N T
+engagements EH0 N G EY1 JH M AH0 N T S
+engages EH0 N G EY1 JH IH0 Z
+engaging EH0 N G EY1 JH IH0 NG
+engel EH1 N G AH0 L
+engine EH1 N JH AH0 N
+engineer EH1 N JH AH0 N IH1 R
+engineered EH2 N JH AH0 N IY1 R D
+engineering EH1 N JH AH0 N IH1 R IH0 NG
+engineers EH1 N JH AH0 N IH1 R Z
+engines EH1 N JH AH0 N Z
+england IH1 NG G L AH0 N D
+england's IH1 NG G L AH0 N D Z
+englewood EH1 NG G AH0 L W UH2 D
+english IH1 NG G L IH0 SH
+englishman IH1 NG G L IH0 SH M AH0 N
+engraved IH0 N G R EY1 V D
+engraving IH0 N G R EY1 V IH0 NG
+engravings IH0 N G R EY1 V IH0 NG Z
+engulfed IH0 N G AH1 L F T
+enhance EH0 N HH AE1 N S
+enhanced EH0 N HH AE1 N S T
+enhancement EH0 N HH AE1 N S M AH0 N T
+enhancements EH0 N HH AE1 N S M AH0 N T S
+enhances EH0 N HH AE1 N S IH0 Z
+enhancing EH0 N HH AE1 N S IH0 NG
+enid IY1 N IH0 D
+enigma IH0 N IH1 G M AH0
+enigmatic EH2 N IH0 G M AE1 T IH0 K
+enjoy EH2 N JH OY1
+enjoyable EH2 N JH OY1 AH0 B AH0 L
+enjoyed EH2 N JH OY1 D
+enjoying EH2 N JH OY1 IH0 NG
+enjoyment EH2 N JH OY1 M AH0 N T
+enjoys EH2 N JH OY1 Z
+enlarge EH2 N L AA1 R JH
+enlarged EH2 N L AA1 R JH D
+enlargement IH0 N L AA1 R JH M AH0 N T
+enlighten EH2 N L AY1 T AH0 N
+enlightened EH2 N L AY1 T AH0 N D
+enlightening EH2 N L AY1 T AH0 N IH0 NG
+enlightenment EH2 N L AY1 T AH0 N M AH0 N T
+enlist EH2 N L IH1 S T
+enlisted EH2 N L IH1 S T IH0 D
+enlisting EH0 N L IH1 S T IH0 NG
+enlistment EH0 N L IH1 S T M AH0 N T
+enoch IY1 N AH0 K
+enormous IH0 N AO1 R M AH0 S
+enormously IH0 N AO1 R M AH0 S L IY0
+enough IH0 N AH1 F
+enquiry IH0 N K W AY1 R IY2
+enraged EH0 N R EY1 JH D
+enrich EH0 N R IH1 CH
+enriched EH0 N R IH1 CH T
+enriching EH0 N R IH1 CH IH0 NG
+enrichment EH0 N R IH1 CH M AH0 N T
+enrico EH0 N R IY1 K OW0
+enrique EH0 N R IY1 K EY0
+enroll EH0 N R OW1 L
+enrolled EH0 N R OW1 L D
+enrolling EH0 N R OW1 L IH0 NG
+enrollment EH0 N R OW1 L M AH0 N T
+ensemble AA0 N S AA1 M B AH0 L
+ensembles AA0 N S AA1 M B AH0 L Z
+enshrined EH0 N SH R AY1 N D
+ensign EH1 N S AH0 N
+enslaved EH0 N S L EY1 V D
+ensued IH0 N S UW1 D
+ensues IH0 N S UW1 Z
+ensure EH0 N SH UH1 R
+ensured EH0 N SH UH1 R D
+ensures EH0 N SH UH1 R Z
+ensuring EH0 N SH UH1 R IH0 NG
+entail EH0 N T EY1 L
+entailed IH0 N T EY1 L D
+entails IH0 N T EY1 L Z
+entangled EH0 N T AE1 NG G AH0 L D
+entered EH1 N T ER0 D
+entering EH1 N T ER0 IH0 NG
+entertain EH2 N T ER0 T EY1 N
+entertained EH2 N T ER0 T EY1 N D
+entertainer EH2 N T ER0 T EY1 N ER0
+entertainers EH2 N T ER0 T EY1 N ER0 Z
+entertaining EH2 N T ER0 T EY1 N IH0 NG
+entertainment EH2 N T ER0 T EY1 N M AH0 N T
+enthusiasm IH0 N TH UW1 Z IY0 AE2 Z AH0 M
+enthusiast EH0 N TH UW1 Z IY0 AE2 S T
+enthusiastic IH0 N TH UW2 Z IY0 AE1 S T IH0 K
+enthusiastically IH0 N TH UW2 Z IY0 AE1 S T IH0 K L IY0
+enthusiasts EH0 N TH UW1 Z IY0 AE2 S T S
+entice IH0 N T AY1 S
+enticing EH0 N T AY1 S IH0 NG
+entire IH0 N T AY1 ER0
+entirely IH0 N T AY1 ER0 L IY0
+entirety IH0 N T AY1 ER0 T IY0
+entities EH1 N T IH0 T IY0 Z
+entitled EH0 N T AY1 T AH0 L D
+entitlement EH0 N T AY1 T AH0 L M AH0 N T
+entitlements EH0 N T AY1 T AH0 L M AH0 N T S
+entourage AA2 N T UH0 R AA1 ZH
+entrance EH1 N T R AH0 N S
+entrances EH1 N T R AH0 N S AH0 Z
+entrant EH1 N T R AH0 N T
+entrants EH1 N T R AH0 N T S
+entrenched EH0 N T R EH1 N CH T
+entrepreneur AA2 N T R AH0 P R AH0 N ER1
+entrepreneurial AA2 N T R AH0 P R AH0 N ER1 IY0 AH0 L
+entrepreneurs AA2 N T R AH0 P R AH0 N ER1 Z
+entrepreneurship AA2 N T R AH0 P R AH0 N ER1 SH IH0 P
+entries EH1 N T R IY0 Z
+entropy EH1 N T R AH0 P IY0
+entrusted EH0 N T R AH1 S T IH0 D
+enum IY1 N AH0 M
+env EH1 N V
+envelope EH1 N V AH0 L OW2 P
+enveloped EH0 N V EH1 L AH0 P T
+envelopes EH1 N V AH0 L OW2 P S
+envious EH1 N V IY0 AH0 S
+environment IH0 N V AY1 R AH0 N M AH0 N T
+environmental IH0 N V AY2 R AH0 N M EH1 N T AH0 L
+environmentalist IH0 N V AY2 R AH0 N M EH1 N T AH0 L IH0 S T
+environmentalists EH0 N V AY1 R AH0 N M EH2 N T AH0 L IH0 S T S
+environmentally IH0 N V AY2 R AH0 N M EH1 N T AH0 L IY0
+environments IH0 N V AY1 R AH0 N M AH0 N T S
+envisaged EH0 N V IH1 Z IH0 JH D
+envisioned EH0 N V IH1 ZH AH0 N D
+envoys EH1 N V OY0 Z
+enzyme EH1 N Z AY2 M
+enzymes EH1 N Z AY2 M Z
+eos IY1 AA0 S
+epa IY2 P IY2 EY1
+ephemeral IH0 F EH1 M ER0 AH0 L
+ephraim IY1 F R AH0 M
+epidemics EH2 P AH0 D EH1 M IH0 K S
+epidemiology EH2 P AH0 D EH2 M IY0 AA1 L AH0 JH IY0
+epilepsy EH1 P AH0 L EH2 P S IY0
+epileptic EH2 P AH0 L EH1 P T IH0 K
+epilogue EH1 P AH0 L AO2 G
+epiphany IH0 P IH1 F AH0 N IY0
+episcopal IH0 P IH1 S K AH0 P AH0 L
+episode EH1 P AH0 S OW2 D
+episodes EH1 P AH0 S OW2 D Z
+episodic EH2 P AH0 S AA1 D IH0 K
+epithelial EH0 P IH0 TH EH1 L Y AH0 L
+epitome IH0 P IH1 T AH0 M IY0
+epoch EH1 P AH0 K
+eponymous EH0 P AO1 N IH2 M AH0 S
+epoxy IH0 P AA1 K S IY0
+equal IY1 K W AH0 L
+equality IH0 K W AA1 L AH0 T IY0
+equalizer IY1 K W AH0 L AY2 Z ER0
+equally IY1 K W AH0 L IY0
+equals IY1 K W AH0 L Z
+equate IH0 K W EY1 T
+equated IH0 K W EY1 T IH0 D
+equates IH0 K W EY1 T S
+equation IH0 K W EY1 ZH AH0 N
+equations IH0 K W EY1 ZH AH0 N Z
+equator IH0 K W EY1 T ER0
+equatorial IY2 K W AH0 T AO1 R IY0 AH0 L
+equestrian IH0 K W EH1 S T R IY0 AH0 N
+equilibrium IY2 K W AH0 L IH1 B R IY0 AH0 M
+equine IY1 K W AY2 N
+equinox IY1 K W AH0 N AA2 K S
+equip IH0 K W IH1 P
+equipment IH0 K W IH1 P M AH0 N T
+equipped IH0 K W IH1 P T
+equipping IH0 K W IH1 P IH0 NG
+equities EH1 K W AH0 T IY0 Z
+equity EH1 K W AH0 T IY0
+equivalence IH0 K W IH1 V AH0 L AH0 N S
+equivalent IH0 K W IH1 V AH0 L AH0 N T
+equivalents IH0 K W IH1 V AH0 L AH0 N T S
+er ER0
+eradicate IH0 R AE1 D AH0 K EY2 T
+eradicated IH0 R AE1 D AH0 K EY2 T IH0 D
+eradication IH0 R AE2 D AH0 K EY1 SH AH0 N
+eras IH1 R AH0 Z
+erase IH0 R EY1 S
+erased IH0 R EY1 S T
+eraser IH0 R EY1 S ER0
+erasing IH0 R EY1 S IH0 NG
+erasmus IH0 R AE1 Z M AH0 S
+ere EH1 R
+erect IH0 R EH1 K T
+erected IH0 R EH1 K T AH0 D
+erection IH0 R EH1 K SH AH0 N
+erich EH1 R IH0 K
+eritrea EH2 R IH0 T R IY1 AH0
+ernest ER1 N AH0 S T
+ernesto ER0 N EH1 S T OW0
+erode IH0 R OW1 D
+eroded IH0 R OW1 D AH0 D
+eros IH1 R AA0 S
+erosion IH0 R OW1 ZH AH0 N
+erotic IH0 R AA1 T IH0 K
+erotica IH0 R AA1 T IH0 K AH0
+err EH1 R
+errand EH1 R AH0 N D
+errands EH1 R AH0 N D Z
+erratic IH0 R AE1 T IH0 K
+errol EH1 R AH0 L
+erroneous EH0 R OW1 N IY0 AH0 S
+erroneously EH0 R OW1 N IY0 AH0 S L IY0
+error EH1 R ER0
+errors EH1 R ER0 Z
+erskine ER1 S K AY2 N
+erupt IH0 R AH1 P T
+erupted IY2 R AH1 P T IH0 D
+eruption IY2 R AH1 P SH AH0 N
+eruptions IY2 R AH1 P SH AH0 N Z
+erupts IY2 R AH1 P T S
+es EH1 S
+escalate EH1 S K AH0 L EY2 T
+escalated EH1 S K AH0 L EY2 T IH0 D
+escalating EH1 S K AH0 L EY2 T IH0 NG
+escalation EH2 S K AH0 L EY1 SH AH0 N
+escalator EH1 S K AH0 L EY2 T ER0
+escape IH0 S K EY1 P
+escaped IH0 S K EY1 P T
+escapes IH0 S K EY1 P S
+escaping IH0 S K EY1 P IH0 NG
+escobar EH1 S K OW0 B AA2 R
+escorted EH0 S K AO1 R T IH0 D
+eskimo EH1 S K AH0 M OW2
+esoteric EH2 S AH0 T EH1 R IH0 K
+especially AH0 S P EH1 SH L IY0
+espionage EH1 S P IY0 AH0 N AA0 JH
+espn IY1 EH1 S P IY1 EH1 N
+espresso EH2 S P R EH1 S OW0
+essays EH0 S EY1 Z
+essence EH1 S AH0 N S
+essential EH0 S EH1 N SH AH0 L
+essentially EH0 S EH1 N SH AH0 L IY0
+essentials EH0 S EH1 N SH AH0 L Z
+essex EH1 S IH0 K S
+establish IH0 S T AE1 B L IH0 SH
+established IH0 S T AE1 B L IH0 SH T
+establishes IH0 S T AE1 B L IH0 SH IH0 Z
+establishing IH0 S T AE1 B L IH0 SH IH0 NG
+establishment IH0 S T AE1 B L IH0 SH M AH0 N T
+establishments EH0 S T AE1 B L IH0 SH M AH0 N T S
+estate IH0 S T EY1 T
+estates IH0 S T EY1 T S
+este EH1 S T EY0
+esteban EH1 S T AH0 B AA0 N
+esteem AH0 S T IY1 M
+esteemed IH0 S T IY1 M D
+esther EH1 S T ER0
+estimate EH1 S T AH0 M AH0 T
+estimated EH1 S T AH0 M EY2 T AH0 D
+estimates EH1 S T AH0 M AH0 T S
+estimating EH1 S T AH0 M EY2 T IH0 NG
+estimation EH2 S T AH0 M EY1 SH AH0 N
+estonia EH0 S T OW1 N IY0 AH0
+estonian EH0 S T OW1 N IY0 AH0 N
+estranged EH0 S T R EY1 N JH D
+estrogen EH1 S T R AH0 JH AH0 N
+etc EH2 T S EH1 T ER0 AH0
+eternal IH0 T ER1 N AH0 L
+eternally IH0 T ER1 N AH0 L IY0
+eternity IH0 T ER1 N AH0 T IY0
+ethan IY1 TH AH0 N
+ethanol EH1 TH AH0 N AO2 L
+ether IY1 TH ER0
+ethereal IH0 TH IH1 R IY0 AH0 L
+ethernet IY1 TH ER0 N EH2 T
+ethiopia IY2 TH IY0 OW1 P IY0 AH0
+ethiopian IY2 TH IY0 OW1 P IY0 AH0 N
+ethnically EH1 TH N IH0 K L IY0
+ethnicity EH0 TH N IH1 S IH0 T IY0
+ethnographic EH2 TH N AH0 G R AE1 F IH0 K
+ethos IY1 TH AA0 S
+ethyl EH1 TH AH0 L
+etienne EH1 T IY0 EH0 N
+etiquette EH1 T AH0 K AH0 T
+eton IY1 T AH0 N
+etymology EH2 T AH0 M AA1 L AH0 JH IY0
+eu IY1 Y UW2
+eucalyptus Y UW2 K AH0 L IH1 P T AH0 S
+eucharist Y UW1 K ER0 AH0 S T
+eugenics Y UW0 JH EH1 N IH0 K S
+eulogy Y UW1 L AH0 JH IY0
+euphemism Y UW1 F AH0 M IH2 Z AH0 M
+euphoria Y UW0 F AO1 R IY0 AH0
+eurasia Y UH0 R EY1 ZH AH0
+eurasian Y UH0 R EY1 ZH IH0 N
+eureka Y UH0 R IY1 K AH0
+europa Y UH0 R OW1 P AH0
+europe Y UH1 R AH0 P
+europe's Y UH1 R AH0 P S
+european Y UH2 R AH0 P IY1 AH0 N
+europeans Y UH2 R AH0 P IY1 AH0 N Z
+euros Y UW1 R OW2 Z
+euthanasia Y UW2 TH AH0 N EY1 ZH AH0
+eva EY1 V AH0
+evacuate IH0 V AE1 K Y AH0 EY2 T
+evacuated IH0 V AE1 K Y AH0 W EY2 T IH0 D
+evacuation IH0 V AE2 K Y AH0 W EY1 SH AH0 N
+evade IH0 V EY1 D
+evading IH0 V EY1 D IH0 NG
+evaluate IH0 V AE1 L Y UW0 EY2 T
+evaluated IH0 V AE1 L Y UW0 EY2 T AH0 D
+evaluates IH0 V AE1 L Y UW0 EY2 T S
+evaluating IH0 V AE1 L Y UW0 EY2 T IH0 NG
+evaluation IH0 V AE2 L Y UW0 EY1 SH AH0 N
+evaluations IH0 V AE2 L Y UW0 EY1 SH AH0 N Z
+evan EH1 V AH0 N
+evangelical IY2 V AE0 N JH EH1 L IH0 K AH0 L
+evangelicals IY2 V AE2 N JH EH1 L IH0 K AH0 L Z
+evangelist IH0 V AE1 N JH AH0 L IH0 S T
+evans EH1 V AH0 N Z
+evanston EH1 V AH0 N S T AH0 N
+evaporate IH0 V AE1 P ER0 EY2 T
+evaporated IH0 V AE1 P ER0 EY2 T AH0 D
+evaporation IH0 V AE2 P ER0 EY1 SH AH0 N
+evasion IH0 V EY1 ZH AH0 N
+evasive IH0 V EY1 Z IH0 V
+evelyn EH1 V AH0 L AH0 N
+evening IY1 V N IH0 NG
+evenings IY1 V N IH0 NG Z
+evenly IY1 V AH0 N L IY0
+event IH0 V EH1 N T
+eventful IH0 V EH1 N T F AH0 L
+events IH0 V EH1 N T S
+eventual AH0 V EH1 N CH UW0 AH0 L
+eventually IH0 V EH1 N CH AH0 W AH0 L IY0
+everest EH1 V ER0 AH0 S T
+everett EH1 V ER0 AH0 T
+everlasting EH2 V ER0 L AE1 S T IH0 NG
+everybody EH1 V R IY0 B AA2 D IY0
+everybody's EH1 V R IY0 B AA2 D IY0 Z
+everyday EH1 V R IY0 D EY1
+everyone EH1 V R IY0 W AH2 N
+everyone's EH1 V R IY0 W AH2 N Z
+everything EH1 V R IY0 TH IH2 NG
+everything's EH1 V R IY0 TH IH2 NG Z
+everytime EH1 V R IY0 T AY2 M
+everywhere EH1 V R IY0 W EH2 R
+evict IH0 V IH1 K T
+evicted IH0 V IH1 K T IH0 D
+eviction IH0 V IH1 K SH AH0 N
+evidence EH1 V AH0 D AH0 N S
+evidenced EH1 V IH0 D AH0 N S T
+evidences EH1 V AH0 D AH0 N S AH0 Z
+evident EH1 V AH0 D AH0 N T
+evidently EH1 V AH0 D AH0 N T L IY0
+evil IY1 V AH0 L
+evils IY1 V AH0 L Z
+evocative IH0 V AA1 K AH0 T IH0 V
+evoke IH0 V OW1 K
+evoked IH0 V OW1 K T
+evokes IH0 V OW1 K S
+evolution EH2 V AH0 L UW1 SH AH0 N
+evolutionary EH2 V AH0 L UW1 SH AH0 N EH2 R IY0
+evolve IH0 V AA1 L V
+evolved IH0 V AA1 L V D
+evolves IH0 V AA1 L V Z
+evolving IH0 V AA1 L V IH0 NG
+ewan Y UW1 AH0 N
+ewing Y UW1 IH0 NG
+exacerbate IH0 G Z AE1 S ER0 B EY2 T
+exacerbated IH0 G Z AE1 S ER0 B EY2 T AH0 D
+exact IH0 G Z AE1 K T
+exacting IH0 G Z AE1 K T IH0 NG
+exactly IH0 G Z AE1 K T L IY0
+exaggerate IH0 G Z AE1 JH ER0 EY2 T
+exaggerated IH0 G Z AE1 JH ER0 EY2 T AH0 D
+exaggerating IH0 G Z AE1 JH ER0 EY2 T IH0 NG
+exaggeration IH0 G Z AE2 JH ER0 EY1 SH AH0 N
+exalted IH0 G Z AO1 L T IH0 D
+exam IH0 G Z AE1 M
+examination IH0 G Z AE2 M AH0 N EY1 SH AH0 N
+examinations IH0 G Z AE2 M AH0 N EY1 SH AH0 N Z
+examine IH0 G Z AE1 M IH0 N
+examined IH0 G Z AE1 M AH0 N D
+examiner IH0 G Z AE1 M AH0 N ER0
+examiners IH0 G Z AE1 M IH0 N ER0 Z
+examines IH0 G Z AE1 M AH0 N Z
+examining IH0 G Z AE1 M IH0 N IH0 NG
+example IH0 G Z AE1 M P AH0 L
+examples IH0 G Z AE1 M P AH0 L Z
+exams IH0 G Z AE1 M Z
+exasperated IH0 G Z AE1 S P ER0 EY2 T IH0 D
+excalibur EH2 K S K AE1 L AH0 B ER0
+excavated EH1 K S K AH0 V EY2 T IH0 D
+excavation EH2 K S K AH0 V EY1 SH AH0 N
+excavations EH2 K S K AH0 V EY1 SH AH0 N Z
+exceed IH0 K S IY1 D
+exceeded IH0 K S IY1 D AH0 D
+exceeding IH0 K S IY1 D IH0 NG
+exceedingly IH0 K S IY1 D IH0 NG L IY0
+exceeds IH0 K S IY1 D Z
+excel IH0 K S EH1 L
+excelled IH0 K S EH1 L D
+excellence EH1 K S AH0 L AH0 N S
+excellency EH1 K S L EH1 N S IY0
+excellent EH1 K S AH0 L AH0 N T
+excels IH0 K S EH1 L Z
+except IH0 K S EH1 P T
+exception IH0 K S EH1 P SH AH0 N
+exceptional IH0 K S EH1 P SH AH0 N AH0 L
+exceptionally IH0 K S EH1 P SH AH0 N AH0 L IY0
+exceptions IH0 K S EH1 P SH AH0 N Z
+excerpt EH1 K S ER0 P T
+excerpts EH1 K S ER0 P T S
+excess EH1 K S EH2 S
+excesses EH2 K S EH1 S IH0 Z
+excessive IH0 K S EH1 S IH0 V
+excessively IH0 K S EH1 S IH0 V L IY0
+exchange IH0 K S CH EY1 N JH
+exchanged IH0 K S CH EY1 N JH D
+exchanges IH0 K S CH EY1 N JH AH0 Z
+exchanging IH0 K S CH EY1 N JH IH0 NG
+exchequer EH1 K S CH EH2 K ER0
+excise EH0 K S AY1 S
+excitation EH2 K S AY0 T EY1 SH AH0 N
+excite IH0 K S AY1 T
+excited IH0 K S AY1 T AH0 D
+excitedly IH0 K S AY1 T AH0 D L IY0
+excitement IH0 K S AY1 T M AH0 N T
+excites IH0 K S AY1 T S
+exciting IH0 K S AY1 T IH0 NG
+exclaimed IH0 K S K L EY1 M D
+exclamation EH2 K S K L AH0 M EY1 SH AH0 N
+exclude IH0 K S K L UW1 D
+excluded IH0 K S K L UW1 D AH0 D
+excludes IH0 K S K L UW1 D Z
+excluding IH0 K S K L UW1 D IH0 NG
+exclusion IH0 K S K L UW1 ZH AH0 N
+exclusive IH0 K S K L UW1 S IH0 V
+exclusively IH0 K S K L UW1 S IH0 V L IY0
+exclusivity EH2 K S K L UW2 S IH1 V AH0 T IY0
+excruciating IH0 K S K R UW1 SH IY0 EY2 T IH0 NG
+excursion IH0 K S K ER1 ZH AH0 N
+excursions IH0 K S K ER1 ZH AH0 N Z
+excuse IH0 K S K Y UW1 S
+excused IH0 K S K Y UW1 Z D
+excuses IH0 K S K Y UW1 S IH0 Z
+exec EH2 G Z EH1 K
+execs EH2 G Z EH1 K S
+execute EH1 K S AH0 K Y UW2 T
+executed EH1 K S AH0 K Y UW2 T IH0 D
+executes EH1 K S AH0 K Y UW2 T S
+executing EH1 K S AH0 K Y UW2 T IH0 NG
+execution EH2 K S AH0 K Y UW1 SH AH0 N
+executioner EH2 K S AH0 K Y UW1 SH AH0 N ER0
+executions EH2 K S AH0 K Y UW1 SH AH0 N Z
+executive IH0 G Z EH1 K Y AH0 T IH0 V
+executives IH0 G Z EH1 K Y AH0 T IH0 V Z
+executor IH0 G Z EH1 K Y AH0 T ER0
+exemplary IH0 G Z EH1 M P L ER0 IY0
+exemplified IH0 G Z EH1 M P L AH0 F AY2 D
+exemplifies IH0 G Z EH1 M P L AH0 F AY2 Z
+exempt IH0 G Z EH1 M P T
+exempted IH0 G Z EH1 M P T IH0 D
+exemption IH0 G Z EH1 M P SH AH0 N
+exemptions IH0 G Z EH1 M P SH AH0 N Z
+exert IH0 G Z ER1 T
+exerted IH0 G Z ER1 T IH0 D
+exes EH1 K S IH0 Z
+exeter EH1 K S IH0 T ER0
+exhale EH0 K S HH EY1 L
+exhaust IH0 G Z AO1 S T
+exhausted IH0 G Z AO1 S T IH0 D
+exhausting IH0 G Z AO1 S T IH0 NG
+exhaustion IH0 G Z AO1 S CH AH0 N
+exhaustive IH0 G Z AO1 S T IH0 V
+exhibit IH0 G Z IH1 B IH0 T
+exhibited IH0 G Z IH1 B AH0 T AH0 D
+exhibiting IH0 G Z IH1 B IH0 T IH0 NG
+exhibition EH2 K S AH0 B IH1 SH AH0 N
+exhibitions EH2 K S AH0 B IH1 SH AH0 N Z
+exhibitors IH0 G Z IH1 B AH0 T ER0 Z
+exhibits IH0 G Z IH1 B AH0 T S
+exhilarating IH0 G Z IH1 L ER0 EY2 T IH0 NG
+exile EH1 G Z AY2 L
+exiled EH1 G Z AY2 L D
+exiles EH1 G Z AY2 L Z
+exist IH0 G Z IH1 S T
+existed IH0 G Z IH1 S T AH0 D
+existence EH0 G Z IH1 S T AH0 N S
+existent EH0 G Z IH1 S T AH0 N T
+existential EH2 G Z IH2 S T EH1 N SH AH0 L
+existing IH0 G Z IH1 S T IH0 NG
+exists IH0 G Z IH1 S T S
+exit EH1 G Z IH0 T
+exited EH1 G Z AH0 T IH0 D
+exiting EH1 G Z IH0 T IH0 NG
+exits EH1 G Z IH0 T S
+exodus EH1 K S AH0 D AH0 S
+exonerated IH0 G Z AA1 N ER0 EY2 T IH0 D
+exorbitant IH0 G Z AO1 R B IH0 T AH0 N T
+exorcist EH1 K S ER0 S AH0 S T
+exotic IH0 G Z AA1 T IH0 K
+expand IH0 K S P AE1 N D
+expanded IH0 K S P AE1 N D AH0 D
+expanding IH0 K S P AE1 N D IH0 NG
+expands IH0 K S P AE1 N D Z
+expanse IH0 K S P AE1 N S
+expansion IH0 K S P AE1 N SH AH0 N
+expansions IH0 K S P AE1 N SH AH0 N Z
+expansive IH0 K S P AE1 N S IH0 V
+expatriate EH0 K S P EY1 T R IY0 EY2 T
+expect IH0 K S P EH1 K T
+expectancy IH0 K S P EH1 K T AH0 N S IY0
+expectant IH0 K S P EH1 K T AH0 N T
+expectations EH2 K S P EH0 K T EY1 SH AH0 N Z
+expected IH0 K S P EH1 K T AH0 D
+expecting IH0 K S P EH1 K T IH0 NG
+expects IH0 K S P EH1 K T S
+expedite EH1 K S P IH0 D AY2 T
+expedited EH1 K S P IH0 D AY2 T IH0 D
+expedition EH2 K S P AH0 D IH1 SH AH0 N
+expeditions EH2 K S P AH0 D IH1 SH AH0 N Z
+expel IH0 K S P EH1 L
+expelled IH0 K S P EH1 L D
+expendable IH0 K S P EH1 N D AH0 B AH0 L
+expended IH0 K S P EH1 N D IH0 D
+expenditure IH0 K S P EH1 N D AH0 CH ER0
+expenditures IH0 K S P EH1 N D AH0 CH ER0 Z
+expense IH0 K S P EH1 N S
+expenses IH0 K S P EH1 N S AH0 Z
+expensive IH0 K S P EH1 N S IH0 V
+experience IH0 K S P IH1 R IY0 AH0 N S
+experienced IH0 K S P IH1 R IY0 AH0 N S T
+experiences IH0 K S P IH1 R IY0 AH0 N S IH0 Z
+experiencing IH0 K S P IH1 R IY0 AH0 N S IH0 NG
+experiential EH0 K S P EH2 R IY0 EH1 N SH AH0 L
+experiment IH0 K S P EH1 R AH0 M AH0 N T
+experimental IH0 K S P EH2 R IH0 M EH1 N T AH0 L
+experimentally IH0 K S P EH2 R AH0 M EH1 N T AH0 L IY0
+experimentation IH0 K S P EH2 R AH0 M AH0 N T EY1 SH AH0 N
+experimented IH0 K S P EH1 R AH0 M AH0 N T AH0 D
+experimenting EH0 K S P EH1 R AH0 M EH2 N T IH0 NG
+experiments IH0 K S P EH1 R AH0 M AH0 N T S
+expertise EH2 K S P ER0 T IY1 Z
+expiration EH2 K S P ER0 EY1 SH AH0 N
+expire IH0 K S P AY1 R
+expired IH0 K S P AY1 R D
+expires IH0 K S P AY1 ER0 Z
+expiring IH0 K S P AY1 R IH0 NG
+expiry EH2 K S P AY1 R IY0
+explain IH0 K S P L EY1 N
+explained IH0 K S P L EY1 N D
+explaining IH0 K S P L EY1 N IH0 NG
+explains IH0 K S P L EY1 N Z
+explanation EH2 K S P L AH0 N EY1 SH AH0 N
+explanations EH2 K S P L AH0 N EY1 SH AH0 N Z
+explanatory IH0 K S P L AE1 N AH0 T AO2 R IY0
+explicit IH0 K S P L IH1 S AH0 T
+explicitly IH0 K S P L IH1 S AH0 T L IY0
+explode IH0 K S P L OW1 D
+exploded IH0 K S P L OW1 D AH0 D
+explodes IH0 K S P L OW1 D Z
+exploding IH0 K S P L OW1 D IH0 NG
+exploited EH1 K S P L OY2 T AH0 D
+explorations EH2 K S P L ER0 EY1 SH AH0 N Z
+exploratory IH0 K S P L AO1 R AH0 T AO2 R IY0
+explore IH0 K S P L AO1 R
+explored IH0 K S P L AO1 R D
+explorer IH0 K S P L AO1 R ER0
+explorers IH0 K S P L AO1 R ER0 Z
+explores IH0 K S P L AO1 R Z
+exploring IH0 K S P L AO1 R IH0 NG
+explosion IH0 K S P L OW1 ZH AH0 N
+explosions IH0 K S P L OW1 ZH AH0 N Z
+explosive IH0 K S P L OW1 S IH0 V
+explosives IH0 K S P L OW1 S IH0 V Z
+exponent EH1 K S P OW2 N AH0 N T
+exponential EH2 K S P OW0 N EH1 N SH AH0 L
+exponentially EH2 K S P OW0 N EH1 N SH AH0 L IY0
+exported IH0 K S P AO1 R T AH0 D
+exporter IH0 K S P AO1 R T ER0
+exporters IH0 K S P AO1 R T ER0 Z
+exporting IH0 K S P AO1 R T IH0 NG
+expose IH0 K S P OW1 Z
+exposed IH0 K S P OW1 Z D
+exposes IH0 K S P OW1 Z IH0 Z
+exposing IH0 K S P OW1 Z IH0 NG
+exposition EH2 K S P AH0 Z IH1 SH AH0 N
+exposure IH0 K S P OW1 ZH ER0
+exposures IH0 K S P OW1 ZH ER0 Z
+express IH0 K S P R EH1 S
+expressed IH0 K S P R EH1 S T
+expresses IH0 K S P R EH1 S AH0 Z
+expressing IH0 K S P R EH1 S IH0 NG
+expression IH0 K S P R EH1 SH AH0 N
+expressions IH0 K S P R EH1 SH AH0 N Z
+expressive IH0 K S P R EH1 S IH0 V
+expressly EH0 K S P R EH1 S L IY0
+expressway IH0 K S P R EH1 S W EY2
+expulsion IH0 K S P AH1 L SH AH0 N
+exquisite EH1 K S K W AH0 Z AH0 T
+exquisitely EH2 K S K W IH1 Z IH0 T L IY0
+extant EH1 K S T AH0 N T
+extend IH0 K S T EH1 N D
+extended IH0 K S T EH1 N D AH0 D
+extending IH0 K S T EH1 N D IH0 NG
+extends IH0 K S T EH1 N D Z
+extension IH0 K S T EH1 N SH AH0 N
+extensions IH0 K S T EH1 N SH AH0 N Z
+extensive IH0 K S T EH1 N S IH0 V
+extensively IH0 K S T EH1 N S IH0 V L IY0
+extent IH0 K S T EH1 N T
+exterior IH0 K S T IH1 R IY0 ER0
+extermination IH0 K S T ER2 M AH0 N EY1 SH AH0 N
+external IH0 K S T ER1 N AH0 L
+externally IH0 K S T ER1 N AH0 L IY0
+extinct IH0 K S T IH1 NG K T
+extinction IH0 K S T IH1 NG K SH AH0 N
+extinguish IH0 K S T IH1 NG G W IH0 SH
+extinguished IH0 K S T IH1 NG G W IH0 SH T
+extinguisher IH0 K S T IH1 NG G W IH0 SH ER0
+extracellular EH2 K S T R AH0 S EH1 L Y AH0 L ER0
+extracted EH0 K S T R AE1 K T IH0 D
+extracting EH0 K S T R AE1 K T IH0 NG
+extracurricular EH2 K S T R AH0 K ER0 IH1 K Y AH0 L ER0
+extradition EH2 K S T R AH0 D IH1 SH AH0 N
+extraordinarily EH0 K S T R AO2 R D AH0 N EH1 R AH0 L IY0
+extraordinary EH2 K S T R AH0 AO1 R D AH0 N EH2 R IY0
+extras EH1 K S T R AH0 Z
+extraterrestrial EH2 K S T R AH0 T ER0 EH1 S T R IY0 AH0 L
+extravagant EH0 K S T R AE1 V AH0 G AH0 N T
+extravaganza EH0 K S T R AE2 V AH0 G AE1 N Z AH0
+extreme EH0 K S T R IY1 M
+extremely EH0 K S T R IY1 M L IY0
+extremes EH0 K S T R IY1 M Z
+extremism EH2 K S T R EH1 M IH0 Z AH0 M
+extremist EH0 K S T R IY1 M IH0 S T
+extremists EH0 K S T R IY1 M AH0 S T S
+extremities EH0 K S T R EH1 M AH0 T IY0 Z
+extremity EH0 K S T R EH1 M AH0 T IY0
+exuberant IH0 G Z UW1 B ER0 AH0 N T
+exxon EH1 K S AA0 N
+eyebrow AY1 B R AW2
+eyebrows AY1 B R AW2 Z
+eyeliner AY1 L AY2 N ER0
+eyeshadow AY1 SH AE1 D OW0
+eyesight AY1 S AY2 T
+eyewitness AY1 W IH1 T N AH0 S
+eyre EH1 R
+ezekiel EH1 Z IH0 K IY2 L
