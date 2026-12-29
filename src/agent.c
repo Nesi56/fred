@@ -525,6 +525,77 @@ static const char COMPACT[] =
     "If there is an earlier summary above, carry over everything in it that still matters. "
     "Write only the summary. Do not use tools and do not answer any question.";
 
+/* Makes room: the model writes a summary of the older messages, which then
+ * stands in for them in what it is sent. The chat itself keeps them all.
+ * Returns 0 if it could not; an error was shown, or the user stopped it. */
+static int compact(Turn *t, Json *messages, int tools) {
+    Json *from = view(messages), *o = json_obj();
+    Buf text = { 0 };
+    json_set_num(o, "used", used(from, NULL)); json_set_num(o, "of", t->ctx);
+    t->event(t->user, "compacting", o);
+    json_free(o);
+    int n = 0, size = t->ctx / 16 < 700 ? 700 : t->ctx / 16 > 3000 ? 3000 : t->ctx / 16, ok = 0;
+    double room = t->ctx - size - 700, keep = limit(t) / 4 < KEEP_TOKENS ? limit(t) / 4 : KEEP_TOKENS;
+    for (Json *m = from; m; m = m->next) n++;
+    Json **at = xmalloc(sizeof *at * (size_t)(n + 1));
+    n = 0;
+    for (Json *m = from; m; m = m->next) at[n++] = m;
+    #define WHOLE(i) ((i) == n || strcmp(json_str(at[i], "role", ""), "tool")) /* a call and its results stay together */
+    int most = n && !strcmp(json_str(at[n - 1], "role", ""), "user") ? n - 1 : n; /* a new question is not summed up */
+    if (most < 1) { note(t, "error", "text", "That message is longer than Fred can read at once. Add it as a file instead, then ask about the file."); goto end; }
+    int cut = 0;
+    for (int tries = 0; tries < 4 && !text.n; tries++) {
+        int upto = 0; /* read [0, upto): all of it, unless the context became smaller */
+        for (int i = 1; i <= most; i++) if (WHOLE(i) && (!upto || used(from, at[i - 1]) <= room)) upto = i;
+        cut = upto;
+        if (upto == most) { /* the newest few also stay word for word */
+            double kept = 0;
+            for (int i = upto - 1; i > 0; i--) {
+                kept += guess(at[i]);
+                if (kept > keep && cut < n) break;
+                if (upto < n ? !strcmp(json_str(at[i], "role", ""), "user") : WHOLE(i)) { cut = i; if (kept > keep) break; }
+            }
+        }
+        if (cut == n) { note(t, "error", "text", "That step is longer than Fred can read at once. Ask for a smaller piece."); goto end; }
+        Task task = { at[upto - 1], COMPACT, size, (size_t)(room * 2) };
+        Json *m = ask(t, messages, tools, 0, &task);
+        if (t->stop && *t->stop) { json_free(m); goto end; }
+        if (!m && !t->rejected) goto end; /* the engine is gone */
+        if (t->rejected) room *= 0.7;
+        const char *s = json_str(m, "content", "");
+        s += strspn(s, " \t\r\n");
+        if (*s) buf_str(&text, s);
+        json_free(m);
+    }
+    if (!text.n) buf_fmt(&text, "%s\n\n(More was said after this, but it could not be summed up. Ask the user if something is missing.)", json_str(from, "summary", ""));
+    const char *asked = "";
+    if (strcmp(json_str(at[cut], "role", ""), "user")) { /* in the middle of a task: repeat what was asked */
+        asked = json_str(from, "asked", "");
+        for (int i = 0; i < cut; i++) if (!strcmp(json_str(at[i], "role", ""), "user")) asked = json_str(at[i], "content", "");
+    }
+    char *again = xstrndup(asked, utf8_cut(asked, 8000));
+    json_set_str(at[cut], "summary", text.s);
+    json_set_str(at[cut], "asked", again);
+    free(again);
+    for (int i = cut; i < n; i++) if (json_get(at[i], "tokens")) json_set_num(at[i], "tokens", 0); /* counted with what is now gone */
+    /* If the newest step alone is still too much, shorten the results in it. */
+    if (cut && used(at[cut], NULL) > limit(t)) for (int i = cut + 1; i < n && !WHOLE(i); i++) {
+        const char *c = json_str(at[i], "content", "");
+        size_t k = utf8_cut(c, 1500);
+        if (!c[k]) continue;
+        Buf b = { 0 };
+        buf_add(&b, c, k); buf_str(&b, "\n... cut to make room; read it again if you need the rest");
+        json_set_str(at[i], "content", b.s);
+        buf_free(&b);
+    }
+    note(t, "compacted", "summary", text.s);
+    ok = 1;
+end:
+    #undef WHOLE
+    buf_free(&text); free(at);
+    return ok;
+}
+
 /* Small models can get stuck asking for the same thing again and again. */
 #define RECENT 8
 typedef struct { char *call[RECENT]; int n, refused; } Loop;
