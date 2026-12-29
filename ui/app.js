@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const log = $("log"), hello = $("hello");
 let chat = "", busy = false, files = [];
+const LEAST = 8192; /* the shortest context, in tokens */
 
 async function api(path, opt = {}) {
   let r;
@@ -13,6 +14,9 @@ async function api(path, opt = {}) {
 }
 const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
 const q = o => new URLSearchParams(o).toString();
+
+/* 131072 is 128K, as these sizes are usually written */
+const short = n => n >= LEAST && n % 1024 === 0 ? n >= 1048576 ? `${+(n / 1048576).toFixed(2)}M` : `${n / 1024}K` : n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : `${Math.round(n)}`;
 
 /* ---- settings kept in this browser ---- */
 const VOICE = { rate: 200, pitch: 100, inflection: 0.55 };
@@ -145,6 +149,35 @@ function markdown(root, src) {
   }
 }
 
+/* ---- the context window: how much of a chat Fred can have in mind ---- */
+const room = { size: 0, most: 0, at: 0, used: 0 };
+let choosing = 0; /* a size being chosen, not yet saved */
+const sizes = () => { const s = []; for (let n = LEAST; n < room.most; n *= 2) s.push(n); s.push(room.most); return s; };
+function showContext() {
+  const size = choosing || room.size;
+  $("context-open").textContent = room.size ? `Context ${short(room.used)} of ${short(room.size)}` : "Context";
+  if (!room.most) return;
+  const s = sizes(), at = s.findIndex(n => n >= size), slider = $("context-size");
+  slider.max = s.length - 1; slider.value = at < 0 ? s.length - 1 : at; slider.setAttribute("aria-valuetext", `${size.toLocaleString()} tokens`);
+  if (document.activeElement !== $("context-exact")) $("context-exact").value = size;
+  $("context-exact").max = room.most;
+  const sums = size === room.size ? room.at : Math.round(room.at * size / room.size), gb = size * 13312 / 1e9;
+  $("context-tip").textContent = `Fred sums up the older part of a chat at about ${short(sums)} tokens, roughly ${Math.max(1, Math.round(sums / 500)).toLocaleString()} pages of text. A chat that long takes about ${gb < 1 ? `${Math.round(gb * 1000)} MB` : `${gb.toFixed(1)} GB`} of disk space, and the longer a chat gets, the slower he writes. The most here is ${room.most.toLocaleString()} tokens.`
+    + (room.used > sums ? " This chat is already longer, so he will sum it up when you send your next message." : "");
+}
+async function setContext(n) {
+  if (!room.most || !n) return showContext();
+  n = Math.min(room.most, Math.max(LEAST, Math.round(n)));
+  try { await post("/api/settings", { context: n >= room.most ? 0 : n }); } catch (e) { problem(e.message); }
+  choosing = 0; await status(); showContext();
+}
+$("context-size").oninput = () => { choosing = sizes()[+$("context-size").value]; showContext(); };
+$("context-size").onchange = () => setContext(sizes()[+$("context-size").value]);
+$("context-exact").onchange = () => setContext(+$("context-exact").value);
+$("context-exact").onblur = showContext;
+$("context-exact").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); setContext(+$("context-exact").value); $("context-exact").blur(); } };
+$("context-open").onclick = () => { const open = $("context").hidden; follow(() => $("context").hidden = !open); $("context-open").setAttribute("aria-expanded", open); document.body.classList.remove("side"); showContext(); };
+
 /* ---- conversation ---- */
 function add(node) { hello.hidden = true; const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; log.append(node); if (low) log.scrollTop = log.scrollHeight; return node; }
 function follow(fn) { const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; fn(); if (low) log.scrollTop = log.scrollHeight; }
@@ -206,7 +239,7 @@ function shot(path, project = $("project").value) {
   return img;
 }
 function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p)) add(shot(p)); add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
-function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; }
+function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; room.used = 0; showContext(); }
 function compacted(text) { const d = el("details"); d.append(el("summary", "", "Fred summed up everything above to make room"), el("pre", "", text)); return d; }
 function thoughts(text) { const d = el("details"); d.append(el("summary", "", "Fred's reasoning"), el("pre", "", text)); return d; }
 async function openChat(id) {
@@ -215,6 +248,8 @@ async function openChat(id) {
     const c = await (await api("/api/chat?" + q({ id }))).json(), calls = {};
     speaker.stop(); clearLog(); chat = id;
     if ([...$("project").options].some(o => o.value === c.project)) { $("project").value = c.project; loadFiles(); }
+    if (c.source) add(el("p", "note", `Imported from ${c.source.replace(/^A/, "a")}.${c.used > 6000 && !c.messages.some(m => m.tokens) ? ` It has about ${short(c.used)} tokens. Fred reads them when you send your next message, which can take a while the first time.` : ""}`));
+    room.used = c.used || 0; showContext();
     for (const m of c.messages) {
       if (m.summary) add(compacted(m.summary));
       if (m.role === "user") userMsg(m);
@@ -240,7 +275,7 @@ async function send(text) {
   for (const p of sent) { const i = add(el("img", "shot")); i.alt = p.name; i.src = p.url; }
   add(el("div", "msg user", text)); log.scrollTop = log.scrollHeight;
   const looking = sent.length ? "Looking at the picture…" : "Reading…", wait = add(el("p", "note", looking));
-  let body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, room = null, stage = "Reading";
+  let body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading";
   const paint = () => { frame = 0; if (body) follow(() => markdown(body, src)); };
   const closeText = () => { if (frame) { cancelAnimationFrame(frame); paint(); } body = null; src = ""; think = null; };
   const on = {
@@ -250,7 +285,7 @@ async function send(text) {
     compacting() { closeText(); stage = "Making room: rereading the chat"; wait.textContent = "Making room: summing up the earlier part of this chat…"; wait.hidden = false; log.append(wait); },
     summary() { wait.textContent = "Making room: writing the summary…"; },
     compacted(d) { stage = "Reading"; wait.before(compacted(d.summary)); wait.textContent = "Reading…"; },
-    context(d) { room = d; },
+    context(d) { full = d; room.used = d.used; showContext(); },
     thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
     text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
@@ -278,7 +313,7 @@ async function send(text) {
   if (speak) speaker.feed("", true);
   const facts = [];
   if (speed) facts.push(`${speed.toFixed(1)} tokens per second`);
-  if (room) facts.push(`${Math.round(room.used).toLocaleString()} of ${room.of.toLocaleString()} tokens of context used`);
+  if (full) facts.push(`${Math.round(full.used).toLocaleString()} of ${full.of.toLocaleString()} tokens of context used`);
   if (facts.length) add(el("p", "note", facts.join(" · ")));
   setBusy(false); loadChats(); $("text").focus();
 }
@@ -305,12 +340,16 @@ async function loadFiles() {
   for (const f of files.slice(0, 500)) row(list, f.path, () => view(f.path), async () => { await api("/api/file?" + q({ project, path: f.path }), { method: "DELETE" }); loadFiles(); }, "file");
   if (files.length > 500) list.append(el("li", "none", `and ${files.length - 500} more`));
 }
+let chats = [];
 async function loadChats() {
-  const list = $("chats");
-  let c = [];
-  try { c = await (await api("/api/chats")).json(); } catch { }
+  try { chats = await (await api("/api/chats")).json(); } catch { chats = []; }
+  showChats();
+}
+function showChats() {
+  const list = $("chats"), find = $("find-chat").value.trim().toLowerCase(), c = chats.filter(x => x.title.toLowerCase().includes(find));
+  $("find-chat").hidden = chats.length < 13 && !find;
   list.replaceChildren();
-  if (!c.length) list.append(el("li", "none", "No chats yet."));
+  if (!c.length) list.append(el("li", "none", find ? "No chat has that in its title." : "No chats yet."));
   for (const x of c) {
     const b = row(list, x.title, () => openChat(x.id), async () => { await api("/api/chat?" + q({ id: x.id }), { method: "DELETE" }); if (x.id === chat && !busy) newChat(); loadChats(); }, "chat");
     if (x.id === chat) b.setAttribute("aria-current", "true");
@@ -341,6 +380,54 @@ async function upload(list) {
 }
 function newChat() { chat = ""; speaker.stop(); clearLog(); loadChats(); document.body.classList.remove("side"); $("text").focus(); }
 
+/* ---- chats from other assistants ---- */
+let found = [];
+const picks = () => [...$("import-list").querySelectorAll("input")], ready = () => picks().filter(i => i.checked && !i.disabled);
+function countPicks() {
+  const n = ready().length, shown = picks().filter(i => !i.closest("li").hidden && !i.disabled);
+  $("import-go").textContent = n ? `Import ${n.toLocaleString()} chat${n === 1 ? "" : "s"}` : "Import"; $("import-go").disabled = !n;
+  $("import-all").checked = shown.length > 0 && shown.every(i => i.checked); $("import-all").disabled = !shown.length;
+}
+async function readExport(list) {
+  const note = $("import-note"), have = new Set(chats.map(c => c.id));
+  $("import-found").hidden = true; $("import-pick").disabled = true;
+  const r = await Import.open(list, name => note.textContent = `Reading ${name.replace(/^.*\//, "")}…`);
+  $("import-pick").disabled = false; found = r.chats;
+  const old = found.filter(c => have.has(c.id)).length;
+  note.textContent = [found.length ? `${found.length.toLocaleString()} chat${found.length === 1 ? "" : "s"} found${old ? `, ${old.toLocaleString()} already here` : ""}.` : r.problems.length ? "" : "No chats were found in that.", ...r.problems.slice(0, 5)].filter(Boolean).join(" ");
+  $("import-found").hidden = !found.length; $("import-find").value = "";
+  $("import-list").replaceChildren(...found.map((c, i) => {
+    const li = el("li"), label = el("label"), box = el("input"), words = el("span");
+    box.type = "checkbox"; box.value = i; box.disabled = have.has(c.id); box.checked = !box.disabled;
+    words.append(el("span", "name", c.title), el("small", "", [box.disabled ? "Already here" : c.source, `${c.messages.length} messages`, c.updated ? new Date(c.updated * 1000).toLocaleDateString(undefined, { dateStyle: "medium" }) : ""].filter(Boolean).join(" · ")));
+    label.append(box, words); li.append(label); return li;
+  }));
+  $("import-project").replaceChildren(...[...$("project").options].map(o => new Option(o.value, o.value))); $("import-project").value = $("project").value;
+  countPicks();
+}
+$("import-open").onclick = () => { $("import-found").hidden = true; $("import-note").textContent = ""; $("importer").showModal(); };
+$("import-close").onclick = () => $("importer").close();
+$("import-pick").onclick = () => $("pick-import").click();
+$("pick-import").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; if (f.length) await readExport(f); };
+$("import-list").onchange = countPicks;
+$("import-find").oninput = () => { const t = $("import-find").value.trim().toLowerCase(); for (const i of picks()) i.closest("li").hidden = !found[i.value].title.toLowerCase().includes(t); countPicks(); };
+$("import-all").onchange = () => { for (const i of picks()) if (!i.disabled && !i.closest("li").hidden) i.checked = $("import-all").checked; countPicks(); };
+$("import-go").onclick = async () => {
+  const list = ready().map(i => found[i.value]), project = $("import-project").value, bad = [];
+  let n = 0;
+  for (const id of ["import-go", "import-pick", "import-close"]) $(id).disabled = true;
+  for (const c of list) {
+    $("import-note").textContent = `Adding ${(++n).toLocaleString()} of ${list.length.toLocaleString()}…`;
+    try { await post("/api/import", { ...c, project }); } catch (e) { bad.push(`“${c.title}”: ${e.message}`); if (bad.length === 5) break; }
+  }
+  for (const id of ["import-pick", "import-close"]) $(id).disabled = false;
+  await loadChats();
+  if (bad.length) { $("import-found").hidden = true; $("import-note").textContent = `Not added: ${bad.join(" ")}`; return; }
+  $("importer").close();
+  if (list.length === 1) openChat(list[0].id);
+};
+$("find-chat").oninput = showChats;
+
 $("project").onchange = () => { store.set("project", $("project").value); newChat(); loadFiles(); };
 $("new-project").onclick = async () => { const name = prompt("Name for the new project")?.trim(); if (!name) return; try { await post("/api/projects", { name }); await loadProjects(name); newChat(); } catch (e) { alert(e.message); } };
 $("new-chat").onclick = newChat;
@@ -360,12 +447,12 @@ for (const r of document.getElementsByName("mode")) r.onchange = () => document.
 $("stop").onclick = () => { speaker.stop(); $("stop").disabled = true; post("/api/stop", {}).catch(() => { }); };
 $("composer").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : ""); if (!t || busy) return; $("text").value = ""; send(t); };
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } };
-for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
+for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); if ($("importer").open) { if (t === "drop" && e.dataTransfer.files.length && !$("import-pick").disabled) readExport([...e.dataTransfer.files]); return; } document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
   const f = [...e.dataTransfer.files]; if (vision && e.target.closest?.("#composer") && f.every(x => x.type.startsWith("image/"))) addPictures(f); else upload(f); });
 
 async function status() {
   const s = $("status");
-  try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, offline` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; $("add-picture").hidden = !vision; }
+  try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, offline` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; $("add-picture").hidden = !vision; Object.assign(room, { size: j.context, most: j.engine ? j.context_most : 0, at: j.compact_at }); for (const id of ["context-size", "context-exact"]) $(id).disabled = !j.engine; if (!choosing) showContext(); }
   catch (e) { s.textContent = e.message; s.className = "bad"; }
 }
 status(); setInterval(() => { if (!busy && !document.hidden) status(); }, 15000);
