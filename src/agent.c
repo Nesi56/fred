@@ -108,3 +108,22 @@ static int body_byte(Reader *r) {
     if (c >= 0 && --r->left == 0) { raw_byte(r); raw_byte(r); }
     return c;
 }
+static int read_line(Reader *r, int body, Buf *b) { /* 0 at the end */
+    int c;
+    b->n = 0; buf_add(b, "", 0);
+    while ((c = body ? body_byte(r) : raw_byte(r)) >= 0) {
+        if (c == '\n') { if (b->n && b->s[b->n - 1] == '\r') b->s[--b->n] = 0; return 1; }
+        char ch = (char)c;
+        if (b->n < (16u << 20)) buf_add(b, &ch, 1);
+    }
+    return b->n > 0;
+}
+static int read_head(Reader *r) { /* HTTP status, or 0 */
+    Buf l = { 0 };
+    int status = 0;
+    if (read_line(r, 0, &l) && !strncmp(l.s, "HTTP/1.", 7) && l.n > 9) status = atoi(l.s + 9);
+    while (status && read_line(r, 0, &l) && l.n) if (!strncasecmp(l.s, "transfer-encoding:", 18) && strcasestr(l.s, "chunked")) r->chunked = 1;
+    buf_free(&l);
+    return status;
+}
+
