@@ -280,3 +280,27 @@ static void set_context(Seg *s, int n) {
     }
 }
 
+/* ---- pitch ---- */
+typedef struct { double at, width, height; } Accent;
+
+static double pitch_at(double t, double total, const Accent *a, int na, double nucleus, char end, const VoiceParams *p) {
+    double q = p->inflection, f = 1.05 - 0.12 * q * (total > 0 ? t / total : 0);
+    for (int i = 0; i < na; i++) {
+        double x = fabs(t - a[i].at) / a[i].width;
+        if (x < 1) f += a[i].height * q * (0.5 + 0.5 * cos(PI * x));
+    }
+    if (t > nucleus && total > nucleus) {
+        double x = (t - nucleus) / (total - nucleus);
+        if (end == '?') f += 0.62 * q * x * x;
+        else if (end == ',') f += 0.16 * q * x - 0.10 * q * sin(PI * x);
+        else f -= 0.40 * q * x;
+    }
+    return p->pitch * f;
+}
+
+static void silence(Synth *s, double ms) {
+    int n = (int)(ms * VOICE_RATE / 1000);
+    s->av = s->ah = s->af = 0;
+    for (int i = 0; i < n; i++) emit(s, 0);
+}
+
