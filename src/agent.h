@@ -4,7 +4,7 @@
 
 typedef struct {
     char *engine_host, *engine_port, *engine_key;
-    int ctx;               /* engine context, tokens */
+    int ctx;               /* most tokens of context to use; 0: all the engine has */
     int max_tokens;        /* longest single reply */
 } EngineConfig;
 
@@ -15,7 +15,8 @@ typedef struct Turn {
     int think;             /* reason first: 0 no, 1 briefly, 2 at length */
     int skip;              /* this reply only: answer without reasoning */
     int vision;            /* the engine can see pictures; set by turn_run */
-    int rejected;          /* the engine refused the last request as invalid */
+    int rejected;          /* the engine refused the last request: 1 as invalid, 2 as too long */
+    int ctx;               /* context in use, tokens; set by turn_run */
     int auto_edit;         /* file edits need no approval */
     volatile int *stop;
     void *user;
@@ -29,6 +30,7 @@ typedef struct Turn {
  * NULL or an array of paths in the project. */
 int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures);
 
-/* 1 if the engine answers; name gets the model name, vision whether it can see. */
-int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision);
+/* 1 if the engine answers; name gets the model name, vision whether it can
+ * see, ctx the context to use (all three may be left at their defaults). */
+int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision, int *ctx);
 #endif
