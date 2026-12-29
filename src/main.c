@@ -173,3 +173,27 @@ static char *project_root(const char *name) { /* NULL if there is no such projec
     return buf_take(&b);
 }
 static char *chat_file(const char *id) { Buf b = { 0 }; buf_fmt(&b, "%s/chats/%s.json", cfg.data, id); return buf_take(&b); }
+static Json *chat_load(const char *id) {
+    if (!id_ok(id)) return NULL;
+    char *f = chat_file(id), *s;
+    pthread_mutex_lock(&file_lock);
+    s = file_read(f, 256u << 20, NULL);
+    pthread_mutex_unlock(&file_lock);
+    Json *j = s ? json_parse(s) : NULL;
+    free(s); free(f);
+    return j;
+}
+static int chat_save(Json *c) {
+    char when[32];
+    snprintf(when, sizeof when, "%lld", (long long)time(NULL));
+    json_set_str(c, "updated", when);
+    Buf b = { 0 };
+    json_write(&b, c);
+    char *f = chat_file(json_str(c, "id", "0"));
+    pthread_mutex_lock(&file_lock);
+    int ok = file_write(f, b.s, b.n);
+    pthread_mutex_unlock(&file_lock);
+    free(f); buf_free(&b);
+    return ok;
+}
+
