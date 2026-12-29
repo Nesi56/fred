@@ -445,27 +445,26 @@ static void run_stream(int fd, Run *r, int late) { /* the caller has counted its
         at += n;
         if (late) { static const char LIVE[] = "data: {\"type\":\"live\",\"data\":{}}\n\n"; ok = ok && put(fd, LIVE, sizeof LIVE - 1); late = 0; } /* what follows happens now */
     }
-    allow = ask_answer == 1;
-    ask_id[0] = 0;
-    pthread_mutex_unlock(&ask_lock);
-    return allow;
+    pthread_mutex_lock(&run_lock);
+    r->readers--;
+    pthread_mutex_unlock(&run_lock);
 }
 
 static void handle_send(Req *r) {
     Json *in = json_parse(r->body), *chat = NULL;
     const char *text = json_str(in, "text", ""), *id = json_str(in, "chat", "");
     char *root = NULL;
+    Run *run = NULL;
     if (!text[strspn(text, " \t\r\n")]) { fail(r->fd, 400, "Type a message first."); goto end; }
+    if (*id && !id_ok(id)) { fail(r->fd, 404, "That chat no longer exists."); goto end; }
+    if (!(run = run_new(id))) { fail(r->fd, 409, "Fred is still busy in this chat."); goto end; }
     if (*id && !(chat = chat_load(id))) { fail(r->fd, 404, "That chat no longer exists."); goto end; }
     root = project_root(chat ? json_str(chat, "project", "") : json_str(in, "project", ""));
     if (!root) { fail(r->fd, 404, "That project no longer exists."); goto end; }
-    if (pthread_mutex_trylock(&turn_lock)) { fail(r->fd, 409, "Fred is still busy with another message."); goto end; }
-    stop_flag = 0;
-    if (!chat) {
-        char nid[17];
-        random_hex(nid, 8);
+    int fresh = !chat;
+    if (fresh) {
         chat = json_obj();
-        json_set_str(chat, "id", nid);
+        json_set_str(chat, "id", run->chat_id);
         size_t n = strcspn(text, "\n");
         char *title = xstrndup(text, n);
         title[utf8_cut(title, 60)] = 0;
