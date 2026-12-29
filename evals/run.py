@@ -51,3 +51,19 @@ def report(names):
         for r in data[1]:
             if r["id"] in old and r["ok"] != old[r["id"]]["ok"]: print(f"  {r['id']}: {'now right' if r['ok'] else 'now wrong'}")
 
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--name"); p.add_argument("--url", default="http://127.0.0.1:8080"); p.add_argument("--tasks", default=HERE / "tasks.jsonl"); p.add_argument("--tokens", type=int, default=1200); p.add_argument("--compare", nargs="+")
+    a = p.parse_args()
+    if a.compare: return report(a.compare)
+    if not a.name or not re.fullmatch(r"[\w.-]+", a.name): p.error("give the run a --name, using letters, numbers, - and _")
+    out = []
+    for t in map(json.loads, open(a.tasks, encoding="utf-8")):
+        end = "\nReply with one Python code block and no example calls." if t["kind"] == "python" else "\nWork it out, then finish with a line that says 'Answer:' and only the answer." if t["kind"] == "answer" else ""
+        reply, speed = ask(a.url, t["ask"] + end, a.tokens)
+        ok = run_code(reply, t["test"]) if t["kind"] == "python" else right(reply, t["want"]) if t["kind"] == "answer" else True
+        out.append({"id": t["id"], "kind": t["kind"], "ok": ok, "refused": bool(REFUSAL.search(reply[:400])), "speed": speed, "reply": reply})
+        print(f"{t['id']:14} {'ok' if ok else 'WRONG'}{' refused' if out[-1]['refused'] else ''}", flush=True)
+    (HERE / "results").mkdir(exist_ok=True); (HERE / "results" / f"{a.name}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False)); print(); report([a.name])
+
+if __name__ == "__main__": main()
