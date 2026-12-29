@@ -312,6 +312,36 @@ static Run *run_new(const char *chat) {
     pthread_mutex_unlock(&run_lock);
     return r;
 }
+static void run_log(Run *r, const char *type, const Json *data) { /* with run_lock held */
+    buf_str(&r->log, "data: {\"type\":");
+    json_quote(&r->log, type);
+    buf_str(&r->log, ",\"data\":");
+    json_write(&r->log, data);
+    buf_str(&r->log, "}\n\n");
+    pthread_cond_broadcast(&run_cond);
+}
+static void run_done(Run *r) {
+    pthread_mutex_lock(&run_lock);
+    if (holder == r) holder = NULL;
+    r->done = 1;
+    pthread_cond_broadcast(&run_cond);
+    pthread_mutex_unlock(&run_lock);
+}
+static int on_event(void *user, const char *type, const Json *data) {
+    Run *r = user;
+    pthread_mutex_lock(&run_lock);
+    run_log(r, type, data);
+    pthread_mutex_unlock(&run_lock);
+    return !r->stop;
+}
+
+/* Whether r is next. A question in a chat goes before the steps of long tasks. */
+static int my_turn(const Run *r) {
+    if (holder) return 0;
+    for (const Run *x = runs; x; x = x->next) if (x != r && x->waiting && (x->quick > r->quick)) return 0;
+    for (const Run *x = runs; x != r; x = x->next) if (x->waiting && x->quick == r->quick) return 0;
+    return 1;
+}
 static int gone(int fd) {
     char c;
     ssize_t n = recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
