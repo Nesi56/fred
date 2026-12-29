@@ -398,3 +398,64 @@ static void handle_speak(Req *r) {
     free(wav); free(full); json_free(in);
 }
 
+static void route(Req *r) {
+    int get = !strcmp(r->method, "GET"), post = !strcmp(r->method, "POST");
+    const char *p = r->path;
+    if (!host_ok(r)) { fail(r->fd, 403, "Open Fred at http://localhost instead."); return; }
+    if (cfg.token && get && !strcmp(p, "/")) { /* http://pi:8484/?key=... signs this browser in */
+        char *k = param(r, "key");
+        if (*k && token_ok(k)) {
+            Buf h = { 0 };
+            buf_fmt(&h, "Set-Cookie: fred=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000\r\nLocation: /\r\n", cfg.token);
+            reply(r->fd, 302, "text/plain", "", 0, h.s);
+            buf_free(&h); free(k);
+            return;
+        }
+        free(k);
+    }
+    if (!signed_in(r)) { fail(r->fd, 401, "Open the address with the key that Fred printed when it started."); return; }
+    if (get && !strcmp(p, "/")) { reply(r->fd, 200, "text/html; charset=utf-8", ui_html_start, (size_t)(ui_html_end - ui_html_start), NULL); return; }
+    if (get && !strcmp(p, "/style.css")) { reply(r->fd, 200, "text/css; charset=utf-8", ui_css_start, (size_t)(ui_css_end - ui_css_start), NULL); return; }
+    if (get && !strcmp(p, "/app.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_js_start, (size_t)(ui_js_end - ui_js_start), NULL); return; }
+    if (!get && !r->ours) { fail(r->fd, 403, "Missing X-Fred header."); return; }
+
+    if (get && !strcmp(p, "/api/status")) {
+        char m[128];
+        Json *o = json_obj();
+        json_set(o, "engine", json_parse(engine_alive(&cfg.engine, m, sizeof m) ? "true" : "false"));
+        json_set_str(o, "model", m);
+        reply_json(r->fd, 200, o);
+        json_free(o);
+    } else if (get && !strcmp(p, "/api/projects")) get_projects(r->fd);
+    else if (post && !strcmp(p, "/api/projects")) {
+        Json *in = json_parse(r->body);
+        const char *n = json_str(in, "name", "");
+        Buf d = { 0 };
+        buf_fmt(&d, "%s/projects/%s", cfg.data, n);
+        if (!name_ok(n)) fail(r->fd, 400, "Use letters, numbers, spaces, - and _ (48 at most).");
+        else if (mkdir(d.s, 0755)) fail(r->fd, errno == EEXIST ? 409 : 500, errno == EEXIST ? "That project already exists." : strerror(errno));
+        else done(r->fd);
+        buf_free(&d); json_free(in);
+    } else if (get && !strcmp(p, "/api/files")) get_files(r);
+    else if (!strcmp(p, "/api/file")) handle_file(r);
+    else if (get && !strcmp(p, "/api/chats")) get_chats(r->fd);
+    else if (!strcmp(p, "/api/chat")) {
+        char *id = param(r, "id");
+        if (get) { Json *c = chat_load(id); if (c) reply_json(r->fd, 200, c); else fail(r->fd, 404, "No such chat."); json_free(c); }
+        else if (!strcmp(r->method, "DELETE") && id_ok(id)) { char *f = chat_file(id); if (unlink(f)) fail(r->fd, 404, "No such chat."); else done(r->fd); free(f); }
+        else fail(r->fd, 400, "Unknown request.");
+        free(id);
+    } else if (post && !strcmp(p, "/api/send")) handle_send(r);
+    else if (post && !strcmp(p, "/api/stop")) { stop_flag = 1; pthread_cond_broadcast(&ask_cond); done(r->fd); }
+    else if (post && !strcmp(p, "/api/approve")) {
+        Json *in = json_parse(r->body);
+        pthread_mutex_lock(&ask_lock);
+        int match = ask_id[0] && !strcmp(json_str(in, "id", ""), ask_id);
+        if (match) { ask_answer = json_true(in, "allow") ? 1 : 2; pthread_cond_broadcast(&ask_cond); }
+        pthread_mutex_unlock(&ask_lock);
+        if (match) done(r->fd); else fail(r->fd, 409, "That request is no longer waiting.");
+        json_free(in);
+    } else if (post && !strcmp(p, "/api/speak")) handle_speak(r);
+    else fail(r->fd, 404, "Not found.");
+}
+
