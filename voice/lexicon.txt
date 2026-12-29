@@ -11804,3 +11804,1373 @@ oxford AA1 K S F ER0 D
 oxidation AA2 K S AH0 D EY1 SH AH0 N
 oxidative AA2 K S AH0 D AY1 T IH0 V
 ozone OW1 Z OW2 N
+pa P AA1
+pablo P AA1 B L OW0
+pacemaker P EY1 S M EY2 K ER0
+pacific P AH0 S IH1 F IH0 K
+packaged P AE1 K IH0 JH D
+packages P AE1 K AH0 JH AH0 Z
+packaging P AE1 K IH0 JH IH0 NG
+packard P AE1 K ER0 D
+packets P AE1 K IH0 T S
+padded P AE1 D IH0 D
+paddock P AE1 D AH0 K
+padilla P AH0 D IH1 L AH0
+padre P AE1 D R EY2
+padres P AE1 D R EY2 Z
+pagan P EY1 G AH0 N
+pageant P AE1 JH AH0 N T
+pai P AA1 IY0
+painkillers P EY1 N K IH2 L ER0 Z
+painless P EY1 N L AH0 S
+paintball P EY1 N T B AA2 L
+paisley P EY1 Z L IY0
+pajamas P AH0 JH AA1 M AH0 Z
+pakistani P AE2 K IH0 S T AE1 N IY0
+pakistanis P AE2 K IH0 S T AE1 N IY0 Z
+palace P AE1 L AH0 S
+palaces P AE1 L AH0 S AH0 Z
+paladin P AE1 L AH0 D IH0 N
+palatable P AE1 L AH0 T AH0 B AH0 L
+palate P AE1 L AH0 T
+palazzo P AH0 L AA1 Z OW0
+palermo P AH0 L EH1 R M OW0
+palestine P AE1 L AH0 S T AY2 N
+palestinian P AE2 L IH0 S T IH1 N IY0 AH0 N
+palestinians P AE2 L IH0 S T IH1 N IY0 AH0 N Z
+palette P AE1 L AH0 T
+palin P AE1 L IH0 N
+palladium P AH0 L EY1 D IY0 AH0 M
+pallet P AE1 L AH0 T
+pallets P AE1 L AH0 T S
+palliative P AE1 L IY0 AH0 T IH0 V
+palm P AA1 M
+palma P AA1 L M AH0
+palmer P AA1 M ER0
+palms P AA1 M Z
+palo P AE1 L OW0
+palpable P AE1 L P AH0 B AH0 L
+pals P AE1 L Z
+palsy P AO1 L Z IY0
+pamela P AE1 M AH0 L AH0
+pampered P AE1 M P ER0 D
+pamphlets P AE1 M F L AH0 T S
+panama P AE1 N AH0 M AA2
+panasonic P AE2 N AH0 S AA1 N IH0 K
+pancreas P AE1 N K R IY0 AH0 S
+pancreatic P AE2 N K R IY0 AE1 T IH0 K
+pandas P AE1 N D AH0 Z
+pandering P AE1 N D ER0 IH0 NG
+pandora P AE0 N D AO1 R AH0
+panel P AE1 N AH0 L
+panelists P AE1 N AH0 L IH0 S T S
+panels P AE1 N AH0 L Z
+panic P AE1 N IH0 K
+panorama P AE2 N ER0 AE1 M AH0
+panoramic P AE2 N ER0 AE1 M IH0 K
+pantheon P AE1 N TH IY0 AA2 N
+panther P AE1 N TH ER0
+panthers P AE1 N TH ER0 Z
+panties P AE1 N T IY0 Z
+pantomime P AE1 N T AH0 M AY2 M
+pao P AW1
+paolo P AW1 L OW0
+papa P AA1 P AH2
+papacy P EY1 P AH0 S IY0
+paparazzi P AA2 P AA0 R AO1 Z IY2
+paperback P EY1 P ER0 B AE2 K
+paperwork P EY1 P ER0 W ER2 K
+paprika P AE0 P R IY1 K AH0
+papua P AE1 P Y UW0 AH0
+parachute P EH1 R AH0 SH UW2 T
+parade P ER0 EY1 D
+parades P ER0 EY1 D Z
+paradigm P EH1 R AH0 D AY2 M
+paradigms P EH1 R AH0 D AY2 M Z
+paradise P EH1 R AH0 D AY2 S
+paradox P EH1 R AH0 D AA2 K S
+paradoxically P EH2 R AH0 D AA1 K S AH0 K L IY0
+paragon P EH1 R AH0 G AA2 N
+paragraph P AE1 R AH0 G R AE2 F
+paragraphs P AE1 R AH0 G R AE2 F S
+paraguay P EH1 R AH0 G W EY2
+parallel P EH1 R AH0 L EH2 L
+parallels P EH1 R AH0 L EH2 L Z
+paralympic P EH2 R AH0 L IH1 M P IH0 K
+paralysis P ER0 AE1 L AH0 S AH0 S
+paralyzed P EH1 R AH0 L AY2 Z D
+param P AE1 R AH0 M
+paramedic P EH2 R AH0 M EH1 D IH0 K
+paramedics P EH2 R AH0 M EH1 D IH0 K S
+parameter P ER0 AE1 M AH0 T ER0
+parameters P ER0 AE1 M AH0 T ER0 Z
+paramilitary P EH2 R AH0 M IH1 L AH0 T EH2 R IY0
+paramount P EH1 R AH0 M AW2 N T
+params P AE1 R AH0 M Z
+paranoia P EH2 R AH0 N OY1 AH0
+paranoid P EH1 R AH0 N OY2 D
+paranormal P EH0 R AH0 N AO1 R M AH0 L
+paraphernalia P EH2 R AH0 F AH0 N EY1 L Y AH0
+paraphrase P EH1 R AH0 F R EY2 Z
+parasite P EH1 R AH0 S AY2 T
+parasites P EH1 R AH0 S AY2 T S
+parasitic P EH2 R AH0 S IH1 T IH0 K
+parcels P AA1 R S AH0 L Z
+parchment P AA1 R CH M AH0 N T
+pardoned P AA1 R D AH0 N D
+pardons P AA1 R D AH0 N Z
+parent P EH1 R AH0 N T
+parent's P EH1 R AH0 N T S
+parental P ER0 EH1 N T AH0 L
+parentheses P ER0 EH1 N TH AH0 S IY2 Z
+parenthood P EH1 R AH0 N T HH UH2 D
+parenting P EH1 R AH0 N T IH0 NG
+parents P EH1 R AH0 N T S
+parishioners P ER0 IH1 SH AH0 N ER0 Z
+parisian P ER0 IH1 ZH AH0 N
+parity P EH1 R AH0 T IY0
+parkinson's P AA1 R K IH0 N S AH0 N Z
+parliament P AA1 R L AH0 M AH0 N T
+parliamentarians P AA2 R L AH0 M EH0 N T EH1 R IY0 AH0 N Z
+parliamentary P AA2 R L AH0 M EH1 N T ER0 IY0
+parliaments P AA1 R L AH0 M AH0 N T S
+parlour P AA1 R L ER0
+parmesan P AA1 R M AH0 Z AA2 N
+parnell P AA1 R N AH0 L
+parochial P ER0 OW1 K IY0 AH0 L
+parodies P EH1 R AH0 D IY0 Z
+parody P EH1 R AH0 D IY0
+parole P ER0 OW1 L
+parr P AA1 R
+parrish P EH1 R IH0 SH
+parrot P EH1 R AH0 T
+parrots P EH1 R AH0 T S
+parry P EH1 R IY0
+parser P AA1 R S ER0
+parsons P AA1 R S AH0 N Z
+partake P AA0 R T EY1 K
+participant P AA0 R T IH1 S AH0 P AH0 N T
+participants P AA0 R T IH1 S AH0 P AH0 N T S
+participate P AA0 R T IH1 S AH0 P EY2 T
+participated P AA0 R T IH1 S AH0 P EY2 T IH0 D
+participates P AA0 R T IH1 S AH0 P EY2 T S
+participating P AA0 R T IH1 S AH0 P EY2 T IH0 NG
+participation P AA0 R T IH2 S AH0 P EY1 SH AH0 N
+participatory P AA2 R T IH1 S AH0 P AH0 T AO2 R IY0
+particular P ER0 T IH1 K Y AH0 L ER0
+particularly P AA2 R T IH1 K Y AH0 L ER0 L IY0
+particulars P ER0 T IH1 K Y AH0 L ER0 Z
+particulate P ER0 T IH1 K Y AH0 L AH0 T
+parties P AA1 R T IY0 Z
+partisan P AA1 R T AH0 Z AH0 N
+partisans P AA1 R T AH0 Z AH0 N Z
+partitions P AA0 R T IH1 SH AH0 N Z
+partnered P AA1 R T N ER0 D
+partnering P AA1 R T N ER0 IH0 NG
+party's P AA1 R T IY0 Z
+pas P AA1 Z
+pasadena P AE2 S AH0 D IY1 N ER0
+pascal P AE0 S K AE1 L
+pasha P AH0 SH AA1
+paso P AE1 S OW0
+passages P AE1 S AH0 JH AH0 Z
+passenger P AE1 S AH0 N JH ER0
+passengers P AE1 S AH0 N JH ER0 Z
+passionate P AE1 SH AH0 N AH0 T
+passionately P AE1 SH AH0 N AH0 T L IY0
+passover P AE1 S OW2 V ER0
+pasta P AA1 S T AH0
+paste P EY1 S T
+pasted P EY1 S T IH0 D
+pastel P AE0 S T EH1 L
+pastime P AE1 S T AY2 M
+pastoral P AE1 S T ER0 AH0 L
+pastries P EY1 S T R IY0 Z
+pastry P EY1 S T R IY0
+patagonia P AE2 T AH0 G OW1 N IY0 AH0
+patel P AH0 T EH1 L
+patent P AE1 T AH0 N T
+patented P AE1 T AH0 N T IH0 D
+patents P AE1 T AH0 N T S
+paternal P AH0 T ER1 N AH0 L
+paternity P AH0 T ER1 N IH0 T IY0
+pathetic P AH0 TH EH1 T IH0 K
+pathfinder P AE1 TH F AY2 N D ER0
+pathogen P AE1 TH AH0 JH AH0 N
+pathogenic P AE2 TH AH0 JH EH1 N IH0 K
+pathogens P AE1 TH AH0 JH AH0 N Z
+pathological P AE2 TH AH0 L AA1 JH IH0 K AH0 L
+pathologist P AH0 TH AA1 L AH0 JH AH0 S T
+pathology P AH0 TH AA1 L AH0 JH IY0
+pathways P AE1 TH W EY2 Z
+patio P AE1 T IY0 OW2
+patriarch P EY1 T R IY0 AA2 R K
+patriarchal P EY2 T R IY0 AA1 R K AH0 L
+patriarchy P EY1 T R IY0 AA2 R K IY0
+patrice P AH0 T R IY1 S
+patricia P AH0 T R IH1 SH AH0
+patriot P EY1 T R IY0 AH0 T
+patriotic P EY2 T R IY0 AA1 T IH0 K
+patriotism P EY1 T R IY0 AH0 T IH2 Z AH0 M
+patriots P EY1 T R IY0 AH0 T S
+patrol P AH0 T R OW1 L
+patrolling P AH0 T R OW1 L IH0 NG
+patrols P AH0 T R OW1 L Z
+patron P EY1 T R AH0 N
+patronage P AE1 T R AH0 N IH0 JH
+patrons P EY1 T R AH0 N Z
+pauline P AO0 L IY1 N
+pavel P AE1 V AH0 L
+pavement P EY1 V M AH0 N T
+pavilion P AH0 V IH1 L Y AH0 N
+payment P EY1 M AH0 N T
+payments P EY1 M AH0 N T S
+payoff P EY1 AO2 F
+payroll P EY1 R OW2 L
+paz P AA1 Z
+pc P IY1 S IY1
+pcs P IY1 S IY1 Z
+pdf P IY2 D IY2 EH1 F
+peacekeeping P IY1 S K IY2 P IH0 NG
+peacetime P IY1 S T AY2 M
+pear P EH1 R
+pearl P ER1 L
+pearls P ER1 L Z
+pears P EH1 R Z
+peasant P EH1 Z AH0 N T
+peasants P EH1 Z AH0 N T S
+pecan P AH0 K AA1 N
+peculiar P AH0 K Y UW1 L Y ER0
+pedagogical P EH2 D AH0 G AA1 JH IH0 K AH0 L
+pedagogy P EH1 D AH0 G OW2 JH IY0
+pedestal P EH1 D AH0 S T AH0 L
+pedestrian P AH0 D EH1 S T R IY0 AH0 N
+pedestrians P AH0 D EH1 S T R IY0 AH0 N Z
+pediatric P IY2 D IY0 AE1 T R IH0 K
+pediatrician P IY2 D IY0 AH0 T R IH1 SH AH0 N
+pediatrics P IY2 D IY0 AE1 T R IH0 K S
+pedigree P EH1 D AH0 G R IY0
+pedophile P EH1 D OW0 F AY0 L
+pedophiles P EH1 D OW0 F AY0 L Z
+pedophilia P EH2 D AH0 F IH1 L Y AH0
+pedro P EY1 D R OW0
+peer P IH1 R
+peers P IH1 R Z
+pegasus P EH1 G AH0 S AH0 S
+pei P EY1
+peking P IY1 K IH1 NG
+pelican P EH1 L AH0 K AH0 N
+pelicans P EH1 L IH0 K AH0 N Z
+pellets P EH1 L AH0 T S
+pelosi P EH0 L OW1 S IY0
+pelvis P EH1 L V AH0 S
+penal P IY1 N AH0 L
+penalized P IY1 N AH0 L AY2 Z D
+penalties P EH1 N AH0 L T IY0 Z
+penalty P EH1 N AH0 L T IY0
+penance P EH1 N AH0 N S
+penchant P EH1 N CH AH0 N T
+pencil P EH1 N S AH0 L
+pencils P EH1 N S AH0 L Z
+pendant P EH1 N D AH0 N T
+pendleton P EH1 N D AH0 L T AH0 N
+pendulum P EH1 N JH AH0 L AH0 M
+penelope P AH0 N EH1 L AH0 P IY0
+penetrate P EH1 N AH0 T R EY2 T
+penetrated P EH1 N AH0 T R EY2 T IH0 D
+penetrating P EH1 N AH0 T R EY2 T IH0 NG
+penetration P EH2 N AH0 T R EY1 SH AH0 N
+penguin P EH1 NG G W AH0 N
+penguins P EH1 NG G W AH0 N Z
+penicillin P EH2 N AH0 S IH1 L AH0 N
+peninsula P AH0 N IH1 N S AH0 L AH0
+penis P IY1 N IH0 S
+penises P IY1 N IH0 S IH0 Z
+penitentiary P EH2 N IH0 T EH1 N CH ER0 IY0
+pennies P EH1 N IY0 Z
+pennsylvania P EH2 N S AH0 L V EY1 N Y AH0
+pensacola P EH2 N S AH0 K OW1 L AH0
+pentagon P EH1 N T IH0 G AA2 N
+penthouse P EH1 N T HH AW2 S
+penultimate P EH0 N AH1 L T AH0 M AH0 T
+peoria P IY0 AO1 R IY0 AH0
+pepe P EH1 P IY0
+pepperoni P EH2 P ER0 OW1 N IY0
+peralta P ER0 AA1 L T AH0
+perceive P ER0 S IY1 V
+perceived P ER0 S IY1 V D
+perceives P ER0 S IY1 V Z
+percent P ER0 S EH1 N T
+percentage P ER0 S EH1 N T AH0 JH
+percentages P ER0 S EH1 N T IH0 JH IH0 Z
+percentile P ER0 S EH1 N T AY2 L
+perceptions P ER0 S EH1 P SH AH0 N Z
+perceptive P ER0 S EH1 P T IH0 V
+perceptual P ER0 S EH1 P CH AH0 W AH0 L
+pereira P ER0 EH1 R AH0
+perennial P ER0 EH1 N IY0 AH0 L
+perfect P ER0 F EH1 K T
+perfected P ER0 F EH1 K T IH0 D
+perfecting P ER0 F EH1 K T IH0 NG
+perfectly P ER1 F AH0 K T L IY0
+perforated P ER1 F ER0 EY2 T IH0 D
+perform P ER0 F AO1 R M
+performance P ER0 F AO1 R M AH0 N S
+performances P ER0 F AO1 R M AH0 N S AH0 Z
+performed P ER0 F AO1 R M D
+performer P ER0 F AO1 R M ER0
+performers P ER0 F AO1 R M ER0 Z
+performing P ER0 F AO1 R M IH0 NG
+performs P ER0 F AO1 R M Z
+perfume P ER0 F Y UW1 M
+perfumes P ER0 F Y UW1 M Z
+perhaps P ER0 HH AE1 P S
+peril P EH1 R AH0 L
+perilous P EH1 R AH0 L AH0 S
+perils P EH1 R AH0 L Z
+perimeter P ER0 IH1 M AH0 T ER0
+period P IH1 R IY0 AH0 D
+periodical P IH2 R IY0 AA1 D IH0 K AH0 L
+periodically P IY2 R IY0 AA1 D IH0 K AH0 L IY0
+periodicals P IH2 R IY0 AA1 D IH0 K AH0 L Z
+periods P IH1 R IY0 AH0 D Z
+peripheral P ER0 IH1 F ER0 AH0 L
+periphery P ER0 IH1 F ER0 IY0
+perjury P ER1 JH ER0 IY0
+permanent P ER1 M AH0 N AH0 N T
+permanently P ER1 M AH0 N AH0 N T L IY0
+permeability P ER0 M IY2 AH0 B IH1 L IH0 T IY0
+permian P ER1 M IY0 AH0 N
+permissible P ER0 M IH1 S AH0 B AH0 L
+permissions P ER0 M IH1 SH AH0 N Z
+permitted P ER0 M IH1 T IH0 D
+permitting P ER0 M IH1 T IH0 NG
+peroxide P ER0 AA1 K S AY2 D
+perpendicular P ER2 P AH0 N D IH1 K Y AH0 L ER0
+perpetrated P ER1 P AH0 T R EY2 T IH0 D
+perpetrator P ER1 P AH0 T R EY2 T ER0
+perpetrators P ER1 P AH0 T R EY2 T ER0 Z
+perpetual P ER0 P EH1 CH UW0 AH0 L
+perpetually P ER0 P EH1 CH UW0 AH0 L IY0
+perpetuate P ER0 P EH1 CH AH0 W EY2 T
+perpetuated P ER0 P EH1 CH AH0 W EY2 T IH0 D
+perpetuating P ER0 P EH1 CH AH0 W EY2 T IH0 NG
+perplexed P ER0 P L EH1 K S T
+perry P EH1 R IY0
+perry's P EH1 R IY0 Z
+persecuted P ER1 S AH0 K Y UW2 T IH0 D
+persecution P ER2 S AH0 K Y UW1 SH AH0 N
+perseverance P ER2 S AH0 V IH1 R AH0 N S
+persevere P ER0 S AH0 V IH1 R
+persia P ER1 ZH AH0
+persian P ER1 ZH AH0 N
+persians P ER1 ZH AH0 N Z
+persist P ER0 S IH1 S T
+persisted P ER0 S IH1 S T IH0 D
+persistence P ER0 S IH1 S T AH0 N S
+persistent P ER0 S IH1 S T AH0 N T
+persistently P ER0 S IH1 S T AH0 N T L IY0
+persists P ER0 S IH1 S T S
+person's P ER1 S AH0 N Z
+persona P ER0 S OW1 N AH0
+personal P ER1 S IH0 N AH0 L
+personalities P ER2 S AH0 N AE1 L IH0 T IY0 Z
+personality P ER2 S AH0 N AE1 L IH0 T IY0
+personalized P ER1 S AH0 N AH0 L AY2 Z D
+personally P ER1 S AH0 N AH0 L IY0
+personnel P ER2 S AH0 N EH1 L
+persons P ER1 S AH0 N Z
+perspective P ER0 S P EH1 K T IH0 V
+perspectives P ER0 S P EH1 K T IH0 V Z
+persuade P ER0 S W EY1 D
+persuaded P ER0 S W EY1 D IH0 D
+persuading P ER0 S W EY1 D IH0 NG
+persuasion P ER0 S W EY1 ZH AH0 N
+persuasive P ER0 S W EY1 S IH0 V
+pertaining P ER0 T EY1 N IH0 NG
+pertains P ER0 T EY1 N Z
+pertinent P ER1 T IH0 N IH0 N T
+peru P ER0 UW1
+peruvian P ER0 UW1 V IY0 AH0 N
+pervasive P ER0 V EY1 S IH0 V
+perverse P ER0 V ER1 S
+perverted P ER0 V ER1 T IH0 D
+peso P EY1 S OW0
+pesos P EY1 S OW0 Z
+pessimism P EH1 S AH0 M IH2 Z AH0 M
+pessimistic P EH2 S AH0 M IH1 S T IH0 K
+pesticide P EH1 S T AH0 S AY2 D
+pesticides P EH1 S T AH0 S AY2 D Z
+peta P IY1 T AH0
+peterborough P IY1 T ER0 B ER0 OW0
+petersburg P IY1 T ER0 Z B ER0 G
+petersen P IY1 T ER0 S AH0 N
+peterson P IY1 T ER0 S AH0 N
+petit P EH1 T IY0
+petite P AH0 T IY1 T
+petition P AH0 T IH1 SH AH0 N
+petitioned P AH0 T IH1 SH AH0 N D
+petitions P AH0 T IH1 SH AH0 N Z
+petrified P EH1 T R AH0 F AY2 D
+petrochemical P EH2 T R OW0 K EH1 M IH0 K AH0 L
+petrol P EH1 T R OW0 L
+petroleum P AH0 T R OW1 L IY0 AH0 M
+peugeot P Y UW0 ZH OW1
+peyton P EY1 T AH0 N
+pfeiffer F AY1 F ER0
+pfizer F AY1 Z ER0
+pga P IY1 JH IY1 EY1
+ph P IY1 EY1 CH
+pharaoh F EH1 R OW0
+pharmaceutical F AA2 R M AH0 S UW1 T IH0 K AH0 L
+pharmaceuticals F AA2 R M AH0 S UW1 T IH0 K AH0 L Z
+pharmacies F AA1 R M AH0 S IY0 Z
+pharmacist F AA1 R M AH0 S IH0 S T
+pharmacists F AA1 R M AH0 S IH0 S T S
+pharmacological F AA2 R M AH0 K AH0 L AA1 JH IH0 K AH0 L
+pharmacology F AA2 R M AH0 K AA1 L AH0 JH IY0
+pharmacy F AA1 R M AH0 S IY0
+phase F EY1 Z
+phased F EY1 Z D
+phases F EY1 Z AH0 Z
+phasing F EY1 Z IH0 NG
+phd P IY1 EY2 CH D IY1
+pheasant F EH1 Z AH0 N T
+phenomena F AH0 N AA1 M AH0 N AH0
+phenomenal F AH0 N AA1 M AH0 N AH0 L
+phenomenon F AH0 N AA1 M AH0 N AA2 N
+phenotype F IY1 N AH0 T AY2 P
+phi F AY1
+philadelphia F IH2 L AH0 D EH1 L F IY0 AH0
+philanthropic F IH2 L AH0 N TH R AA1 P IH0 K
+philanthropist F AH0 L AE1 N TH R AH0 P AH0 S T
+philanthropy F IH0 L AE1 N TH R AH0 P IY0
+philip F IH1 L AH0 P
+philippe F IH0 L IY1 P EY0
+philippine F IH1 L AH0 P IY2 N
+philippines F IH1 L AH0 P IY2 N Z
+philips F IH1 L AH0 P S
+phillies F IH1 L IY0 Z
+philosopher F AH0 L AA1 S AH0 F ER0
+philosophers F AH0 L AA1 S AH0 F ER0 Z
+philosophical F IH2 L AH0 S AA1 F IH0 K AH0 L
+philosophies F AH0 L AA1 S AH0 F IY0 Z
+philosophy F AH0 L AA1 S AH0 F IY0
+phobia F OW1 B IY0 AH0
+phoebe F IY1 B IY0
+phoenix F IY1 N IH0 K S
+phony F OW1 N IY0
+phosphorus F AA1 S F ER0 AH0 S
+photo F OW1 T OW2
+photograph F OW1 T AH0 G R AE2 F
+photographed F OW1 T AH0 G R AE2 F T
+photographer F AH0 T AA1 G R AH0 F ER0
+photographers F AH0 T AA1 G R AH0 F ER0 Z
+photographic F OW2 T AH0 G R AE1 F IH0 K
+photographing F OW1 T AH0 G R AE2 F IH0 NG
+photographs F OW1 T AH0 G R AE2 F S
+photography F AH0 T AA1 G R AH0 F IY0
+photon F OW1 T AA2 N
+photons F OW1 T AA2 N Z
+photos F OW1 T OW2 Z
+photoshop F OW1 T OW2 SH AA2 P
+photoshopped F OW2 T OW0 SH AA1 P T
+photosynthesis F OW2 T OW0 S IH1 N TH AH0 S IH0 S
+photovoltaic F OW2 T AH0 V OW2 L T EY1 IH0 K
+php P IY1 EY1 CH P IY1
+phrase F R EY1 Z
+phrases F R EY1 Z AH0 Z
+phrasing F R EY1 Z IH0 NG
+physician F AH0 Z IH1 SH AH0 N
+physicians F AH0 Z IH1 SH AH0 N Z
+physics F IH1 Z IH0 K S
+physiological F IH2 Z IY0 AH0 L AA1 JH IH0 K AH0 L
+physiology F IH2 Z IY0 AA1 L AH0 JH IY0
+physique F AH0 Z IY1 K
+pi P AY1
+pia P IY1 AH0
+pianist P IY0 AE1 N AH0 S T
+piano P IY0 AE1 N OW0
+pianos P IY0 AE1 N OW0 Z
+piazza P IY0 AE1 Z AH0
+picard P IH0 K AA1 R D
+picasso P IH0 K AA1 S OW0
+piccadilly P IH1 K AH0 D IH2 L IY0
+piccolo P IH1 K AH0 L OW2
+pickering P IH1 K ER0 IH0 NG
+picket P IH1 K IH0 T
+pico P IY1 K OW0
+pictorial P IH0 K T AO1 R IY0 AH0 L
+picturesque P IH1 K CH ER0 AH0 S K
+pier P IH1 R
+pierce P IH1 R S
+pierced P IH1 R S T
+piercing P IH1 R S IH0 NG
+piero P IY1 R OW0
+pierre P IY0 EH1 R
+piers P IH1 R Z
+pierson P IH1 R S AH0 N
+pietro P IY0 EH1 T R OW0
+piety P AY1 AH0 T IY0
+pigeon P IH1 JH AH0 N
+pigeons P IH1 JH AH0 N Z
+pigment P IH1 G M AH0 N T
+pigments P IH1 G M AH0 N T S
+pilates P IH0 L AA1 T IY2 S
+pilgrimage P IH1 L G R AH0 M AH0 JH
+pilgrims P IH1 L G R AH0 M Z
+pillars P IH1 L ER0 Z
+pilot P AY1 L AH0 T
+pilot's P AY1 L AH0 T S
+piloted P AY1 L AH0 T IH0 D
+piloting P AY1 L AH0 T IH0 NG
+pilots P AY1 L AH0 T S
+pineapple P AY1 N AE2 P AH0 L
+pinnacle P IH1 N AH0 K AH0 L
+pinocchio P IH0 N OW1 K IY0 OW0
+pinot P IH1 N AH0 T
+pint P AY1 N T
+pinterest P IH1 N T R AH0 S T
+pinto P IH1 N T OW2
+pints P AY1 N T S
+pioneer P AY2 AH0 N IH1 R
+pioneered P AY2 AH0 N IH1 R D
+pioneering P AY2 AH0 N IH1 R IH0 NG
+pioneers P AY2 AH0 N IH1 R Z
+pious P AY1 AH0 S
+pipeline P AY1 P L AY2 N
+pipelines P AY1 P L AY2 N Z
+piracy P AY1 R AH0 S IY0
+pirate P AY1 R AH0 T
+pirates P AY1 R AH0 T S
+pisa P IY1 S AH0
+pisces P AY1 S IY0 Z
+pistol P IH1 S T AH0 L
+pistols P IH1 S T AH0 L Z
+pistons P IH1 S T AH0 N Z
+pita P IY1 T AH0
+pitiful P IH1 T AH0 F AH0 L
+pitted P IH1 T IH0 D
+pituitary P AH0 T UW1 AH0 T EH2 R IY0
+pity P IH1 T IY0
+pius P AY1 AH0 S
+pivot P IH1 V AH0 T
+pivotal P IH1 V AH0 T AH0 L
+pixar P IH1 K S AA0 R
+pixel P IH1 K S AH0 L
+pixels P IH1 K S AH0 L Z
+pizza P IY1 T S AH0
+pizzas P IY1 T S AH0 Z
+pla P L AA1
+placebo P L AH0 S IY1 B OW0
+placement P L EY1 S M AH0 N T
+placements P L EY1 S M AH0 N T S
+placenta P L AH0 S EH1 N T AH0
+placid P L AE1 S AH0 D
+plagiarism P L EY1 JH ER0 IH2 Z AH0 M
+plagues P L EY1 G Z
+plaid P L AE1 D
+plaintiff P L EY1 N T AH0 F
+planck P L AE1 NG K
+planet P L AE1 N AH0 T
+planet's P L AE1 N AH0 T S
+planetary P L AE1 N AH0 T EH2 R IY0
+planets P L AE1 N AH0 T S
+plantations P L AE2 N T EY1 SH AH0 N Z
+plaque P L AE1 K
+plaques P L AE1 K S
+plastered P L AE1 S T ER0 D
+plateau P L AE0 T OW1
+platinum P L AE1 T N AH0 M
+plato P L EY1 T OW0
+platonic P L AH0 T AA1 N IH0 K
+platoon P L AH0 T UW1 N
+plausible P L AO1 Z AH0 B AH0 L
+playa P L AY1 AH0
+playhouse P L EY1 HH AW2 S
+playoff P L EY1 AO2 F
+playoffs P L EY1 AO2 F S
+playstation P L EY1 S T EY2 SH AH0 N
+plaza P L AA1 Z AH0
+pleaded P L IY1 D IH0 D
+pleasant P L EH1 Z AH0 N T
+pleasantly P L EH1 Z AH0 N T L IY0
+pleistocene P L AY1 S T AH0 S IY2 N
+plenary P L EH1 N ER0 IY0
+plethora P L EH1 TH ER0 AH0
+plotted P L AA1 T IH0 D
+plough P L AW1
+plow P L AW1
+plowed P L AW1 D
+plugin P L AH1 G IH0 N
+plugins P L AH1 G IH0 N Z
+plumber P L AH1 M ER0
+plumbers P L AH1 M ER0 Z
+plumbing P L AH1 M IH0 NG
+plundered P L AH1 N D ER0 D
+plunge P L AH1 N JH
+plunged P L AH1 N JH D
+plunger P L AH1 N JH ER0
+plunging P L AH1 N JH IH0 NG
+plurality P L ER0 AE1 L IH0 T IY0
+pluto P L UW1 T OW0
+plutonium P L UW0 T OW1 N IY0 AH0 M
+plymouth P L IH1 M AH0 TH
+pm P IY1 EH1 M
+pneumatic N UW0 M AE1 T IH0 K
+pneumonia N UW0 M OW1 N Y AH0
+po P OW1
+pocahontas P OW2 K AH0 HH AA1 N T AH0 S
+pockets P AA1 K AH0 T S
+podcast P AO1 D K AE2 S T
+podium P OW1 D IY0 AH0 M
+poem P OW1 AH0 M
+poems P OW1 AH0 M Z
+poetry P OW1 AH0 T R IY0
+poets P OW1 AH0 T S
+poignant P OY1 N Y AH0 N T
+pointless P OY1 N T L AH0 S
+poisoned P OY1 Z AH0 N D
+poisoning P OY1 Z AH0 N IH0 NG
+pokemon P OW1 K EY0 M AH0 N
+pol P AO1 L
+poland P OW1 L AH0 N D
+polar P OW1 L ER0
+polaris P OW0 L EH1 R AH0 S
+polarity P OW0 L EH1 R AH0 T IY0
+polarization P OW2 L ER0 AH0 Z EY1 SH AH0 N
+polarized P OW1 L ER0 AY2 Z D
+polarizing P OW1 L ER0 AY2 Z IH0 NG
+police P AH0 L IY1 S
+policeman P AH0 L IY1 S M AH0 N
+policemen P AH0 L IY1 S M IH0 N
+policies P AA1 L AH0 S IY0 Z
+policing P AH0 L IY1 S IH0 NG
+policy P AA1 L AH0 S IY0
+policymakers P AA1 L AH0 S IY0 M EY2 K ER0 Z
+polio P OW1 L IY0 OW2
+polite P AH0 L AY1 T
+politely P AH0 L AY1 T L IY0
+politeness P AH0 L AY1 T N AH0 S
+political P AH0 L IH1 T AH0 K AH0 L
+politically P AH0 L IH1 T IH0 K AH0 L IY0
+politician P AA2 L AH0 T IH1 SH AH0 N
+politicians P AA2 L AH0 T IH1 SH AH0 N Z
+politico P AH0 L IH1 T IH0 K OW2
+politics P AA1 L AH0 T IH2 K S
+polk P OW1 K
+polka P OW1 L K AA0
+poll P OW1 L
+pollard P AA1 L ER0 D
+polled P OW1 L D
+pollination P AA2 L AH0 N EY1 SH AH0 N
+polling P OW1 L IH0 NG
+pollock P AA1 L AH0 K
+polls P OW1 L Z
+pollutants P AH0 L UW1 T AH0 N T S
+polluted P AH0 L UW1 T IH0 D
+polluting P AH0 L UW1 T IH0 NG
+pollution P AH0 L UW1 SH AH0 N
+polo P OW1 L OW0
+polyester P AA2 L IY2 EH1 S T ER0
+polyethylene P AA2 L IY2 EH1 TH AH0 L IY2 N
+polygamy P AH0 L IH1 G AH0 M IY2
+polygon P AA1 L IH0 G AA2 N
+polymer P AA1 L AH0 M ER0
+polynomial P AA2 L IY2 N OW1 M IY0 AH0 L
+pom P AO1 M
+pomegranate P AA2 M AH0 G R AE1 N AH0 T
+pond P AA1 N D
+ponder P AA1 N D ER0
+pondering P AA1 N D ER0 IH0 NG
+ponds P AA1 N D Z
+ponies P OW1 N IY0 Z
+pont P AA1 N T
+pontiac P AA1 N T IY0 AE2 K
+pony P OW1 N IY2
+ponytail P OW1 N IY0 T EY2 L
+ponzi P AA1 N Z IY0
+poodle P UW1 D AH0 L
+poor P UW1 R
+poorer P UW1 R ER0
+poorest P UW1 R IH0 S T
+poorly P UW1 R L IY0
+popes P OW1 P Z
+populace P AA1 P Y AH0 L AH0 S
+popular P AA1 P Y AH0 L ER0
+popularity P AA2 P Y AH0 L EH1 R AH0 T IY0
+popularized P AA1 P Y AH0 L ER0 AY2 Z D
+popularly P AA1 P Y AH0 L ER0 L IY0
+populated P AA1 P Y AH0 L EY2 T IH0 D
+population P AA2 P Y AH0 L EY1 SH AH0 N
+populations P AA2 P Y AH0 L EY1 SH AH0 N Z
+populism P AA1 P Y AH0 L IH2 Z AH0 M
+populist P AA1 P Y AH0 L AH0 S T
+populous P AA1 P Y AH0 L AH0 S
+porcelain P AO1 R S AH0 L AH0 N
+pornographic P AO2 R N AH0 G R AE1 F IH0 K
+pornography P AO0 R N AA1 G R AH0 F IY0
+porridge P AO1 R AH0 JH
+porsche P AO1 R SH AH0
+portfolio P AO0 R T F OW1 L IY0 OW2
+portfolios P AO0 R T F OW1 L IY0 OW2 Z
+portland P AO1 R T L AH0 N D
+portman P AO1 R T M AH0 N
+porto P AO1 R T OW0
+portrait P AO1 R T R AH0 T
+portraits P AO1 R T R AH0 T S
+portray P AO0 R T R EY1
+portrayal P AO0 R T R EY1 AH0 L
+portrayed P AO0 R T R EY1 D
+portraying P AO0 R T R EY1 IH0 NG
+portrays P AO0 R T R EY1 Z
+portsmouth P AO1 R T S M AH0 TH
+portugal P AO1 R CH AH0 G AH0 L
+portuguese P AO1 R CH AH0 G IY2 Z
+pos P AA1 S
+poseidon P AH0 S AY1 D AH0 N
+posey P OW1 Z IY0
+position P AH0 Z IH1 SH AH0 N
+positioned P AH0 Z IH1 SH AH0 N D
+positioning P AH0 Z IH1 SH AH0 N IH0 NG
+positions P AH0 Z IH1 SH AH0 N Z
+positive P AA1 Z AH0 T IH0 V
+positively P AA1 Z AH0 T IH0 V L IY0
+positives P AA1 Z AH0 T IH0 V Z
+posse P AA1 S IY0
+possess P AH0 Z EH1 S
+possessed P AH0 Z EH1 S T
+possesses P AH0 Z EH1 S AH0 Z
+possessing P AH0 Z EH1 S IH0 NG
+possession P AH0 Z EH1 SH AH0 N
+possessions P AH0 Z EH1 SH AH0 N Z
+possessive P AH0 Z EH1 S IH0 V
+possibilities P AA2 S AH0 B IH1 L AH0 T IY0 Z
+possibility P AA2 S AH0 B IH1 L AH0 T IY2
+possible P AA1 S AH0 B AH0 L
+possibly P AA1 S AH0 B L IY0
+postage P OW1 S T AH0 JH
+postal P OW1 S T AH0 L
+postcard P OW1 S T K AA2 R D
+postcards P OW1 S T K AA2 R D Z
+postdoctoral P OW2 S T D AA1 K T ER2 AH0 L
+posted P OW1 S T IH0 D
+poster P OW1 S T ER0
+posterior P AO2 S T IH1 R Y ER0
+posterity P AA0 S T EH1 R AH0 T IY0
+posters P OW1 S T ER0 Z
+posthumous P AA1 S CH UH0 M AH0 S
+posting P OW1 S T IH0 NG
+postings P OW1 S T IH0 NG Z
+postman P OW1 S T M AH0 N
+postmaster P OW1 S T M AE2 S T ER0
+postmodern P OW2 S T M AA1 D ER0 N
+postpone P OW0 S T P OW1 N
+postponed P OW0 S T P OW1 N D
+postponement P OW0 S T P OW1 N M AH0 N T
+posts P OW1 S T S
+postwar P OW1 S T W AO1 R
+potassium P AH0 T AE1 S IY0 AH0 M
+potato P AH0 T EY1 T OW2
+potatoes P AH0 T EY1 T OW0 Z
+potency P OW1 T AH0 N S IY0
+potent P OW1 T AH0 N T
+potential P AH0 T EH1 N SH AH0 L
+potentially P AH0 T EH1 N SH AH0 L IY0
+potentials P AH0 T EH1 N SH AH0 L Z
+potholes P AA1 T HH OW2 L Z
+potomac P AH0 T OW1 M AH0 K
+potted P AA1 T IH0 D
+poultry P OW1 L T R IY0
+poverty P AA1 V ER0 T IY0
+powdered P AW1 D ER0 D
+powell P AW1 AH0 L
+powered P AW1 ER0 D
+powerfully P AW1 ER0 F L IY0
+powerhouse P AW1 ER0 HH AW2 S
+powering P AW1 ER0 IH0 NG
+powerless P AW1 ER0 L AH0 S
+ppm P IY1 P IY1 EH1 M
+pr P IY1 AA1 R
+practicality P R AE2 K T IH0 K AE1 L AH0 T IY0
+practicing P R AE1 K T AH0 S IH0 NG
+practise P R AE1 K T IH0 S
+practised P R AE1 K T IH0 S T
+practitioner P R AE0 K T IH1 SH AH0 N ER0
+practitioners P R AE0 K T IH1 SH AH0 N ER0 Z
+prada P R AA1 D AH0
+pradesh P R AH0 D EH1 SH
+pragmatic P R AE0 G M AE1 T IH0 K
+pragmatism P R AE1 G M AH0 T IH2 Z AH0 M
+prague P R AA1 G
+prasad P R AE1 S AH0 D
+precarious P R IY0 K EH1 R IY0 AH0 S
+precaution P R IY0 K AO1 SH AH0 N
+precautionary P R IH0 K AO1 SH AH0 N EH0 R IY0
+precautions P R IY0 K AO1 SH AH0 N Z
+preceded P R IH0 S IY1 D IH0 D
+precedence P R EH1 S AH0 D AH0 N S
+precedent P R EH1 S IH0 D AH0 N T
+precedents P R EH1 S AH0 D AH0 N T S
+precedes P R IH0 S IY1 D Z
+preceding P R IY0 S IY1 D IH0 NG
+precinct P R IY1 S IH2 NG K T
+precincts P R IY1 S IH2 NG K T S
+precipitated P R IH0 S IH1 P IH0 T EY2 T IH0 D
+precipitation P R IH0 S IH2 P IH0 T EY1 SH AH0 N
+precise P R IH0 S AY1 S
+precisely P R IH0 S AY1 S L IY0
+precision P R IY0 S IH1 ZH AH0 N
+preclude P R IH0 K L UW1 D
+precursor P R IY0 K ER1 S ER0
+precursors P R IY0 K ER1 S ER0 Z
+predator P R EH1 D AH0 T ER0
+predators P R EH1 D AH0 T ER0 Z
+predatory P R EH1 D AH0 T AO2 R IY0
+predecessor P R EH1 D AH0 S EH2 S ER0
+predecessors P R EH1 D AH0 S EH2 S ER0 Z
+predetermined P R IY2 D IY0 T ER1 M IH0 N D
+predicament P R IH0 D IH1 K AH0 M AH0 N T
+predicated P R EH1 D AH0 K EY2 T IH0 D
+predict P R IH0 D IH1 K T
+predictable P R IH0 D IH1 K T AH0 B AH0 L
+predictably P R IH0 D IH1 K T AH0 B L IY0
+predicted P R IH0 D IH1 K T IH0 D
+predicting P R IH0 D IH1 K T IH0 NG
+prediction P R IY0 D IH1 K SH AH0 N
+predictions P R IY0 D IH1 K SH AH0 N Z
+predictive P R IH0 D IH1 K T IH0 V
+predictor P R IH0 D IH1 K T ER0
+predicts P R IH0 D IH1 K T S
+predominant P R IH0 D AA1 M AH0 N AH0 N T
+predominantly P R IH2 D AA1 M AH0 N AH0 N T L IY2
+preface P R EH1 F AH0 S
+prefect P R IY1 F EH2 K T
+prefecture P R IY1 F EH2 K CH ER0
+prefer P R AH0 F ER1
+preferably P R EH1 F ER0 AH0 B L IY0
+preference P R EH1 F ER0 AH0 N S
+preferences P R EH1 F ER0 AH0 N S IH0 Z
+preferential P R EH2 F ER0 EH1 N SH AH0 L
+preferred P R AH0 F ER1 D
+preferring P R IH0 F ER1 IH0 NG
+prefers P R AH0 F ER1 Z
+prefix P R IY1 F IH0 K S
+pregnancies P R EH1 G N AH0 N S IY0 Z
+pregnancy P R EH1 G N AH0 N S IY0
+pregnant P R EH1 G N AH0 N T
+prehistoric P R IY2 HH IH0 S T AO1 R IH0 K
+prejudice P R EH1 JH AH0 D IH0 S
+prejudiced P R EH1 JH AH0 D AH0 S T
+prejudices P R EH1 JH AH0 D IH0 S IH0 Z
+preliminary P R IH0 L IH1 M AH0 N EH2 R IY0
+prelude P R EY1 L UW2 D
+premature P R IY2 M AH0 CH UH1 R
+prematurely P R IY2 M AH0 CH UH1 R L IY0
+premeditated P R IY0 M EH1 D AH0 T EY2 T IH0 D
+premier P R EH0 M IH1 R
+premiere P R EH0 M IH1 R
+premiered P R EH0 M IH1 R D
+premieres P R EH0 M IH1 R Z
+premiers P R EH0 M IH1 R Z
+premiership P R EH0 M IH1 R SH IH2 P
+premise P R EH1 M IH0 S
+premises P R EH1 M AH0 S AH0 Z
+premium P R IY1 M IY0 AH0 M
+premiums P R IY1 M IY0 AH0 M Z
+prenatal P R IY0 N EY1 T AH0 L
+preoccupied P R IY0 AA1 K Y AH0 P AY2 D
+prepaid P R IY0 P EY1 D
+preparation P R EH2 P ER0 EY1 SH AH0 N
+preparations P R EH2 P ER0 EY1 SH AH0 N Z
+preparatory P R IH0 P EH1 R AH0 T AO2 R IY0
+prepare P R IY0 P EH1 R
+prepared P R IY0 P EH1 R D
+preparedness P R IY0 P EH1 R AH0 D N AH0 S
+prepares P R IY0 P EH1 R Z
+preparing P R IY0 P EH1 R IH0 NG
+preposterous P R IH0 P AA1 S T ER0 AH0 S
+prequel P R IY1 K W EH0 L
+prerequisite P R IY0 R EH1 K W AH0 Z AH0 T
+prerequisites P R IY0 R EH1 K W AH0 Z AH0 T S
+prerogative P R IH0 R AA1 G AH0 T IH0 V
+presbyterian P R EH2 S B IH0 T IH1 R IY0 AH0 N
+preschool P R IY0 S K UW1 L
+prescribe P R AH0 S K R AY1 B
+prescribed P R IY0 S K R AY1 B D
+prescribing P R IY0 S K R AY1 B IH0 NG
+prescription P R AH0 S K R IH1 P SH AH0 N
+prescriptions P R AH0 S K R IH1 P SH AH0 N Z
+preseason P R IY2 S IY1 Z AH0 N
+presence P R EH1 Z AH0 N S
+present P R EH1 Z AH0 N T
+presentation P R EH2 Z AH0 N T EY1 SH AH0 N
+presentations P R EH2 Z AH0 N T EY1 SH AH0 N Z
+presented P R IY0 Z EH1 N T IH0 D
+presenter P R EH1 Z AH0 N T ER0
+presenters P R EH1 Z AH0 N T ER0 Z
+presenting P R IH0 Z EH1 N T IH0 NG
+presently P R EH1 Z AH0 N T L IY0
+presents P R EH1 Z AH0 N T S
+preserve P R AH0 Z ER1 V
+preserved P R AH0 Z ER1 V D
+preserves P R AH0 Z ER1 V Z
+preserving P R AH0 Z ER1 V IH0 NG
+preset P R IY0 S EH1 T
+preside P R IH0 Z AY1 D
+presided P R IH0 Z AY1 D IH0 D
+presidency P R EH1 Z AH0 D AH0 N S IY0
+president P R EH1 Z AH0 D EH2 N T
+president's P R EH1 Z IH0 D AH0 N T S
+presidential P R EH2 Z AH0 D EH1 N SH AH0 L
+presidents P R EH1 Z AH0 D EH2 N T S
+presiding P R IH0 Z AY1 D IH0 NG
+prestige P R EH0 S T IY1 ZH
+prestigious P R EH0 S T IH1 JH AH0 S
+presto P R EH1 S T OW2
+presumably P R AH0 Z UW1 M AH0 B L IY0
+presume P R IH0 Z UW1 M
+presumed P R AH0 Z UW1 M D
+presumption P R IH0 Z AH1 M P SH AH0 N
+pretend P R IY0 T EH1 N D
+pretended P R IY0 T EH1 N D IH0 D
+pretending P R IY0 T EH1 N D IH0 NG
+pretends P R IY0 T EH1 N D Z
+pretense P R IY0 T EH1 N S
+pretentious P R IY0 T EH1 N SH AH0 S
+pretext P R IY1 T EH2 K S T
+pretoria P R IY0 T AO1 R IY0 AH0
+prettier P R IH1 T IY0 ER0
+prettiest P R IH1 T IY0 AH0 S T
+pretty P R IH1 T IY0
+pretzels P R EH1 T Z AH0 L Z
+prevail P R IH0 V EY1 L
+prevailed P R IH0 V EY1 L D
+prevailing P R IH0 V EY1 L IH0 NG
+prevails P R IH0 V EY1 L Z
+prevalence P R EH1 V AH0 L AH0 N S
+prevalent P R EH1 V AH0 L AH0 N T
+prevent P R IH0 V EH1 N T
+preventable P R IH0 V EH1 N T AH0 B AH0 L
+preventative P R IY0 V EH1 N T AH0 T IH0 V
+prevented P R IH0 V EH1 N T IH0 D
+preventing P R IH0 V EH1 N T IH0 NG
+prevention P R IY0 V EH1 N SH AH0 N
+preventive P R IH0 V EH1 N T IH0 V
+prevents P R IH0 V EH1 N T S
+preview P R IY1 V Y UW2
+previews P R IY1 V Y UW2 Z
+previous P R IY1 V IY0 AH0 S
+previously P R IY1 V IY0 AH0 S L IY0
+prey P R EY1
+pri P R AY1
+priceless P R AY1 S L AH0 S
+pricey P R AY1 S IY0
+priestess P R IY1 S T AH0 S
+priesthood P R IY1 S T HH UH0 D
+prima P R IY1 M AH0
+primal P R AY1 M AH0 L
+primaries P R AY1 M EH2 R IY0 Z
+primarily P R AY0 M EH1 R AH0 L IY0
+primary P R AY1 M EH2 R IY0
+primate P R AY1 M EY2 T
+primates P R AY1 M EY2 T S
+primetime P R AY1 M T AY2 M
+primo P R IY1 M OW2
+primordial P R IH0 M AO1 R D IY0 AH0 L
+princeton P R IH1 N S T AH0 N
+principal P R IH1 N S AH0 P AH0 L
+principally P R IH1 N S IH0 P L IY0
+principals P R IH1 N S AH0 P AH0 L Z
+principle P R IH1 N S AH0 P AH0 L
+principled P R IH1 N S AH0 P AH0 L D
+principles P R IH1 N S AH0 P AH0 L Z
+printf P R IH1 N T EH2 F
+prior P R AY1 ER0
+priorities P R AY0 AO1 R AH0 T IY0 Z
+prioritize P R AY0 AO1 R AH0 T AY2 Z
+priority P R AY0 AO1 R AH0 T IY0
+priory P R AY1 ER0 IY0
+priscilla P R IH0 S IH1 L AH0
+prism P R IH1 Z AH0 M
+prisoner P R IH1 Z AH0 N ER0
+prisoners P R IH1 Z AH0 N ER0 Z
+pristine P R IH1 S T IY0 N
+pritchard P R IH1 CH ER0 D
+prius P R AY1 AH0 S
+privacy P R AY1 V AH0 S IY0
+private P R AY1 V AH0 T
+privately P R AY1 V AH0 T L IY0
+privatisation P R AY1 V AH0 T AH0 Z EY1 SH AH0 N
+privatization P R AY1 V AH0 T AH0 Z EY1 SH AH0 N
+privilege P R IH1 V L AH0 JH
+privileged P R IH1 V L AH0 JH D
+privileges P R IH1 V L AH0 JH AH0 Z
+privy P R IH1 V IY0
+prix P R IY1
+prize P R AY1 Z
+prized P R AY1 Z D
+prizes P R AY1 Z AH0 Z
+pro P R OW1
+proactive P R OW2 AE1 K T IH0 V
+probabilities P R AA2 B AH0 B IH1 L AH0 T IY2 Z
+probability P R AA2 B AH0 B IH1 L AH0 T IY2
+probably P R AA1 B AH0 B L IY2
+probate P R OW1 B EY2 T
+probation P R OW0 B EY1 SH AH0 N
+problem P R AA1 B L AH0 M
+problematic P R AA2 B L AH0 M AE1 T IH0 K
+problems P R AA1 B L AH0 M Z
+procedural P R AH0 S IY1 JH ER0 AH0 L
+procedure P R AH0 S IY1 JH ER0
+procedures P R AH0 S IY1 JH ER0 Z
+proceed P R AH0 S IY1 D
+proceeded P R AH0 S IY1 D IH0 D
+proceeding P R AH0 S IY1 D IH0 NG
+proceedings P R OW0 S IY1 D IH0 NG Z
+proceeds P R AH0 S IY1 D Z
+processes P R AA1 S EH0 S AH0 Z
+procession P R AH0 S EH1 SH AH0 N
+proclaim P R OW0 K L EY1 M
+proclaimed P R OW0 K L EY1 M D
+proclaiming P R OW0 K L EY1 M IH0 NG
+proclaims P R OW0 K L EY1 M Z
+proclamation P R AA2 K L AH0 M EY1 SH AH0 N
+procrastination P R AH0 K R AE2 S T AH0 N EY1 SH AH0 N
+procure P R OW0 K Y UH1 R
+procured P R OW0 K Y UH1 R D
+procurement P R OW0 K Y UH1 R M AH0 N T
+procuring P R OW0 K Y UH1 R IH0 NG
+prodigious P R AH0 D IH1 JH AH0 S
+prodigy P R AA1 D AH0 JH IY0
+produce P R AH0 D UW1 S
+produced P R AH0 D UW1 S T
+producer P R AH0 D UW1 S ER0
+producers P R AH0 D UW1 S ER0 Z
+produces P R AH0 D UW1 S AH0 Z
+producing P R AH0 D UW1 S IH0 NG
+production P R AH0 D AH1 K SH AH0 N
+productions P R AH0 D AH1 K SH AH0 N Z
+productive P R AH0 D AH1 K T IH0 V
+productivity P R OW2 D AH0 K T IH1 V AH0 T IY0
+profane P R OW0 F EY1 N
+profanity P R OW0 F AE1 N AH0 T IY0
+profess P R AH0 F EH1 S
+professed P R AH0 F EH1 S T
+profession P R AH0 F EH1 SH AH0 N
+professional P R AH0 F EH1 SH AH0 N AH0 L
+professionalism P R AH0 F EH1 SH AH0 N AH0 L IH2 Z AH0 M
+professionally P R AH0 F EH1 SH AH0 N AH0 L IY0
+professionals P R AH0 F EH1 SH AH0 N AH0 L Z
+professions P R AH0 F EH1 SH AH0 N Z
+professor P R AH0 F EH1 S ER0
+professors P R AH0 F EH1 S ER0 Z
+proficiency P R AH0 F IH1 SH AH0 N S IY0
+proficient P R AA0 F IH1 SH AH0 N T
+profile P R OW1 F AY2 L
+profiled P R OW1 F AY2 L D
+profiles P R OW1 F AY2 L Z
+profiling P R OW1 F AY2 L IH0 NG
+profitability P R AA2 F IH0 T AH0 B IH1 L IH0 T IY0
+profitable P R AA1 F AH0 T AH0 B AH0 L
+profiting P R AA1 F AH0 T IH0 NG
+profound P R OW0 F AW1 N D
+profoundly P R OW0 F AW1 N D L IY0
+profusely P R AH0 F Y UW1 S L IY0
+progeny P R AA1 JH AH0 N IY0
+progesterone P R OW0 JH EH1 S T ER0 OW2 N
+prognosis P R AA0 G N OW1 S AH0 S
+program P R OW1 G R AE2 M
+program's P R OW1 G R AE2 M Z
+programmable P R OW1 G R AE2 M AH0 B AH0 L
+programme P R OW1 G R AE2 M
+programmed P R OW1 G R AE2 M D
+programmer P R OW1 G R AE2 M ER0
+programmers P R OW1 G R AE2 M ER0 Z
+programming P R OW1 G R AE2 M IH0 NG
+programs P R OW1 G R AE2 M Z
+progressed P R AH0 G R EH1 S T
+progresses P R AA1 G R EH2 S AH0 Z
+progressing P R AH0 G R EH1 S IH0 NG
+progression P R AH0 G R EH1 SH AH0 N
+progressive P R AH0 G R EH1 S IH0 V
+progressively P R AA0 G R EH1 S IH0 V L IY0
+progressives P R AA0 G R EH1 S IH0 V Z
+prohibit P R OW0 HH IH1 B AH0 T
+prohibited P R OW0 HH IH1 B AH0 T AH0 D
+prohibiting P R OW0 HH IH1 B AH0 T IH0 NG
+prohibition P R OW2 AH0 B IH1 SH AH0 N
+prohibitive P R OW0 HH IH1 B AH0 T IH0 V
+prohibits P R OW0 HH IH1 B AH0 T S
+projected P R AH0 JH EH1 K T AH0 D
+projectile P R AH0 JH EH1 K T AH0 L
+projectiles P R AH0 JH EH1 K T AH0 L Z
+projecting P R AH0 JH EH1 K T IH0 NG
+projection P R AH0 JH EH1 K SH AH0 N
+projections P R AH0 JH EH1 K SH AH0 N Z
+projector P R AH0 JH EH1 K T ER0
+projectors P R AH0 JH EH1 K T ER0 Z
+proletariat P R OW2 L AH0 T EH1 R IY0 AH0 T
+proliferation P R OW2 L IH0 F ER0 EY1 SH AH0 N
+prolific P R OW0 L IH1 F IH0 K
+prologue P R OW1 L AA0 G
+prolong P R AH0 L AO1 NG
+prolonged P R AH0 L AO1 NG D
+promenade P R AA2 M AH0 N EY1 D
+prometheus P R AH0 M IY1 TH IY2 AH0 S
+prominence P R AA1 M AH0 N AH0 N S
+prominent P R AA1 M AH0 N AH0 N T
+prominently P R AA1 M AH0 N AH0 N T L IY0
+promiscuous P R OW1 M IH0 S K W AH0 S
+promise P R AA1 M AH0 S
+promised P R AA1 M AH0 S T
+promises P R AA1 M AH0 S AH0 Z
+promising P R AA1 M AH0 S IH0 NG
+promo P R OW1 M OW2
+promos P R OW1 M OW2 Z
+promote P R AH0 M OW1 T
+promoted P R AH0 M OW1 T IH0 D
+promoter P R AH0 M OW1 T ER0
+promoters P R AH0 M OW1 T ER0 Z
+promotes P R AH0 M OW1 T S
+promoting P R AH0 M OW1 T IH0 NG
+promotion P R AH0 M OW1 SH AH0 N
+promotional P R AH0 M OW1 SH AH0 N AH0 L
+promotions P R AH0 M OW1 SH AH0 N Z
+pronoun P R OW1 N AW0 N
+pronounce P R AH0 N AW1 N S
+pronounced P R AH0 N AW1 N S T
+pronouns P R OW1 N AW0 N Z
+pronunciation P R OW0 N AH2 N S IY0 EY1 SH AH0 N
+propaganda P R AA2 P AH0 G AE1 N D AH0
+propagate P R AA1 P AH0 G EY2 T
+propagated P R AA1 P AH0 G EY2 T IH0 D
+propagation P R AA2 P AH0 G EY1 SH AH0 N
+propane P R OW1 P EY2 N
+propel P R AH0 P EH1 L
+propellant P R AH0 P EH1 L AH0 N T
+propelled P R AH0 P EH1 L D
+propeller P R AH0 P EH1 L ER0
+propensity P R AH0 P EH1 N S IH0 T IY0
+proper P R AA1 P ER0
+properties P R AA1 P ER0 T IY0 Z
+prophecies P R AA1 F AH0 S IY0 Z
+prophecy P R AA1 F AH0 S IY0
+prophetic P R AH0 F EH1 T IH0 K
+prophets P R AA1 F AH0 T S
+proponent P R AH0 P OW1 N AH0 N T
+proponents P R AH0 P OW1 N AH0 N T S
+proportion P R AH0 P AO1 R SH AH0 N
+proportional P R AH0 P AO1 R SH AH0 N AH0 L
+proportionally P R AH0 P AO1 R SH AH0 N AH0 L IY0
+proportionate P R AH0 P AO1 R SH AH0 N AH0 T
+proportions P R AH0 P AO1 R SH AH0 N Z
+proposal P R AH0 P OW1 Z AH0 L
+proposals P R AH0 P OW1 Z AH0 L Z
+propose P R AH0 P OW1 Z
+proposed P R AH0 P OW1 Z D
+proposes P R AH0 P OW1 Z IH0 Z
+proposing P R AH0 P OW1 Z IH0 NG
+proposition P R AA2 P AH0 Z IH1 SH AH0 N
+propositions P R AA2 P AH0 Z IH1 SH AH0 N Z
+proprietary P R AH0 P R AY1 AH0 T EH2 R IY0
+proprietor P R AH0 P R AY1 AH0 T ER0
+proprietors P R AH0 P R AY1 AH0 T ER0 Z
+propulsion P R AH0 P AH1 L SH AH0 N
+pros P R OW1 Z
+prosecute P R AA1 S AH0 K Y UW2 T
+prosecuted P R AA1 S IH0 K Y UW2 T IH0 D
+prosecuting P R AA1 S IH0 K Y UW2 T IH0 NG
+prosecution P R AA2 S AH0 K Y UW1 SH AH0 N
+prosecutions P R AA2 S AH0 K Y UW1 SH AH0 N Z
+prosecutor P R AA1 S IH0 K Y UW2 T ER0
+prosecutor's P R AA1 S IH0 K Y UW2 T ER0 Z
+prosecutors P R AA1 S IH0 K Y UW2 T ER0 Z
+prospecting P R AO2 S P EH1 K T IH0 NG
+prospective P R AH0 S P EH1 K T IH0 V
+prospectus P R AH0 S P EH1 K T AH0 S
+prosperity P R AA0 S P EH1 R AH0 T IY0
+prostitute P R AA1 S T AH0 T UW2 T
+prostitutes P R AA1 S T AH0 T UW2 T S
+prostitution P R AA2 S T AH0 T UW1 SH AH0 N
+protagonist P R OW0 T AE1 G AH0 N AH0 S T
+protagonists P R OW0 T AE1 G AH0 N AH0 S T S
+protect P R AH0 T EH1 K T
+protected P R AH0 T EH1 K T IH0 D
+protecting P R AH0 T EH1 K T IH0 NG
+protection P R AH0 T EH1 K SH AH0 N
+protections P R AH0 T EH1 K SH AH0 N Z
+protective P R AH0 T EH1 K T IH0 V
+protector P R AH0 T EH1 K T ER0
+protectors P R AH0 T EH1 K T ER0 Z
+protects P R AH0 T EH1 K T S
+protein P R OW1 T IY2 N
+proteins P R OW1 T IY2 N Z
+protest P R OW1 T EH2 S T
+protestant P R AA1 T AH0 S T AH0 N T
+protestantism P R AA1 T AH0 S T AH0 N T IH2 Z AH0 M
+protestants P R AA1 T AH0 S T AH0 N T S
+protested P R AH0 T EH1 S T IH0 D
+protester P R OW1 T EH2 S T ER0
+protesters P R OW1 T EH2 S T ER0 Z
+protesting P R AH0 T EH1 S T IH0 NG
+protestors P R OW1 T EH2 S T ER0 Z
+protests P R OW1 T EH2 S T S
+proto P R OW1 T AH0
+protocol P R OW1 T AH0 K AA2 L
+protocols P R OW1 T AH0 K AO2 L Z
+proton P R OW1 T AA2 N
+protons P R OW1 T AA2 N Z
+prototype P R OW1 T AH0 T AY2 P
+prototypes P R OW1 T AH0 T AY2 P S
+protracted P R OW0 T R AE1 K T IH0 D
+protruding P R OW0 T R UW1 D IH0 NG
+proudest P R AW1 D AH0 S T
+proudly P R AW1 D L IY0
+prove P R UW1 V
+proved P R UW1 V D
+proven P R UW1 V AH0 N
+provenance P R AA1 V AH0 N AH0 N S
+provence P R OW1 V AH0 N S
+proverb P R AA1 V ER0 B
+proverbial P R AH0 V ER1 B IY0 AH0 L
+proverbs P R AA1 V ER0 B Z
+proves P R UW1 V Z
+provide P R AH0 V AY1 D
+provided P R AH0 V AY1 D IH0 D
+providence P R AA1 V AH0 D AH0 N S
+provider P R AH0 V AY1 D ER0
+providers P R AH0 V AY1 D ER0 Z
+provides P R AH0 V AY1 D Z
+providing P R AH0 V AY1 D IH0 NG
+province P R AA1 V AH0 N S
+province's P R AA1 V AH0 N S IH0 Z
+provinces P R AA1 V AH0 N S AH0 Z
+provincial P R AH0 V IH1 N SH AH0 L
+proving P R UW1 V IH0 NG
+provisional P R AH0 V IH1 ZH AH0 N AH0 L
+provisions P R AH0 V IH1 ZH AH0 N Z
+provocation P R AA2 V AH0 K EY1 SH AH0 N
+provocative P R OW0 V AA1 K AH0 T IH0 V
+provoke P R AH0 V OW1 K
+provoked P R AH0 V OW1 K T
+provoking P R AH0 V OW1 K IH0 NG
+provost P R OW1 V OW0 S T
+prowess P R AW1 AH0 S
+proxies P R AA1 K S IY0 Z
+proximal P R AA1 K S AH0 M AH0 L
+proximity P R AA0 K S IH1 M AH0 T IY0
+prudence P R UW1 D AH0 N S
+prudent P R UW1 D AH0 N T
+prudential P R UW0 D EH1 N SH AH0 L
+prussia P R AH1 SH AH0
+prussian P R AH1 SH AH0 N
+psalm S AA1 L M
+psalms S AA1 L M Z
+pseudo S UW1 D OW0
+pseudonym S UW1 D AH0 N IH2 M
+psi S AY1
+psych S AY1 K
+psyche S AY1 K IY0
+psychedelic S AY2 K AH0 D EH1 L IH0 K
+psychiatric S AY2 K IY0 AE1 T R IH0 K
+psychiatrist S AH0 K AY1 AH0 T R AH0 S T
+psychiatrists S AH0 K AY1 AH0 T R AH0 S T S
+psychiatry S AY0 K AY1 AH0 T R IY0
+psychic S AY1 K IH0 K
+psycho S AY1 K OW0
+psychoanalysis S AY2 K OW0 AH0 N AE1 L AH0 S AH0 S
+psychological S AY2 K AH0 L AA1 JH IH0 K AH0 L
+psychologically S AY2 K AH0 L AA1 JH IH0 K L IY0
+psychologist S AY0 K AA1 L AH0 JH AH0 S T
+psychologists S AY0 K AA1 L AH0 JH AH0 S T S
+psychology S AY0 K AA1 L AH0 JH IY0
+psychopath S AY1 K OW0 P AE2 TH
+psychopaths S AY1 K OW0 P AE2 TH S
+psychosis S AY0 K OW1 S AH0 S
+psychotherapy S AY2 K OW0 TH EH1 R AH0 P IY0
+psychotic S AY2 K AA1 T IH0 K
+ptsd P IY2 T IY1 EH2 S D IY1
+pty T AY1
+pu P UW1
+publications P AH2 B L IH0 K EY1 SH AH0 N Z
+publicity P AH0 B L IH1 S AH0 T IY0
+pudding P UH1 D IH0 NG
+pueblo P W EH1 B L OW0
+puerto P W EH1 R T OW2
+puget P Y UW1 JH IH0 T
+pugh P Y UW1
+puig P UW1 G
+pulitzer P UH1 L AH0 T S ER0
+pull P UH1 L
+pulled P UH1 L D
+pulley P UH1 L IY0
+pulling P UH1 L IH0 NG
+pullman P UH1 L M AH0 N
+pulls P UH1 L Z
+pulmonary P UH1 L M AH0 N EH2 R IY0
+pulpit P UH1 L P IH0 T
+puma P UW1 M AH0
+pumpkins P AH1 M P K AH0 N Z
+punctuated P AH1 NG K CH UW0 EY2 T IH0 D
+punctuation P AH2 NG K CH UW0 EY1 SH AH0 N
+puncture P AH1 NG K CH ER0
+punctured P AH1 NG K CH ER0 D
+pundit P AH1 N D AH0 T
+punish P AH1 N IH0 SH
+punishable P AH1 N IH0 SH AH0 B AH0 L
+punished P AH1 N IH0 SH T
+punishing P AH1 N IH0 SH IH0 NG
+punishment P AH1 N IH0 SH M AH0 N T
+punishments P AH1 N IH0 SH M AH0 N T S
+punitive P Y UW1 N AH0 T IH0 V
+punta P UH1 N T ER0
+pupil P Y UW1 P AH0 L
+pupils P Y UW1 P AH0 L Z
+puppets P AH1 P AH0 T S
+puppies P AH1 P IY0 Z
+purcell P ER0 S EH1 L
+purchase P ER1 CH AH0 S
+purchased P ER1 CH AH0 S T
+purchaser P ER1 CH AH0 S ER0
+purchasers P ER1 CH AH0 S ER0 Z
+purchases P ER1 CH AH0 S AH0 Z
+purchasing P ER1 CH AH0 S IH0 NG
+purdue P ER0 D UW1
+purest P Y UH1 R AH0 S T
+purgatory P ER1 G AH0 T AO2 R IY0
+purification P Y UH2 R AH0 F AH0 K EY1 SH AH0 N
+purified P Y UH1 R AH0 F AY2 D
+purify P Y UH1 R AH0 F AY2
+puritan P Y UH1 R AH0 T AH0 N
+purported P ER0 P AO1 R T IH0 D
+purportedly P ER0 P AO1 R T IH0 D L IY2
+purpose P ER1 P AH0 S
+purposeful P ER1 P AH0 S F AH0 L
+purposefully P ER1 P AH0 S F AH0 L IY0
+purposely P ER1 P AH0 S L IY0
+purposes P ER1 P AH0 S AH0 Z
+pursuant P ER0 S UW1 AH0 N T
+pursue P ER0 S UW1
+pursued P ER0 S UW1 D
+pursues P ER0 S UW1 Z
+pursuing P ER0 S UW1 IH0 NG
+pursuit P ER0 S UW1 T
+pursuits P ER0 S UW1 T S
+push P UH1 SH
+pushed P UH1 SH T
+pusher P UH1 SH ER0
+pushes P UH1 SH AH0 Z
+pushing P UH1 SH IH0 NG
+pushy P UH1 SH IY0
+pussies P UH1 S IY0 Z
+pussy P UH1 S IY0
+putative P Y UW1 T AH0 T IH0 V
+putin P UW1 T IH0 N
+putnam P AH1 T N AH0 M
+puts P UH1 T S
+pvc P IY2 V IY2 S IY1
+pyongyang P Y AO1 NG Y AE1 NG
+pyramid P IH1 R AH0 M IH0 D
+pyramids P IH1 R AH0 M IH0 D Z
+python P AY1 TH AA2 N
