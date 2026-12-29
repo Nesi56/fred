@@ -30,11 +30,14 @@ build_engine() {
   if [ ! -d "$SHARE/tarkh" ]; then git clone -q --depth 1 --branch "$TARKH_TAG" https://github.com/RubenTorney/tarkh "$SHARE/tarkh"; fi
   got=$(git -C "$SHARE/tarkh" rev-parse HEAD)
   case $got in "$TARKH_COMMIT"*) ;; *) die "Tarkh $TARKH_TAG is not the version Fred was checked with ($got). Stopping.";; esac
-  # A small change to Tarkh, so that it does not work through the same picture again for every reply.
-  if git -C "$SHARE/tarkh" apply --check "$PWD/scripts/tarkh-pictures.patch" 2>/dev/null; then
-    git -C "$SHARE/tarkh" apply "$PWD/scripts/tarkh-pictures.patch"
-    rm -f -- "${SHARE:?}/quanta_core"
-  elif ! git -C "$SHARE/tarkh" apply --reverse --check "$PWD/scripts/tarkh-pictures.patch" 2>/dev/null; then die "The change to Tarkh in scripts/tarkh-pictures.patch does not fit. Delete $SHARE/tarkh and run this again."; fi
+  # Small changes to Tarkh: do not work through the same picture again for every reply, and save long chats less often.
+  local p
+  for p in "$PWD"/scripts/tarkh-pictures.patch "$PWD"/scripts/tarkh-saves.patch; do
+    if git -C "$SHARE/tarkh" apply --check "$p" 2>/dev/null; then
+      git -C "$SHARE/tarkh" apply "$p"
+      rm -f -- "${SHARE:?}/quanta_core"
+    elif ! git -C "$SHARE/tarkh" apply --reverse --check "$p" 2>/dev/null; then die "The change to Tarkh in $p does not fit. Delete $SHARE/tarkh and run this again."; fi
+  done
   if [ -x "$SHARE/quanta_core" ]; then return; fi
   echo "This takes several minutes."
   if [ "$(uname -m)" = aarch64 ]; then bash "$SHARE/tarkh/bin/build-linux-arm64.sh" "$SHARE/quanta_core"
