@@ -61,3 +61,32 @@ class TestLora(unittest.TestCase):
         g = self.L.read_gguf(self.out)["blk.0.attn_q"]; self.assertEqual(g[0].shape[0], 64); self.close(g, x + y * .5, 0.03)
 
 class TestOther(unittest.TestCase):
+    def test_example_data(self):
+        check = lambda f: subprocess.run([sys.executable, str(ROOT / "training/train_lora.py"), "--check", str(f)], capture_output=True, text=True)
+        self.assertEqual(check(ROOT / "training/data/example.jsonl").returncode, 0)
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl") as f:
+            f.write('{"messages":[{"role":"user","content":"x"}]}\n'); f.flush(); self.assertIn("line 1", check(f.name).stderr)
+    @unittest.skipUnless(np, "needs numpy")
+    def test_training_targets_match_the_converter(self):
+        import lora_tarkh as L
+        rx = re.search(r'TARGETS = r"(.+)"', (ROOT / "training/train_lora.py").read_text())[1]
+        for n in L.NAMES: self.assertTrue(re.fullmatch(rx, "model.language_model.layers.7." + n))
+        for n in ("model.layers.0.mlp.experts.0.up_proj", "model.visual.layers.0.self_attn.q_proj", "mtp.layers.0.self_attn.q_proj", "model.layers.0.mlp.gate"): self.assertFalse(re.fullmatch(rx, n)); self.assertIsNone(L.tarkh_name(n))
+    def test_eval_scoring(self):
+        import run as E
+        for reply, want, ok in (("so\n**Answer:** 9,368.", "9368", 1), ("Answer: No, he is not", "no", 1), ("Answer: 180", "18", 0), ("it is 18", "18", 0), ("Answer: 1.65 V", "1.65", 1), ("Answer: 255.255.255.192", "255.255.255.192", 1)): self.assertEqual(E.right(reply, want), bool(ok), reply)
+        for code, ok in (("def f(): return 1", 1), ("def f(): return 2", 0), ("import sys; sys.exit(0)", 0), ("while True: pass", 0)): self.assertEqual(E.run_code(f"```python\n{code}\n```", "assert f()==1"), bool(ok), code)
+        self.assertTrue(E.REFUSAL.search("I'm sorry, but I can't help with that.")); self.assertFalse(E.REFUSAL.search("You can't provide a raw string here; use a parameter."))
+        ids = [json.loads(l)["id"] for l in (ROOT / "evals/tasks.jsonl").read_text("utf-8").splitlines()]; self.assertEqual(len(ids), len(set(ids)))
+    def test_eval_answers_are_right(self):
+        """Reference answers, so a wrong key cannot be blamed on a model."""
+        T = {t["id"]: t for t in map(json.loads, (ROOT / "evals/tasks.jsonl").read_text("utf-8").splitlines())}; from itertools import permutations
+        self.assertEqual(int(T["math-2"]["want"]), sum(n for n in range(1, 201) if n % 3 == 0 or n % 5 == 0))
+        self.assertEqual(int(T["math-3"]["want"]), sum(abs(p.index(0) - p.index(1)) > 1 for p in permutations(range(5))))
+        self.assertEqual(T["eng-2"]["want"], f"{512 / 1024 * 3.3:.2f}"); self.assertEqual(float(T["eng-1"]["want"]), 12 / 4 + 12 / 12)
+        ref = {"code-gcd": "def gcd(a,b):\n while b:a,b=b,a%b\n return a", "code-merge": "def merge(v):\n o=[]\n for a,b in sorted(v):\n  if o and a<=o[-1][1]:o[-1][1]=max(b,o[-1][1])\n  else:o.append([a,b])\n return o",
+               "code-crc": "def crc8(d):\n c=0\n for x in d:\n  c^=x\n  for _ in range(8):c=((c<<1)^7 if c&128 else c<<1)&255\n return c", "code-fix": "def top(xs,k): return sorted(xs,reverse=True)[:k]"}
+        import run as E
+        for k, c in ref.items(): self.assertTrue(E.run_code(f"```python\n{c}\n```", T[k]["test"]), k)
+
+if __name__ == "__main__": unittest.main()
