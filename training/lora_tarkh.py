@@ -144,3 +144,31 @@ def convert(folder, rank=MAX_RANK):
     if lost: sys.exit("Tarkh has no slot for these trained parts. Train only the modules train_lora.py lists:\n  " + "\n  ".join(lost[:12]) + (f"\n  and {len(lost) - 12} more" if len(lost) > 12 else ""))
     return pairs
 
+def extract(base_dir, new_dir, rank, energy, floor, partial):
+    base, new, pairs, lost, poor = Safetensors(base_dir), Safetensors(new_dir), {}, [], []
+    key = lambda k: k.replace("language_model.", ""); old = {key(k): k for k in base}
+    skip = lambda k: "visual" in k or "mtp" in k  # unused by Tarkh's text path
+    names = [k for k in new if not skip(k)]
+    missing = [k for k in names if key(k) not in old]
+    if missing: sys.exit(f"The models do not match: {missing[0]} is only in {new_dir}" + (f" (and {len(missing) - 1} others)" if len(missing) > 1 else ""))
+    absent = set(old) - {key(k) for k in names}; absent = [k for k in absent if not skip(k)]
+    if absent: sys.exit(f"{new_dir} looks incomplete: {absent[0]} is missing" + (f" (and {len(absent) - 1} others)" if len(absent) > 1 else ""))
+    for k in names:
+        (d1, s1, r1), (d2, s2, r2) = base.raw(old[key(k)]), new.raw(k)
+        if s1 != s2: sys.exit(f"{k} has a different shape in each model.")
+        if d1 == d2 and np.array_equal(r1, r2): continue
+        delta = new.get(k) - base.get(old[key(k)])
+        if not delta.any(): continue
+        name = tarkh_name(k[:-7]) if k.endswith(".weight") else None
+        if not name: lost.append((k, float(np.linalg.norm(delta) / max(np.linalg.norm(base.get(old[key(k)])), 1e-30)))); continue
+        a, b, kept = low_rank(delta, rank, energy); pairs[name] = (a, b)
+        print(f"{name}: rank {a.shape[0]}, {kept:.1%} of the change kept")
+        if kept < floor: poor.append(name)
+    if lost:
+        print(f"\n{len(lost)} changed tensors have no slot in Tarkh's LoRA support, largest first:")
+        for k, size in sorted(lost, key=lambda x: -x[1])[:12]: print(f"  {k} (changed by {size:.2%})")
+    if poor: print(f"\n{len(poor)} changes are not low rank, so less than {floor:.0%} of each survives: {', '.join(poor[:8])}")
+    if (lost or poor) and not partial:
+        sys.exit("\nNothing written: this model cannot be carried faithfully as a LoRA. Try another abliterated model, or\n--partial to write what fits. If you use --partial, measure the result with evals/run.py.")
+    return pairs
+
