@@ -273,3 +273,44 @@ async function view(path) {
     d.querySelector("strong").textContent = path; d.querySelector("pre").textContent = t; d.showModal();
   } catch (e) { alert(`${path}: ${e.message}`); }
 }
+async function upload(list) {
+  const project = $("project").value, have = new Set(files.map(f => f.path));
+  const items = [...list].map(f => [f, f.webkitRelativePath || f.name]).filter(([, p]) => !/(^|\/)(\.git|node_modules|__pycache__)\//.test(p));
+  const clash = items.filter(([, p]) => have.has(p));
+  if (clash.length && !confirm(`Replace ${clash.length === 1 ? clash[0][1] : clash.length + " files"} already in ${project}?`)) return;
+  const bad = [];
+  let n = 0;
+  for (const [f, path] of items) {
+    $("files").replaceChildren(el("li", "none", `Adding ${++n} of ${items.length}…`));
+    try { await api("/api/file?" + q({ project, path }), { method: "PUT", body: f }); } catch (e) { bad.push(`${path}: ${e.message}`); }
+  }
+  if (bad.length) alert("Not added:\n" + bad.slice(0, 10).join("\n"));
+  loadFiles();
+}
+function newChat() { chat = ""; speaker.stop(); clearLog(); loadChats(); document.body.classList.remove("side"); $("text").focus(); }
+
+$("project").onchange = () => { store.set("project", $("project").value); newChat(); loadFiles(); };
+$("new-project").onclick = async () => { const name = prompt("Name for the new project")?.trim(); if (!name) return; try { await post("/api/projects", { name }); await loadProjects(name); newChat(); } catch (e) { alert(e.message); } };
+$("new-chat").onclick = newChat;
+$("add-files").onclick = () => $("pick-files").click();
+$("add-folder").onclick = () => $("pick-folder").click();
+for (const id of ["pick-files", "pick-folder"]) $(id).onchange = async e => { await upload(e.target.files); e.target.value = ""; };
+$("viewer").querySelector("button").onclick = () => $("viewer").close();
+$("menu").onclick = () => $("menu").setAttribute("aria-expanded", document.body.classList.toggle("side"));
+$("voice-open").onclick = () => $("voice").hidden = !$("voice").hidden;
+$("voice-reset").onclick = () => { Object.assign(voice, VOICE); store.set("voice", voice); showVoice(); };
+const demo = () => { speaker.start(); speaker.feed("Hello, I am Fred. I run entirely on this computer.", true); };
+$("voice-test").onclick = demo; $("say-hello").onclick = demo;
+for (const r of document.getElementsByName("mode")) r.onchange = () => document.body.classList.toggle("coding", document.querySelector("[name=mode]:checked").value === "code");
+$("stop").onclick = () => { speaker.stop(); $("stop").disabled = true; post("/api/stop", {}).catch(() => { }); };
+$("composer").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim(); if (!t || busy) return; $("text").value = ""; send(t); };
+$("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } };
+for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); document.body.classList.toggle("drop", t === "dragover"); if (t === "drop" && e.dataTransfer.files.length) upload(e.dataTransfer.files); });
+
+async function status() {
+  const s = $("status");
+  try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, offline` : "The engine is not running"; s.className = j.engine ? "" : "bad"; }
+  catch (e) { s.textContent = e.message; s.className = "bad"; }
+}
+status(); setInterval(() => { if (!busy && !document.hidden) status(); }, 15000);
+loadProjects().catch(e => problem(e.message)); loadChats();
