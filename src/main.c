@@ -197,3 +197,27 @@ static int chat_save(Json *c) {
     return ok;
 }
 
+static int name_cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+static char **dir_names(const char *dir, int *n) {
+    char **v = NULL; int k = 0;
+    DIR *d = opendir(dir);
+    struct dirent *e;
+    while (d && (e = readdir(d))) if (e->d_name[0] != '.') { v = xrealloc(v, (size_t)(k + 1) * sizeof *v); v[k++] = xstrdup(e->d_name); }
+    if (d) closedir(d);
+    if (k) qsort(v, (size_t)k, sizeof *v, name_cmp);
+    *n = k;
+    return v;
+}
+
+static void get_projects(int fd) {
+    Buf d = { 0 }; int n;
+    buf_fmt(&d, "%s/projects", cfg.data);
+    char **v = dir_names(d.s, &n);
+    Json *a = json_arr();
+    for (int i = 0; i < n; i++) { char *r = project_root(v[i]); if (r) json_push(a, json_new_str(v[i])); free(r); free(v[i]); }
+    free(v); buf_free(&d);
+    reply_json(fd, 200, a);
+    json_free(a);
+}
+typedef struct { Json *j; long long t; } Item;
+static int newest(const void *a, const void *b) { long long x = ((const Item *)a)->t, y = ((const Item *)b)->t; return x < y ? 1 : x > y ? -1 : 0; }
