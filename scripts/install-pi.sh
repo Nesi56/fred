@@ -83,3 +83,25 @@ ExecStart=%h/.local/bin/fred-engine
 Restart=on-failure
 RestartSec=5
 
+[Install]
+WantedBy=default.target
+EOF
+cat > "$HOME/.config/systemd/user/fred.service" <<'EOF'
+[Unit]
+Description=Fred
+Wants=fred-engine.service
+
+[Service]
+EnvironmentFile=%h/.config/fred/env
+ExecStart=%h/.local/bin/fred
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+EOF
+sudo loginctl enable-linger "$USER"
+systemctl --user daemon-reload
+systemctl --user enable fred-engine fred
+systemctl --user restart fred-engine fred
+say "Done. Open http://localhost:8484 on this Pi. The model takes a little while to load the first time."
+"$HOME/.local/bin/fred-say" "Hello, I am Fred." || echo "No sound came out. Check the speaker with: aplay -l"
