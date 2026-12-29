@@ -341,3 +341,47 @@ static int on_approve(void *user, const char *tool, const Json *args, const char
     return allow;
 }
 
+static void handle_send(Req *r) {
+    Json *in = json_parse(r->body), *chat = NULL;
+    const char *text = json_str(in, "text", ""), *id = json_str(in, "chat", "");
+    char *root = NULL;
+    if (!text[strspn(text, " \t\r\n")]) { fail(r->fd, 400, "Type a message first."); goto end; }
+    if (*id && !(chat = chat_load(id))) { fail(r->fd, 404, "That chat no longer exists."); goto end; }
+    root = project_root(chat ? json_str(chat, "project", "") : json_str(in, "project", ""));
+    if (!root) { fail(r->fd, 404, "That project no longer exists."); goto end; }
+    if (pthread_mutex_trylock(&turn_lock)) { fail(r->fd, 409, "Fred is still busy with another message."); goto end; }
+    stop_flag = 0;
+    if (!chat) {
+        char nid[17];
+        random_hex(nid, 8);
+        chat = json_obj();
+        json_set_str(chat, "id", nid);
+        size_t n = strcspn(text, "\n");
+        char *title = xstrndup(text, n);
+        title[utf8_cut(title, 60)] = 0;
+        json_set_str(chat, "title", *title ? title : "Untitled");
+        free(title);
+        json_set_str(chat, "project", json_str(in, "project", ""));
+        json_set(chat, "messages", json_arr());
+    }
+    Json *msgs = json_get(chat, "messages");
+    if (!msgs || msgs->type != J_ARR) { msgs = json_arr(); json_set(chat, "messages", msgs); }
+    Buf h = { 0 };
+    buf_fmt(&h, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n%s\r\n", SAFE);
+    put(r->fd, h.s, h.n);
+    buf_free(&h);
+    Json *o = json_obj();
+    json_set_str(o, "id", json_str(chat, "id", "")); json_set_str(o, "title", json_str(chat, "title", ""));
+    on_event(&r->fd, "chat", o);
+    Turn t = { .engine = &cfg.engine, .root = root, .code = !strcmp(json_str(in, "mode", "chat"), "code"), .think = json_true(in, "think"),
+               .auto_edit = json_true(in, "auto_edit"), .stop = &stop_flag, .user = &r->fd, .event = on_event, .approve = on_approve };
+    turn_run(&t, msgs, text);
+    int saved = chat_save(chat);
+    pthread_mutex_unlock(&turn_lock);
+    if (!saved) { json_set_str(o, "text", "This chat could not be saved. Is the disk full?"); on_event(&r->fd, "error", o); }
+    on_event(&r->fd, "done", o);
+    json_free(o);
+end:
+    json_free(in); json_free(chat); free(root);
+}
+
