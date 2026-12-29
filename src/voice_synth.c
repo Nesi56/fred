@@ -127,3 +127,20 @@ static void zero_set(Zero *z, double f, double bw) {
     double e = exp(-PI * bw / VOICE_RATE), c = -e * e, b = 2 * e * cos(2 * PI * f / VOICE_RATE), a = 1 - b - c;
     z->a = 1 / a; z->b = -b / a; z->c = -c / a;
 }
+static double zero_run(Zero *z, double x) {
+    double y = z->a * x + z->b * z->x1 + z->c * z->x2;
+    z->x2 = z->x1; z->x1 = x;
+    return y;
+}
+typedef struct { double b0, a1, a2, x1, x2, y1, y2; } Band;
+static void band_set(Band *q, double f, double bw) { /* unity gain at the peak */
+    if (f > VOICE_RATE * 0.47) f = VOICE_RATE * 0.47;
+    double w = 2 * PI * f / VOICE_RATE, al = sin(w) * bw / (2 * f), n = 1 + al;
+    q->b0 = al / n; q->a1 = -2 * cos(w) / n; q->a2 = (1 - al) / n;
+}
+static double band_run(Band *q, double x) {
+    double y = q->b0 * (x - q->x2) - q->a1 * q->y1 - q->a2 * q->y2;
+    q->x2 = q->x1; q->x1 = x; q->y2 = q->y1; q->y1 = y;
+    return y;
+}
+
