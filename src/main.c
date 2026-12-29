@@ -289,6 +289,29 @@ static pthread_attr_t thread_attr;
 #define SHARE_BELOW 50000         /* tokens; a longer chat keeps the engine, because reading it again takes long */
 
 static void run_free(Run *r) { free(r->title); free(r->root); free(r->before); buf_free(&r->log); json_free(r->in); json_free(r->chat); free(r); }
+static Run *run_of_chat(const char *chat) { for (Run *r = runs; r; r = r->next) if (!r->done && !strcmp(r->chat_id, chat)) return r; return NULL; }
+/* Starts a task's place in the list, or NULL if this chat has one already. */
+static Run *run_new(const char *chat) {
+    Run *r = xmalloc(sizeof *r);
+    memset(r, 0, sizeof *r);
+    random_hex(r->id, 8);
+    if (*chat) snprintf(r->chat_id, sizeof r->chat_id, "%s", chat); else random_hex(r->chat_id, 8);
+    pthread_mutex_lock(&run_lock);
+    if (run_of_chat(r->chat_id)) { free(r); r = NULL; }
+    else {
+        int old = 0;
+        for (Run *x = runs; x; x = x->next) old += x->done;
+        Run **p = &runs;
+        while (*p) {
+            Run *x = *p;
+            if (x->done && !x->readers && old > KEEP_RUNS) { *p = x->next; run_free(x); old--; } else p = &x->next;
+        }
+        r->readers = 1; /* the caller */
+        *p = r;
+    }
+    pthread_mutex_unlock(&run_lock);
+    return r;
+}
 static int gone(int fd) {
     char c;
     ssize_t n = recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
