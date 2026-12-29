@@ -156,3 +156,20 @@ static int signed_in(const Req *r) {
     return ok;
 }
 
+/* ---- projects and chats on disk ---- */
+static int name_ok(const char *n) {
+    size_t l = strlen(n);
+    if (!l || l > 48 || n[0] == ' ' || n[l - 1] == ' ') return 0;
+    for (; *n; n++) if (!isalnum((unsigned char)*n) && !strchr(" _-", *n)) return 0;
+    return 1;
+}
+static int id_ok(const char *s) { return strlen(s) == 16 && strspn(s, "0123456789abcdef") == 16; }
+static char *project_root(const char *name) { /* NULL if there is no such project */
+    if (!name_ok(name)) return NULL;
+    Buf b = { 0 };
+    struct stat st;
+    buf_fmt(&b, "%s/projects/%s", cfg.data, name);
+    if (stat(b.s, &st) || !S_ISDIR(st.st_mode)) { buf_free(&b); return NULL; }
+    return buf_take(&b);
+}
+static char *chat_file(const char *id) { Buf b = { 0 }; buf_fmt(&b, "%s/chats/%s.json", cfg.data, id); return buf_take(&b); }
