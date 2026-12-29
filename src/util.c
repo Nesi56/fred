@@ -55,3 +55,35 @@ char *file_read(const char *path, size_t max, size_t *n) {
     return buf_take(&b);
 }
 
+int file_write(const char *path, const void *data, size_t n) {
+    Buf t = { 0 };
+    struct stat st;
+    mode_t mode = stat(path, &st) ? 0644 : st.st_mode & 0777; /* keep scripts executable */
+    buf_fmt(&t, "%s.fred-XXXXXX", path);
+    int fd = mkstemp(t.s), ok = fd >= 0;
+    const char *p = data;
+    size_t left = n;
+    while (ok && left) {
+        ssize_t w = write(fd, p, left);
+        if (w < 0 && errno == EINTR) continue;
+        if (w <= 0) ok = 0; else { p += w; left -= (size_t)w; }
+    }
+    if (fd >= 0) { if (fchmod(fd, mode)) ok = 0; if (ok && fsync(fd)) ok = 0; if (close(fd)) ok = 0; }
+    if (ok && rename(t.s, path)) ok = 0;
+    if (!ok && fd >= 0) unlink(t.s);
+    buf_free(&t);
+    return ok;
+}
+
+int make_dirs(const char *path) {
+    char *p = xstrdup(path);
+    for (char *c = p + 1; *c; c++) if (*c == '/') { *c = 0; mkdir(p, 0755); *c = '/'; }
+    mkdir(p, 0755);
+    struct stat st;
+    int ok = !stat(p, &st) && S_ISDIR(st.st_mode);
+    free(p);
+    return ok;
+}
+
+static long long now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
+
