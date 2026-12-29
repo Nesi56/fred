@@ -154,3 +154,35 @@ static void walk(const char *root, const char *rel, List *l, int depth) {
     if (dir) closedir(dir);
     buf_free(&d);
 }
+static int by_path(const void *a, const void *b) { return strcmp(((const FileInfo *)a)->path, ((const FileInfo *)b)->path); }
+FileInfo *project_files(const char *root, int *n) {
+    List l = { 0 };
+    walk(root, "", &l, 0);
+    if (l.n) qsort(l.v, (size_t)l.n, sizeof *l.v, by_path);
+    *n = l.n;
+    return l.v;
+}
+void files_free(FileInfo *f, int n) { for (int i = 0; i < n; i++) free(f[i].path); free(f); }
+
+/* ---- search ---- */
+#define TERMS 24
+#define TLEN 32
+static size_t next_term(const char **s, char *t) { /* lowercase word, camelCase split, light stemming */
+    const char *p = *s;
+    while (*p && !isalnum((unsigned char)*p) && !((unsigned char)*p & 0x80)) p++;
+    size_t n = 0;
+    int low = 0;
+    while (*p && (isalnum((unsigned char)*p) || ((unsigned char)*p & 0x80))) {
+        if (isupper((unsigned char)*p) && low) break;
+        low = islower((unsigned char)*p) != 0;
+        if (n < TLEN - 1) t[n++] = (char)tolower((unsigned char)*p);
+        p++;
+    }
+    t[n] = 0;
+    *s = p;
+    if (n > 5 && !strcmp(t + n - 3, "ing")) t[n -= 3] = 0;
+    else if (n > 4 && (!strcmp(t + n - 2, "ed") || !strcmp(t + n - 2, "es"))) t[n -= 2] = 0;
+    else if (n > 3 && t[n - 1] == 's' && t[n - 2] != 's') t[--n] = 0;
+    if (n > 3 && t[n - 1] == 'e') t[--n] = 0;
+    return n;
+}
