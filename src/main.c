@@ -221,3 +221,28 @@ static void get_projects(int fd) {
 }
 typedef struct { Json *j; long long t; } Item;
 static int newest(const void *a, const void *b) { long long x = ((const Item *)a)->t, y = ((const Item *)b)->t; return x < y ? 1 : x > y ? -1 : 0; }
+static void get_chats(int fd) {
+    Buf d = { 0 }; int n, k = 0;
+    buf_fmt(&d, "%s/chats", cfg.data);
+    char **v = dir_names(d.s, &n);
+    Item *it = xmalloc((size_t)(n + 1) * sizeof *it);
+    for (int i = 0; i < n; i++) {
+        v[i][strcspn(v[i], ".")] = 0;
+        Json *c = chat_load(v[i]);
+        if (c) {
+            Json *o = json_obj();
+            json_set_str(o, "id", v[i]);
+            json_set_str(o, "title", json_str(c, "title", "Untitled"));
+            json_set_str(o, "project", json_str(c, "project", ""));
+            it[k].t = atoll(json_str(c, "updated", "0")); it[k++].j = o;
+            json_free(c);
+        }
+        free(v[i]);
+    }
+    if (k) qsort(it, (size_t)k, sizeof *it, newest);
+    Json *a = json_arr();
+    for (int i = 0; i < k; i++) json_push(a, it[i].j);
+    reply_json(fd, 200, a);
+    json_free(a); free(it); free(v); buf_free(&d);
+}
+
