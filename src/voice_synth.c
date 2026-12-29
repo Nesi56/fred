@@ -304,3 +304,122 @@ static void silence(Synth *s, double ms) {
     for (int i = 0; i < n; i++) emit(s, 0);
 }
 
+static void render(Synth *s, Seg *seg, int n, char end) {
+    double total = 0, nucleus = 0, t0 = 0;
+    Accent *acc = calloc((size_t)(n > 0 ? n : 1), sizeof *acc);
+    if (!acc) { s->oom = 1; return; }
+    int na = 0;
+    for (int i = 0; i < n; i++) {
+        if ((seg[i].d->kind & VOWEL) && seg[i].stress == 1 && seg[i].content) {
+            acc[na].at = total + seg[i].ms * 0.4; acc[na].width = 130 + seg[i].ms * 0.4;
+            acc[na].height = na == 0 ? 0.24 : 0.17; na++;
+            nucleus = total + seg[i].ms * 0.4;
+        }
+        total += seg[i].ms;
+    }
+    const double head = s->p.head, buzz = s->p.buzz;
+    for (int i = 0; i < n && !s->oom; i++) {
+        Seg *c = &seg[i], *pr = i ? &seg[i - 1] : NULL, *nx = i + 1 < n ? &seg[i + 1] : NULL;
+        const Def *d = c->d;
+        double lt = 0, rt = 0, dummy;
+        if (pr) moves(pr, c, &dummy, &lt);
+        if (nx) moves(c, nx, &rt, &dummy);
+        if (lt + rt > c->ms && lt + rt > 0) { /* keep short segments from overshooting */
+            double k = c->ms / (lt + rt) * 0.5 + 0.5; lt *= k; rt *= k;
+        }
+        int steps = (int)(c->ms * VOICE_RATE / 1000 / STEP + 0.5);
+        if (nx || pr) if (steps < 1) steps = 1;
+        for (int j = 0; j < steps; j++) {
+            double t = (j + 0.5) * STEP * 1000.0 / VOICE_RATE, f[3], bw[3];
+            for (int k = 0; k < 3; k++) {
+                double base = c->f[k];
+                if (c->g[k] > 0) {
+                    double x = (t / c->ms - 0.22) / 0.6;
+                    x = x < 0 ? 0 : x > 1 ? 1 : x;
+                    base += (c->g[k] - c->f[k]) * (0.5 - 0.5 * cos(PI * x));
+                }
+                f[k] = base; bw[k] = d->b[k];
+                if (pr && lt > 0) f[k] += (edge(pr, c, k) - c->f[k]) * ease(t / lt);
+                if (nx && rt > 0) f[k] += (edge(c, nx, k) - (c->g[k] > 0 ? c->g[k] : c->f[k])) * ease((c->ms - t) / rt);
+                f[k] *= k ? head : sqrt(head);
+            }
+            /* source levels */
+            double av = d->av, ah = 0, af = 0;
+            const Def *shape = d;
+            if (d->kind & STOP) {
+                av = 0;
+                if (t < c->closure) av = (d->kind & VOICED) ? (!strcmp(d->name, "DX") ? 0.35 : 0.16) : 0;
+                else if (t < c->closure + c->burst) {
+                    double x = (t - c->closure) / c->burst;
+                    if (d->kind & FRIC) { af = x < 0.12 ? 1.0 : 0.85 * (1 - 0.45 * x); av = d->av; }
+                    else { af = MIX_BURST * (1 - 0.75 * x); av = (d->kind & VOICED) ? 0.25 : 0; }
+                } else { ah = 0.10; af = 0.10; }
+            } else if (d->kind & FRIC) {
+                double r = t / 25, q = (c->ms - t) / 22;
+                af = r < 1 ? 0.3 + 0.7 * r : 1;
+                if (q < 1) af *= 0.35 + 0.65 * q;
+            } else if (d->kind & ASPIR) {
+                ah = 0.34; af = 1;
+                if (pr && (pr->d->kind & VOICED)) av = 0.18;
+            } else if (c->asp > 0 && t < c->asp) {
+                av = 0; ah = MIX_BREATH;
+                bw[0] += 160;
+            } else if (openish(d)) {
+                if (!pr && t < 25) av *= 0.35 + 0.65 * t / 25;
+                if (!nx && c->ms - t < 70) av *= 0.15 + 0.85 * (c->ms - t) / 70;
+                if (!c->stress) av *= 0.88;
+            } else if (!nx && c->ms - t < 50) av *= 0.2 + 0.8 * (c->ms - t) / 50;
+
+            /* nasal coupling spreads a little into neighbours */
+            double nz = 270;
+            if (d->kind & NASAL) nz = 470;
+            else if (openish(d)) {
+                if (pr && (pr->d->kind & NASAL)) nz += 130 * ease(t / 50);
+                if (nx && (nx->d->kind & NASAL)) nz += 130 * ease((c->ms - t) / 70);
+            }
+            for (int k = 0; k < 3; k++) reso_set(&s->r[k], f[k], bw[k]);
+            reso_set(&s->np, 270, 100);
+            zero_set(&s->nz, nz, 100);
+            if (shape->nf1 > 0) {
+                double c1 = shape->nf1;
+                if (d->place == VEL) c1 = c->f[1] * head;
+                band_set(&s->n1, c1, shape->nb1);
+                if (shape->nf2 > 0) band_set(&s->n2, shape->nf2, shape->nb2);
+            }
+            double now = t0 + t, want = pitch_at(now, total, acc, na, nucleus, end, &s->p);
+            if (s->f0 <= 0) s->f0 = want;
+            s->f0 += (want - s->f0) * 0.06;
+
+            double open = 0.62 - 0.17 * buzz, tk = 0.42 - 0.34 * buzz;
+            double quick = (d->kind & STOP) ? 0.05 : 0.012; /* level smoothing */
+            for (int q = 0; q < STEP; q++) {
+                s->av += (av - s->av) * 0.015;
+                s->ah += (ah - s->ah) * 0.02;
+                s->af += (af - s->af) * quick;
+                double g = 0;
+                for (int o = 0; o < 4; o++) { /* oversampled pulse keeps pitch smooth */
+                    s->phase += s->f0 / (VOICE_RATE * 4.0);
+                    if (s->phase >= 1) s->phase -= 1;
+                    double x = s->phase / open;
+                    if (x < 1) g += 2 * x - 3 * x * x;
+                }
+                g *= 0.25;
+                s->tilt += (g - s->tilt) * (1 - tk);
+                double w = noise(s);
+                double src = s->tilt * s->av + w * s->ah * (s->phase < open ? 0.7 : 0.45);
+                double y = zero_run(&s->nz, reso_run(&s->np, src));
+                for (int k = 5; k >= 0; k--) y = reso_run(&s->r[k], y);
+                double fr = 0;
+                if (s->af > 1e-4) {
+                    double m = w * s->af * ((d->kind & VOICED) && (d->kind & FRIC) ? (s->phase < open ? 1.15 : 0.6) : 1);
+                    fr = shape->ng1 * band_run(&s->n1, m) + shape->flat * m;
+                    if (shape->nf2 > 0) fr += shape->ng2 * band_run(&s->n2, m);
+                }
+                emit(s, y * MIX_VOICE + fr * MIX_NOISE);
+            }
+        }
+        t0 += c->ms;
+    }
+    free(acc);
+}
+
