@@ -24,7 +24,7 @@
 #define MIX_BURST 1.25
 #endif
 #ifndef MIX_BREATH
-#define MIX_BREATH 0.25
+#define MIX_BREATH 0.36
 #endif
 
 enum { VOWEL = 1, STOP = 2, FRIC = 4, NASAL = 8, GLIDE = 16, VOICED = 32, ASPIR = 64 };
@@ -104,7 +104,7 @@ typedef struct {
 } Seg;
 
 VoiceParams voice_fred(void) {
-    VoiceParams p = { 200, 100, 0.55, 1.0, 0.7, 0.9 };
+    VoiceParams p = { 200, 100, 0.55, 1.05, 0.7, 0.9 };
     return p;
 }
 
@@ -219,7 +219,7 @@ static void set_durations(Seg *s, int n, double speed) {
             if (syl > 3) k *= 0.92;
             if (!s[i].stress) k *= 0.62;
             else if (s[i].stress == 2) k *= 0.85;
-            if (!s[i].content) k *= 0.75;
+            if (!s[i].content) k *= 0.88;
             if (next && !next_new) {
                 if ((next->kind & (STOP | FRIC)) && !(next->kind & VOICED)) k *= 0.78;
                 else if ((next->kind & FRIC) && (next->kind & VOICED)) k *= 1.15;
@@ -273,7 +273,7 @@ static void set_context(Seg *s, int n) {
         s[i].ms = s[i].closure + s[i].burst;
         if (!voiced && next && (next->d->kind & (VOWEL | GLIDE))) {
             int after_s = i > 0 && !strcmp(s[i - 1].d->name, "S") && !s[i].word_start;
-            double a = after_s ? 6 : (next->stress || s[i].word_start) ? 42 : 24;
+            double a = after_s ? 6 : (next->stress || s[i].word_start) ? 52 : 28;
             if (next->d->kind & GLIDE) a += after_s ? 0 : 12;
             next->asp = a; next->ms += a * 0.6;
         } else if (!voiced && !next) s[i].ms += 32; /* breath after a final stop */

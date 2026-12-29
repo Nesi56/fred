@@ -12,7 +12,7 @@ static int usage(FILE *f) {
           "  -p HZ     pitch, default 100\n"
           "  -i 0..1   inflection, 0 is a flat monotone\n"
           "  -b 0..1   buzz, 1 is the most electronic\n"
-          "  -H SCALE  voice size, above 1 is smaller, default 1\n"
+          "  -H SCALE  voice size, above 1 is smaller, default 1.05\n"
           "  -v 0..1   volume\n"
           "  -m        input is Markdown; skip code blocks\n"
           "  -P        print phonemes instead of speaking\n", f);
