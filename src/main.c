@@ -246,3 +246,28 @@ static void get_chats(int fd) {
     json_free(a); free(it); free(v); buf_free(&d);
 }
 
+static void handle_file(Req *r) {
+    char *pn = param(r, "project"), *path = param(r, "path"), *root = project_root(pn), *full = NULL;
+    int is_put = !strcmp(r->method, "PUT");
+    if (!root) { fail(r->fd, 404, "No such project."); goto end; }
+    full = project_path(root, path, is_put);
+    struct stat st;
+    if (!full || !strcmp(full, root)) fail(r->fd, 400, "That path is not allowed.");
+    else if (is_put) {
+        if (!stat(full, &st) && !S_ISREG(st.st_mode)) fail(r->fd, 400, "A folder with that name exists.");
+        else if (file_write(full, r->body, r->body_n)) done(r->fd);
+        else fail(r->fd, 500, strerror(errno));
+    } else if (!strcmp(r->method, "DELETE")) {
+        if (lstat(full, &st) || S_ISDIR(st.st_mode)) fail(r->fd, 404, "No such file.");
+        else if (unlink(full)) fail(r->fd, 500, strerror(errno));
+        else done(r->fd);
+    } else if (!strcmp(r->method, "GET")) {
+        const char *why;
+        char *t = file_text(full, &why);
+        if (t) reply(r->fd, 200, "text/plain; charset=utf-8", t, strlen(t), NULL); else fail(r->fd, 400, why);
+        free(t);
+    } else fail(r->fd, 400, "Unknown request.");
+end:
+    free(pn); free(path); free(root); free(full);
+}
+
