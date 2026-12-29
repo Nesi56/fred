@@ -29,6 +29,17 @@ The first run downloads the model and builds everything. Then Fred opens in your
 
 If your PC becomes slow, close other programs or use the smaller model with `MODEL=M ./scripts/run-on-pc.sh`. To update, run `git pull` first. While Fred is running, `python3 evals/speed.py --url http://127.0.0.1:8485` measures his speed.
 
+## Long chats
+
+Fred can use a context of 1,048,576 tokens, the most this model was made for. Each reply shows how much is used. At about nine tenths, he writes a summary of the older part and goes on from that and the newest messages. The whole chat stays on your screen and on disk, and you can open the summary in it.
+
+- **Disk:** the open chat takes about 13 KB a token, so a million needs about 20 GB free. With less, Fred uses the largest context that fits.
+- **Memory:** up to 1 GB more at a million tokens.
+- **Speed:** the longer the chat, the slower. On a four-core cloud machine, without the drafter, Fred wrote 7.3 tokens a second at 16,000 tokens, 5.7 at 262,000 and 4.0 at a million. He read new text at about 50 a second, so 300,000 tokens took 1 hour 46 minutes. He only has to read them once.
+- **Reading again:** Fred normally reads only what is new, also after a restart or another chat. He reads a chat from the start when you change mode or "Think first", after he has summed it up, and when its saved copy had to go. Copies are kept while there is disk space, for chats of up to 390,000 tokens.
+
+For quicker long chats, choose a shorter context with `FRED_CTX=131072 ./scripts/run-on-pc.sh`, or in `~/.config/fred/env` on the Pi.
+
 ## Uncensored
 
 Fred uses an abliterated model: `models/uncensored-lora.gguf` removes most of the original model's refusals. He can still refuse now and then, and he can still be wrong. Its source and licence are in [models/README.md](models/README.md).

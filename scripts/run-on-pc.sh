@@ -3,13 +3,14 @@
 # The first run needs the internet and about 20 GB of space. After that it works offline.
 #   MODEL=L ./scripts/run-on-pc.sh    the better model; MODEL=M needs less memory but makes more mistakes
 #   VISION=0 ./scripts/run-on-pc.sh   leave out the 0.6 GB that lets Fred see pictures
+#   FRED_CTX=65536 ./scripts/run-on-pc.sh   a shorter context, which stays faster in long chats
 #   FRED_LORA= ./scripts/run-on-pc.sh   use the original model, with its refusals
 # Nothing is started at boot. To remove everything: rm -r ~/.local/share/fred ~/.cache/fred
 # Your chats and projects are in ~/fred-data.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VISION=${VISION:-1}
-export FRED_PORT=${FRED_PORT:-8484} FRED_ENGINE_PORT=${FRED_ENGINE_PORT:-8485} FRED_THREADS=${FRED_THREADS:-auto} FRED_CTX=${FRED_CTX:-16384}
+export FRED_PORT=${FRED_PORT:-8484} FRED_ENGINE_PORT=${FRED_ENGINE_PORT:-8485} FRED_THREADS=${FRED_THREADS:-auto} FRED_CTX=${FRED_CTX:-1048576}
 
 MODEL=${MODEL:-L}
 . scripts/lib.sh
@@ -60,6 +61,7 @@ until curl -fs -o /dev/null "http://127.0.0.1:$FRED_ENGINE_PORT/v1/models"; do
   kill -0 "$engine" 2>/dev/null || { tail -n 15 "$log" >&2; die "The engine stopped. Its messages are above and in $log."; }
   sleep 1
 done
+grep "not enough free disk space" "$log" || true
 ./fred &
 fred=$!
 sleep 1
