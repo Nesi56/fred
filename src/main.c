@@ -26,8 +26,9 @@
 
 #define MAX_BODY (64u << 20)
 #define MAX_CLIENTS 48
+#define MIN_CTX 8192
 
-extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[];
+extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[], ui_import_start[], ui_import_end[];
 
 static struct {
     char *data, *host, *port, *token; /* token is NULL when only this machine can connect */
@@ -183,10 +184,10 @@ static Json *chat_load(const char *id) {
     free(s); free(f);
     return j;
 }
-static int chat_save(Json *c) {
-    char when[32];
-    snprintf(when, sizeof when, "%lld", (long long)time(NULL));
-    json_set_str(c, "updated", when);
+static int chat_save(Json *c, long long when) {
+    char w[32];
+    snprintf(w, sizeof w, "%lld", when);
+    json_set_str(c, "updated", w);
     Buf b = { 0 };
     json_write(&b, c);
     char *f = chat_file(json_str(c, "id", "0"));
@@ -221,12 +222,21 @@ static void get_projects(int fd) {
 }
 typedef struct { Json *j; long long t; } Item;
 static int newest(const void *a, const void *b) { long long x = ((const Item *)a)->t, y = ((const Item *)b)->t; return x < y ? 1 : x > y ? -1 : 0; }
+/* The list needs three facts from each chat. They are remembered, because
+ * there may be hundreds of chats and some are large. */
+typedef struct { char id[17]; struct timespec changed; off_t size; Json *facts; } Known;
 static void get_chats(int fd) {
-    Buf d = { 0 }; int n, k = 0;
+    static Known *known;
+    static int nknown;
+    static pthread_mutex_t list_lock = PTHREAD_MUTEX_INITIALIZER;
+    Buf d = { 0 }; int n, k = 0, old = 0;
     buf_fmt(&d, "%s/chats", cfg.data);
     char **v = dir_names(d.s, &n);
     Item *it = xmalloc((size_t)(n + 1) * sizeof *it);
-    for (int i = 0; i < n; i++) {
+    Known *now = xmalloc((size_t)(n + 1) * sizeof *now);
+    pthread_mutex_lock(&list_lock);
+    for (int i = 0; i < n; i++) { /* both lists are in order of id */
+        struct stat st;
         v[i][strcspn(v[i], ".")] = 0;
         Json *c = chat_load(v[i]);
         if (c) {
