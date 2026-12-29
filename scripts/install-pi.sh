@@ -55,3 +55,31 @@ fetch() { # resumes if interrupted, then checks the published SHA-256
 }
 fetch "$WEIGHTS"; fetch "$PLE"; fetch "$DRAFT"
 
+if [ ! -f "$CONF" ]; then
+  cat > "$CONF" <<EOF
+# Fred's settings. After a change: systemctl --user restart fred-engine fred
+FRED_MODEL=$WEIGHTS
+# Your trained or abliterated change, a file in $SHARE (leave empty for the original model)
+FRED_LORA=
+# Speculative drafting: faster on the original model. Try 0 if a LoRA makes replies slower.
+FRED_DRAFT=1
+# Tokens of conversation the model can see. Larger uses more memory.
+FRED_CTX=32768
+# 127.0.0.1 is this Pi only. 0.0.0.0 lets other devices on your network in, with a key.
+FRED_HOST=127.0.0.1
+FRED_PORT=8484
+FRED_ENGINE_PORT=8080
+EOF
+else sed -i "s/^FRED_MODEL=.*/FRED_MODEL=$WEIGHTS/" "$CONF"; fi
+
+install -m 755 scripts/fred-engine "$HOME/.local/bin/fred-engine"
+cat > "$HOME/.config/systemd/user/fred-engine.service" <<'EOF'
+[Unit]
+Description=Fred's language model
+
+[Service]
+EnvironmentFile=%h/.config/fred/env
+ExecStart=%h/.local/bin/fred-engine
+Restart=on-failure
+RestartSec=5
+
