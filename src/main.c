@@ -419,6 +419,46 @@ end:
     json_free(in); json_free(chat); free(root);
 }
 
+/* A chat from another assistant, already read by the browser (ui/import.js). */
+static void handle_import(Req *r) {
+    Json *in = json_parse(r->body), *msgs = json_arr(), **tail = &msgs->child, *list = json_get(in, "messages");
+    const char *id = json_str(in, "id", ""), *project = json_str(in, "project", "");
+    char *root = project_root(project), *file = NULL;
+    int asked = 0;
+    for (const Json *m = list && list->type == J_ARR ? list->child : NULL; m; m = m->next) {
+        const char *role = json_str(m, "role", ""), *text = json_str(m, "content", "");
+        int user = !strcmp(role, "user");
+        if ((!user && strcmp(role, "assistant")) || !*text) continue;
+        Json *o = json_obj();
+        json_set_str(o, "role", role);
+        json_set_str(o, "content", text);
+        const char *show = json_str(m, "display", ""), *think = json_str(m, "thinking", "");
+        if (user && *show) json_set_str(o, "display", show);
+        if (!user && *think) json_set_str(o, "thinking", think);
+        asked += user;
+        *tail = o; tail = &o->next;
+    }
+    if (!root) fail(r->fd, 404, "No such project.");
+    else if (!id_ok(id) || !asked) fail(r->fd, 400, "There is no conversation in that.");
+    else if (!access(file = chat_file(id), F_OK)) fail(r->fd, 409, "That chat is already here.");
+    else {
+        Json *c = json_obj();
+        const char *t = json_str(in, "title", "");
+        char *title = xstrndup(t, utf8_cut(t, 120));
+        json_set_str(c, "id", id);
+        json_set_str(c, "title", *title ? title : "Untitled");
+        json_set_str(c, "project", project);
+        json_set_str(c, "source", json_str(in, "source", "another assistant"));
+        json_set(c, "messages", msgs); msgs = NULL;
+        free(title);
+        double when = json_num(in, "updated", 0), now = (double)time(NULL);
+        if (chat_save(c, (long long)(when > 0 && when < now ? when : now))) done(r->fd);
+        else fail(r->fd, 500, "This chat could not be saved. Is the disk full?");
+        json_free(c);
+    }
+    free(file); free(root); json_free(msgs); json_free(in);
+}
+
 }
 
 static void handle_speak(Req *r) {
