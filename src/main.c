@@ -36,13 +36,6 @@ static struct {
 } cfg;
 static int clients;
 
-/* One reply at a time: the engine has one set of weights in one small memory. */
-static pthread_mutex_t turn_lock = PTHREAD_MUTEX_INITIALIZER;
-static volatile int stop_flag;
-static pthread_mutex_t ask_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t ask_cond = PTHREAD_COND_INITIALIZER;
-static char ask_id[33];
-static int ask_answer; /* 0 waiting, 1 allow, 2 refuse */
 static pthread_mutex_t file_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void random_hex(char *out, size_t bytes) {
