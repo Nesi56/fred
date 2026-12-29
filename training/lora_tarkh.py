@@ -48,3 +48,34 @@ class Safetensors:
         else: sys.exit(f"{k} is stored as {d}. Use the full-precision (bf16) model, not a quantized one.")
         return x.reshape(s)
 
+# ---- low-rank algebra: a change is B @ A, with A (rank, in) and B (out, rank) ----
+def low_rank(delta, rank, energy, seed=0):
+    """Best approximation of delta, and the share of its energy that is kept."""
+    d = delta.astype(np.float32); total = float((d.astype(np.float64) ** 2).sum())
+    k = min(rank + 16, *d.shape); rng = np.random.default_rng(seed)
+    q = np.linalg.qr(d @ rng.standard_normal((d.shape[1], k), np.float32))[0]
+    for _ in range(3): q = np.linalg.qr(d @ np.linalg.qr(d.T @ q)[0])[0]
+    u, s, vt = np.linalg.svd(q.T @ d, full_matrices=False)
+    kept = np.cumsum(s.astype(np.float64) ** 2) / total
+    r = min(rank, int(np.searchsorted(kept, energy)) + 1, len(s)); root = np.sqrt(s[:r])
+    return (root[:, None] * vt[:r]), (q @ u[:, :r]) * root, float(kept[r - 1])
+
+def squeeze(a, b, rank):
+    """Shrink an exact B @ A to at most rank."""
+    if a.shape[0] <= rank: return a, b, 1.0
+    qa, ra = np.linalg.qr(a.T.astype(np.float64)); qb, rb = np.linalg.qr(b.astype(np.float64))
+    u, s, vt = np.linalg.svd(rb @ ra.T); root = np.sqrt(s[:rank])
+    return (root[:, None] * (vt[:rank] @ qa.T)).astype(np.float32), ((qb @ u[:, :rank]) * root).astype(np.float32), float((s[:rank] ** 2).sum() / max((s ** 2).sum(), 1e-300))
+
+# ---- GGUF ----
+def q8(x):
+    """Rows of float32 to Q8_0 blocks: a half-float scale and 32 bytes."""
+    b = x.reshape(-1, 32).astype(np.float32); scale = np.abs(b).max(1) / 127
+    inv = np.divide(1, scale, out=np.zeros_like(scale), where=scale > 0)
+    out = np.zeros(len(b), np.dtype([("d", "<f2"), ("q", "i1", 32)]))
+    out["d"] = scale; out["q"] = np.clip(np.rint(b * inv[:, None]), -127, 127)
+    return out.tobytes()
+def un_q8(raw, shape):
+    b = np.frombuffer(raw, np.dtype([("d", "<f2"), ("q", "i1", 32)]))
+    return (b["q"].astype(np.float32) * b["d"].astype(np.float32)[:, None]).reshape(shape)
+
