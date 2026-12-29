@@ -354,3 +354,47 @@ static void say_ordinal(PhoneList *l, int n) { /* 1..99 */
     else { say_word(l, TENS[n / 10]); say_word(l, O[n % 10]); }
 }
 
+/* Reads a number at p; returns the first character after it. */
+static const char *say_number(PhoneList *l, const char *p) {
+    char d[64]; int n = 0, commas = 0;
+    int money = p[0] == '$';
+    if (money) p++;
+    for (;;) {
+        if (isdigit((unsigned char)*p)) { if (n < 63) d[n++] = *p; p++; }
+        else if (*p == ',' && isdigit((unsigned char)p[1]) && isdigit((unsigned char)p[2]) && isdigit((unsigned char)p[3]) && !isdigit((unsigned char)p[4])) { commas = 1; p++; }
+        else break;
+    }
+    d[n] = 0;
+    if (money) {
+        char c[3] = "";
+        say_int(l, d);
+        if (*p == '.' && isdigit((unsigned char)p[1]) && isdigit((unsigned char)p[2]) && !isdigit((unsigned char)p[3])) { c[0] = p[1]; c[1] = p[2]; c[2] = 0; p += 3; }
+        say_word(l, !strcmp(d, "1") ? "dollar" : "dollars");
+        if (atoi(c)) { say_word(l, "and"); say_small(l, atoi(c)); say_word(l, "cents"); }
+        return p;
+    }
+    if (*p == ':' && n <= 2 && isdigit((unsigned char)p[1]) && isdigit((unsigned char)p[2]) && !isdigit((unsigned char)p[3])) {
+        int m = (p[1] - '0') * 10 + p[2] - '0';
+        say_int(l, d);
+        if (m && m < 10) say_word(l, "o");
+        if (m) say_small(l, m);
+        return p + 3;
+    }
+    if (n <= 2 && n && (!strncmp(p, "st", 2) || !strncmp(p, "nd", 2) || !strncmp(p, "rd", 2) || !strncmp(p, "th", 2)) && !isalpha((unsigned char)p[2])) {
+        say_ordinal(l, atoi(d)); return p + 2;
+    }
+    int y = n == 4 && !commas ? atoi(d) : 0;
+    if (y >= 1100 && y < 2100 && y / 100 != 20 && *p != '.') say_year(l, y);
+    else if (y >= 2010 && y < 2100 && *p != '.') say_year(l, y);
+    else say_int(l, d);
+    while (*p == '.' && isdigit((unsigned char)p[1])) { /* decimals and versions */
+        char f[64]; int k = 0;
+        p++;
+        while (isdigit((unsigned char)*p)) { if (k < 63) f[k++] = *p; p++; }
+        f[k] = 0;
+        say_word(l, "point"); say_digits(l, f);
+    }
+    if (*p == '%') { say_word(l, "percent"); p++; }
+    return p;
+}
+
