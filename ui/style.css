@@ -79,3 +79,20 @@ body:not(.coding) .code-only { display: none; }
 .switch span { display: block; padding: 4px 12px; cursor: pointer; }
 .switch input:checked + span { background: var(--ink); color: var(--paper); }
 .switch input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: -3px; }
+#voice { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 10px; font-size: 14px; }
+#voice label { display: flex; align-items: center; gap: 6px; }
+#voice input { accent-color: var(--ink); width: 120px; }
+#voice output { min-width: 34px; font-variant-numeric: tabular-nums; }
+.hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+dialog { border: 1.5px solid var(--line); border-radius: 4px; padding: 0; width: min(820px, 94vw); background: var(--paper); color: var(--ink); }
+dialog::backdrop { background: rgb(0 0 0 / .4); }
+dialog pre { padding: 12px; height: 70vh; white-space: pre-wrap; }
+body.drop main { outline: 3px dashed var(--focus); outline-offset: -8px; }
+@media (max-width: 760px) {
+  body { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); padding: 6px; gap: 6px; height: 100dvh; }
+  #menu { display: block; }
+  aside { display: none; }
+  body.side aside { display: flex; }
+  body.side main { display: none; }
+  .msg.user { margin-left: 4%; }
+}
