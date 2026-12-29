@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Runs Fred on a Linux PC, to try him before the Raspberry Pi. Ctrl+C stops him.
+# The first run needs the internet and about 20 GB of space. After that it works offline.
+#   MODEL=L ./scripts/run-on-pc.sh    the better model; MODEL=M needs less memory but makes more mistakes
+#   VISION=0 ./scripts/run-on-pc.sh   leave out the 0.6 GB that lets Fred see pictures
+# Nothing is started at boot. To remove everything: rm -r ~/.local/share/fred ~/.cache/fred
+# Your chats and projects are in ~/fred-data.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+VISION=${VISION:-1}
+export FRED_PORT=${FRED_PORT:-8484} FRED_ENGINE_PORT=${FRED_ENGINE_PORT:-8485} FRED_THREADS=${FRED_THREADS:-auto} FRED_CTX=${FRED_CTX:-16384}
+
+MODEL=${MODEL:-L}
+. scripts/lib.sh
+
+[ "$(uname -s)" = Linux ] || die "This script is for Linux."
+[ "$(id -u)" != 0 ] || die "Run this as your normal user. It asks for sudo when it needs it."
+case $(uname -m) in
+  x86_64) for f in avx2 fma; do grep -qw "$f" /proc/cpuinfo || die "This processor is too old for the model (it has no ${f^^})."; done;;
+  aarch64) ;;
+  *) die "This needs a 64-bit Intel, AMD or ARM processor.";;
+esac
+check_space
+
+missing=()
+for c in g++ make git curl pdftotext unzip; do command -v "$c" >/dev/null || missing+=("$c"); done
+if [ ${#missing[@]} -gt 0 ]; then
+  say "Missing: ${missing[*]}. Installing them with your package manager, which asks for your password."
+  if command -v apt-get >/dev/null; then sudo apt-get update -q; sudo apt-get install -y build-essential git curl poppler-utils unzip
+  elif command -v dnf >/dev/null; then sudo dnf install -y gcc gcc-c++ make git curl poppler-utils unzip
+  elif command -v pacman >/dev/null; then sudo pacman -S --needed base-devel git curl poppler unzip
+  elif command -v zypper >/dev/null; then sudo zypper install -y gcc gcc-c++ make git curl poppler-tools unzip
+  else die "Install these yourself, then run this again."; fi
+fi
+
+for p in "$FRED_PORT" "$FRED_ENGINE_PORT"; do
+  if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then die "Port $p is in use. Is Fred already running? Set FRED_PORT and FRED_ENGINE_PORT to use other ports."; fi
+done
+
+say "Building Fred"
+make
+build_engine
+get_model
+
+export FRED_MODEL=$WEIGHTS FRED_VISION=$VISION
+log=$SHARE/engine.log
+engine='' fred=''
+# shellcheck disable=SC2317,SC2329
+stop() { trap - EXIT INT TERM; for p in $fred $engine; do kill "$p" 2>/dev/null || true; done; wait 2>/dev/null || true; echo; echo "Fred has stopped."; }
+trap stop EXIT
+trap 'exit 130' INT TERM
+
+free=$(awk '/^MemAvailable/ { printf "%d", $2 / 1048576 }' /proc/meminfo)
+if [ "$free" -lt 10 ]; then say "Only $free GB of memory is free, so Fred may be slow. Close other programs, or try MODEL=M."; fi
+say "Loading the model. The first time takes a few minutes."
+bash scripts/fred-engine > "$log" 2>&1 &
+engine=$!
+until curl -fs -o /dev/null "http://127.0.0.1:$FRED_ENGINE_PORT/v1/models"; do
+  kill -0 "$engine" 2>/dev/null || { tail -n 15 "$log" >&2; die "The engine stopped. Its messages are above and in $log."; }
+  sleep 1
+done
+./fred &
+fred=$!
+sleep 1
+kill -0 "$fred" 2>/dev/null || die "Fred did not start."
+echo "Press Ctrl+C here to stop him."
+if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null; then setsid -f xdg-open "http://localhost:$FRED_PORT" >/dev/null 2>&1 || true; fi
+wait -n "$engine" "$fred" || true
+tail -n 5 "$log" >&2
+die "Fred stopped by himself. The engine's messages are in $log."
