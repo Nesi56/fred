@@ -466,3 +466,63 @@ static char *to_ascii(const char *s) {
     return b.s;
 }
 
+void text_to_phones(const char *utf8, PhoneList *l) {
+    char *t = to_ascii(utf8 ? utf8 : "");
+    if (!t) return;
+    const char *p = t;
+    while (*p) {
+        unsigned char c = (unsigned char)*p;
+        char prev = p > t ? p[-1] : ' ', next = p[1];
+        if (!strncmp(p, "e.g.", 4)) { say_word(l, "for"); say_word(l, "example"); p += 4; continue; }
+        if (!strncmp(p, "i.e.", 4)) { say_word(l, "that"); say_word(l, "is"); p += 4; continue; }
+        if (!strncmp(p, "http://", 7) || !strncmp(p, "https://", 8)) {
+            while (*p && !isspace((unsigned char)*p) && *p != ')') p++;
+            say_word(l, "link"); continue;
+        }
+        if (isalpha(c)) {
+            const char *s = p;
+            while (isalpha((unsigned char)*p) || (*p == '\'' && isalpha((unsigned char)p[1]))) p++;
+            say_token(l, s, (size_t)(p - s));
+            if (*p == '.' && isspace((unsigned char)p[1]) && ((p - s == 2 && (!strncasecmp(s, "mr", 2) || !strncasecmp(s, "dr", 2) || !strncasecmp(s, "vs", 2))) || (p - s == 3 && !strncasecmp(s, "mrs", 3)))) p++;
+            continue;
+        }
+        if (isdigit(c) || (c == '$' && isdigit((unsigned char)next))) { p = say_number(l, p); continue; }
+        int in = isalnum((unsigned char)prev) && isalnum((unsigned char)next);
+        const char *w = NULL;
+        switch (c) {
+        case '.':
+            if (in) w = "dot";
+            else if (isalpha((unsigned char)next) && isspace((unsigned char)prev)) w = "dot"; /* .bashrc */
+            else clause(l, '.');
+            break;
+        case '?': clause(l, '?'); break;
+        case '!': clause(l, '!'); break;
+        case ',': case ';': case '(': case ')': clause(l, ','); break;
+        case ':': if (next == ':' ) p++; else clause(l, ','); break;
+        case '\n': { const char *q = p + 1; while (*q == ' ' || *q == '\t') q++; if (*q == '\n' || !*q) clause(l, '.'); else if (!isalnum((unsigned char)*q) || isupper((unsigned char)*q)) clause(l, ','); break; }
+        case '-':
+            if (next == '-' && isalpha((unsigned char)p[2])) { say_word(l, "dash"); w = "dash"; p++; }
+            else if (next == '>') { w = "arrow"; p++; }
+            else if (isdigit((unsigned char)next) && !isalnum((unsigned char)prev)) w = "minus";
+            else if (isspace((unsigned char)prev) && isspace((unsigned char)next)) clause(l, ',');
+            else if (isspace((unsigned char)prev) && isalpha((unsigned char)next)) w = "dash";
+            break;
+        case '/': if (isalnum((unsigned char)next) || isalnum((unsigned char)prev)) w = "slash"; break;
+        case '\\': if (isalnum((unsigned char)next)) w = "backslash"; break;
+        case '+': if (next == '+') { say_word(l, "plus"); p++; } w = "plus"; break;
+        case '=': if (next == '=') { say_word(l, "equals"); p++; } w = "equals"; break;
+        case '&': if (next == '&') p++; w = "and"; break;
+        case '@': w = "at"; break;
+        case '%': w = "percent"; break;
+        case '<': say_word(l, "less"); w = "than"; break;
+        case '>': say_word(l, "greater"); w = "than"; break;
+        case '#': if (isdigit((unsigned char)next)) w = "number"; else if (toupper((unsigned char)prev) == 'C') w = "sharp"; break;
+        default: break;
+        }
+        if (w) say_word(l, w);
+        p++;
+    }
+    clause(l, '.');
+    free(t);
+}
+
