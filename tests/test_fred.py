@@ -248,6 +248,28 @@ class TestCompact(Server):
         Engine.ctx, Engine.seen = 32768, []
         ev = self.send("and now?", chat=chat)
         self.assertNotIn("error", [k for k, d in ev], ev); self.assertGreater(len(self.summaries()), 1); self.assertEqual(Engine.seen[-1]["messages"][-1]["content"], "and now?")
+    def test_in_the_middle_of_a_task(self):
+        (self.home / "big.txt").write_text("".join(f"line {i} of a long file\n" for i in range(9000)))
+        Engine.count = dense; step = [0]
+        def play(r):
+            if "write a summary" in str(r["messages"][-1]["content"]): Engine.script = ["Read some of big.txt."]
+            elif step[0] < 12: Engine.script = [[("read_file", {"path": "big.txt", "start": 1 + 200 * step[0]})]]; step[0] += 1
+            else: Engine.script = ["All read."]
+            return dense(r)
+        Engine.count = play
+        ev = self.send("Read all of the big file", mode="code")
+        self.assertNotIn("error", [k for k, d in ev], ev[-3:]); self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "All read."); self.assertTrue(self.summaries())
+        for r in Engine.seen: # every result follows its call, and the question is never lost
+            m = [x for x in r["messages"] if x["role"] != "system"]
+            self.assertEqual(m[0]["role"], "user"); self.assertIn("Read all of the big file", m[0]["content"])
+            for a, b in zip(m, m[1:]): self.assertTrue(b["role"] != "tool" or a.get("tool_calls") or a["role"] == "tool")
+    def test_too_long_to_read_at_all(self):
+        ev = self.send("q" * 300000)
+        self.assertIn("longer than Fred can read", [d for k, d in ev if k == "error"][0]["text"])
+    def test_useless_summary_does_not_end_the_chat(self):
+        Engine.script = ["ok", "ok", "", "", " ", "", "still here"]; chat = ""
+        for i in range(3): ev = self.send(f"{i} " + "x" * 30000, chat=chat); chat = ev[0][1]["id"]
+        self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "still here"); self.assertIn("could not be summed up", Engine.seen[-1]["messages"][0]["content"])
 
 class TestVision(Server):
     def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
@@ -311,7 +333,7 @@ class TestSafety(Server):
                     b"POST /api/send HTTP/1.1\r\nHost: localhost\r\nX-Fred: 1\r\nContent-Length: 9\r\n\r\n[[[[[[[[["):
             with socket.create_connection(("127.0.0.1", self.port), 5) as s: s.sendall(raw); self.assertRegex(s.recv(100), rb"HTTP/1.1 4\d\d")
         self.assertEqual(self.req("POST", "/api/send", "[" * 100000)[0], 400)
-        self.assertEqual(self.req("GET", "/api/status")[1], {"engine": True, "vision": True, "model": "test-model"})
+        self.assertEqual(self.req("GET", "/api/status")[1], {"engine": True, "vision": True, "model": "test-model", "context": 32768})
     def test_speak(self):
         s, b, r = self.req("POST", "/api/speak", {"text": "# Hi\n```\nsecret code\n```\nDone."}, raw=True)
         w = wave.open(io.BytesIO(b)); self.assertEqual((s, w.getframerate(), w.getnchannels()), (200, 22050, 1)); self.assertLess(w.getnframes() / 22050, 2.5)
