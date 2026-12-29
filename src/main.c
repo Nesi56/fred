@@ -73,3 +73,22 @@ static void reply_json(int fd, int code, const Json *j) { Buf b = { 0 }; json_wr
 static void fail(int fd, int code, const char *msg) { Json *j = json_obj(); json_set_str(j, "error", msg); reply_json(fd, code, j); json_free(j); }
 static void done(int fd) { reply(fd, 200, "application/json", "{\"ok\":true}", 11, NULL); }
 
+static char *url_decode(const char *s, size_t n) {
+    char *o = xmalloc(n + 1); size_t k = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] == '%' && i + 2 < n && isxdigit((unsigned char)s[i + 1]) && isxdigit((unsigned char)s[i + 2])) { char h[3] = { s[i + 1], s[i + 2], 0 }; o[k++] = (char)strtol(h, NULL, 16); i += 2; }
+        else o[k++] = s[i] == '+' ? ' ' : s[i];
+    }
+    o[k] = 0;
+    return o;
+}
+static char *param(const Req *r, const char *name) { /* never NULL */
+    size_t nl = strlen(name);
+    for (const char *p = r->query ? r->query : ""; *p;) {
+        size_t n = strcspn(p, "&");
+        if (n > nl && !strncmp(p, name, nl) && p[nl] == '=') return url_decode(p + nl + 1, n - nl - 1);
+        p += n; if (*p) p++;
+    }
+    return xstrdup("");
+}
+
