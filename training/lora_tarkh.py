@@ -172,3 +172,32 @@ def extract(base_dir, new_dir, rank, energy, floor, partial):
         sys.exit("\nNothing written: this model cannot be carried faithfully as a LoRA. Try another abliterated model, or\n--partial to write what fits. If you use --partial, measure the result with evals/run.py.")
     return pairs
 
+def merge(items, rank):
+    pairs = {}
+    for it in items:
+        path, _, scale = it.rpartition("=") if re.search(r"=[-\d.]+$", it) else (it, "", "1")
+        for n, (a, b) in read_gguf(path).items():
+            b = b * np.float32(scale)
+            if n in pairs:
+                if pairs[n][0].shape[1] != a.shape[1] or pairs[n][1].shape[0] != b.shape[0]: sys.exit(f"{path}: {n} has a different size.")
+                a, b = np.vstack([pairs[n][0], a]), np.hstack([pairs[n][1], b])
+            pairs[n] = (a, b)
+    for n, (a, b) in pairs.items():
+        a, b, kept = squeeze(a, b, rank); pairs[n] = (a, b)
+        if kept < 0.99: print(f"{n}: merged change reduced to rank {rank}, keeping {kept:.1%}")
+    return pairs
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); c = p.add_subparsers(dest="cmd", required=True)
+    for name, args in (("convert", ["adapter"]), ("extract", ["base", "changed"]), ("merge", ["files"])):
+        q = c.add_parser(name)
+        for a in args: q.add_argument(a, **({"nargs": "+"} if a == "files" else {}))
+        q.add_argument("-o", "--out", required=True); q.add_argument("--rank", type=int, default=16 if name == "extract" else MAX_RANK)
+        if name == "extract":
+            q.add_argument("--energy", type=float, default=0.995, help="stop adding rank once this much of a change is kept")
+            q.add_argument("--floor", type=float, default=0.9, help="refuse when less than this is kept"); q.add_argument("--partial", action="store_true")
+    a = p.parse_args()
+    if not 1 <= a.rank <= MAX_RANK: sys.exit(f"--rank must be 1 to {MAX_RANK}, which is Tarkh's limit.")
+    write_gguf(a.out, convert(a.adapter, a.rank) if a.cmd == "convert" else merge(a.files, a.rank) if a.cmd == "merge" else extract(a.base, a.changed, a.rank, a.energy, a.floor, a.partial))
+
+if __name__ == "__main__": main()
