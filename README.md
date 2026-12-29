@@ -11,13 +11,13 @@ Start Date: July 27th 2025
 
 Fred runs offline on a Raspberry Pi 5 (16 GB) and has three parts:
 
-- **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint). In Code mode it can search, edit and run things in the project folder.
+- **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint) and show it pictures. In Code mode it can search, edit and run things in the project folder.
 - **The voice**, in C: a speech synthesizer written from scratch in the style of the classic Macintosh "Fred" voice. No samples, no downloads, no services. It is an original imitation and does not sound identical to Apple's.
 - **The model**: Qwen4-35B-A3B, run by the [Tarkh](https://github.com/RubenTorney/tarkh) engine v2.4.3, with your own training or an abliterated variant added as a small LoRA file.
 
 ## Install on the Pi
 
-You need 64-bit Raspberry Pi OS, about 20 GB of free space, and the internet for this step only.
+You need 64-bit Raspberry Pi OS, about 21 GB of free space, and the internet for this step only.
 
 ```bash
 ./scripts/install-pi.sh
@@ -40,6 +40,16 @@ echo performance | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governo
 ```
 
 `FRED_DRAFT_CONF` in `~/.config/fred/env` sets how sure the drafter must be before it guesses ahead (0.5 unless you set it). It changes the speed, not the answers. Restart the engine after a change and measure again.
+
+### Pictures
+
+Click "Add picture", or paste or drop one on the message box. Fred can also open pictures in the project (PNG, JPEG, GIF, BMP): name the file in your question. Pictures you add are saved in the project's `pictures` folder.
+
+- A picture takes much longer to read than text. Follow-up questions about it are quick.
+- **Fred can misread small print**, including addresses and port numbers. In our tests with a terminal screenshot, cropping to the table got it right most often. When numbers matter, paste the text instead.
+- For full screenshots, `FRED_PICTURE_PIXELS=1048576` in `~/.config/fred/env` reads small print better, but takes about twice as long. `FRED_VISION=0` turns pictures off.
+
+This uses 0.6 GB of disk. `VISION=0 ./scripts/install-pi.sh` leaves it out. The installer makes a small change to Tarkh, `scripts/tarkh-pictures.patch`, so that it does not work through the same picture again for every reply. That patch is under Tarkh's licence, AGPL-3.0.
 
 ### What Fred may do
 
