@@ -167,3 +167,18 @@ static void emit(Synth *s, double x) {
     s->out[s->n++] = (int16_t)(x * 32767);
 }
 
+static double ease(double x) { /* 1 at the boundary, 0 once the move is done */
+    if (x >= 1) return 0;
+    if (x <= 0) return 1;
+    return 0.5 + 0.5 * cos(PI * x);
+}
+
+/* How far consonant c lets vowel formant k pull the boundary value. */
+static double pull(const Def *c, int k) {
+    if (c->kind & GLIDE) return k == 0 ? 0.35 : 0.30;
+    if (k == 0) return (c->kind & (STOP | NASAL)) ? 0.45 : 0.35;
+    if (c->place == LAB) return k == 1 ? 0.62 : 0.55;
+    if (c->place == VEL) return 0.55;
+    if (c->place == PAL) return 0.35;
+    return k == 1 ? 0.42 : 0.55;
+}
