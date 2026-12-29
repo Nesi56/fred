@@ -459,6 +459,33 @@ static void handle_import(Req *r) {
     free(file); free(root); json_free(msgs); json_free(in);
 }
 
+/* ---- settings that can be changed in the browser ---- */
+static char *settings_file(void) { Buf b = { 0 }; buf_fmt(&b, "%s/settings.json", cfg.data); return buf_take(&b); }
+static int as_context(double n) { return n <= 0 ? 0 : n < MIN_CTX ? MIN_CTX : n > 1 << 30 ? 1 << 30 : (int)n; }
+static void settings_load(void) {
+    char *f = settings_file(), *s = file_read(f, 65536, NULL);
+    Json *j = s ? json_parse(s) : NULL;
+    cfg.engine.want = as_context(json_num(j, "context", 0));
+    json_free(j); free(s); free(f);
+}
+static void handle_settings(Req *r) {
+    Json *in = json_parse(r->body), *n = json_get(in, "context");
+    if (!n || n->type != J_NUM) fail(r->fd, 400, "The context must be a number of tokens.");
+    else {
+        Json *o = json_obj();
+        Buf b = { 0 };
+        char *f = settings_file();
+        int want = as_context(n->num);
+        json_set_num(o, "context", want);
+        json_write(&b, o);
+        pthread_mutex_lock(&file_lock);
+        int ok = file_write(f, b.s, b.n);
+        pthread_mutex_unlock(&file_lock);
+        cfg.engine.want = want; /* from the next message on */
+        if (ok) done(r->fd); else fail(r->fd, 500, "The setting could not be saved, so it lasts until Fred stops.");
+        json_free(o); buf_free(&b); free(f);
+    }
+    json_free(in);
 }
 
 static void handle_speak(Req *r) {
@@ -493,16 +520,19 @@ static void route(Req *r) {
     if (get && !strcmp(p, "/")) { reply(r->fd, 200, "text/html; charset=utf-8", ui_html_start, (size_t)(ui_html_end - ui_html_start), NULL); return; }
     if (get && !strcmp(p, "/style.css")) { reply(r->fd, 200, "text/css; charset=utf-8", ui_css_start, (size_t)(ui_css_end - ui_css_start), NULL); return; }
     if (get && !strcmp(p, "/app.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_js_start, (size_t)(ui_js_end - ui_js_start), NULL); return; }
+    if (get && !strcmp(p, "/import.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_import_start, (size_t)(ui_import_end - ui_import_start), NULL); return; }
     if (!get && !r->ours) { fail(r->fd, 403, "Missing X-Fred header."); return; }
 
     if (get && !strcmp(p, "/api/status")) {
         char m[128];
         Json *o = json_obj();
-        int vision, ctx;
-        json_set(o, "engine", json_parse(engine_alive(&cfg.engine, m, sizeof m, &vision, &ctx) ? "true" : "false"));
+        int vision, ctx, most;
+        json_set(o, "engine", json_parse(engine_alive(&cfg.engine, m, sizeof m, &vision, &ctx, &most) ? "true" : "false"));
         json_set(o, "vision", json_parse(vision ? "true" : "false"));
         json_set_str(o, "model", m);
         json_set_num(o, "context", ctx);
+        json_set_num(o, "context_most", most);
+        json_set_num(o, "compact_at", compact_at(ctx, cfg.engine.max_tokens));
         reply_json(r->fd, 200, o);
         json_free(o);
     } else if (get && !strcmp(p, "/api/projects")) get_projects(r->fd);
@@ -520,11 +550,13 @@ static void route(Req *r) {
     else if (get && !strcmp(p, "/api/chats")) get_chats(r->fd);
     else if (!strcmp(p, "/api/chat")) {
         char *id = param(r, "id");
-        if (get) { Json *c = chat_load(id); if (c) reply_json(r->fd, 200, c); else fail(r->fd, 404, "No such chat."); json_free(c); }
+        if (get) { Json *c = chat_load(id); if (c) { json_set_num(c, "used", chat_tokens(json_get(c, "messages"))); reply_json(r->fd, 200, c); } else fail(r->fd, 404, "No such chat."); json_free(c); }
         else if (!strcmp(r->method, "DELETE") && id_ok(id)) { char *f = chat_file(id); if (unlink(f)) fail(r->fd, 404, "No such chat."); else done(r->fd); free(f); }
         else fail(r->fd, 400, "Unknown request.");
         free(id);
     } else if (post && !strcmp(p, "/api/send")) handle_send(r);
+    else if (post && !strcmp(p, "/api/import")) handle_import(r);
+    else if (post && !strcmp(p, "/api/settings")) handle_settings(r);
     else if (post && !strcmp(p, "/api/stop")) { stop_flag = 1; pthread_cond_broadcast(&ask_cond); done(r->fd); }
     else if (post && !strcmp(p, "/api/approve")) {
         Json *in = json_parse(r->body);
@@ -616,6 +648,7 @@ int main(int argc, char **argv) {
         buf_free(&b);
     }
     chmod(cfg.data, 0700);
+    settings_load();
     if (strcmp(cfg.host, "127.0.0.1") && strcmp(cfg.host, "::1") && strcmp(cfg.host, "localhost")) cfg.token = load_token();
 
     struct addrinfo h = { 0 }, *a = NULL;
