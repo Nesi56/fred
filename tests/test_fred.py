@@ -312,6 +312,31 @@ class TestImport(Server):
         r = subprocess.run(["node", ROOT / "tests/import_test.js", d / "packed.zip", d / "stored.zip", d / "broken.zip"], capture_output=True, text=True, timeout=60)
         self.assertEqual((r.returncode, r.stdout + r.stderr), (0, ""))
 
+class TestContext(Server):
+    """How long the context window is can be chosen while Fred runs."""
+    def size(self, n): return self.req("POST", "/api/settings", {"context": n})[0]
+    def tearDown(self): self.size(0)
+    def test_choose(self):
+        Engine.ctx = 1048576; now = lambda: [self.req("GET", "/api/status")[1][k] for k in ("context", "context_most")]
+        self.assertEqual(now(), [1048576, 1048576])
+        for n, want in ((131072, 131072), (100, 8192), (99999999, 1048576), (50000, 50000)): self.assertEqual(self.size(n), 200); self.assertEqual(now(), [want, 1048576])
+        self.assertEqual(json.loads(Path(self.dir, "d/settings.json").read_text()), {"context": 50000})
+        Engine.ctx = 32768; self.assertEqual(now(), [32768, 32768]) # never more than the engine has
+        self.assertEqual(self.size("x"), 400); self.assertEqual(self.size(None), 400); self.assertEqual(self.size(0), 200)
+        Path(self.dir, "d/settings.json").unlink()
+    def test_shorter_sums_up_in_one_go(self):
+        Engine.ctx = 1048576; Engine.count = dense; chat = ""
+        for i in range(10): chat = self.send(f"{i} " + "w " * 10000, chat=chat)[0][1]["id"]
+        self.size(32768); Engine.seen = []; ev = self.send("and now?", chat=chat)
+        self.assertNotIn("error", [k for k, d in ev], ev); self.assertEqual([d["of"] for k, d in ev if k == "context"], [32768])
+        self.assertEqual(len(Engine.seen), 2) # the engine still knew all of it: one summary, one reply
+        self.assertLess(dense(Engine.seen[-1]), 32768); self.assertEqual(Engine.seen[-1]["messages"][-1]["content"], "and now?")
+    def test_what_was_read_is_not_changed(self):
+        Engine.ctx = 1048576; Engine.count = lambda r: dense(r) // 4
+        chat = self.send("w " * 11000)[0][1]["id"]; read = Engine.seen[-1]["messages"]
+        self.size(8192); Engine.seen = []; self.send("and now?", chat=chat)
+        self.assertEqual(Engine.seen[0]["messages"][:len(read)], read) # so the engine can go on from there
+
 class TestVision(Server):
     def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
     def errors(self, ev): return [d["text"] for t, d in ev if t == "error"]
@@ -374,7 +399,7 @@ class TestSafety(Server):
                     b"POST /api/send HTTP/1.1\r\nHost: localhost\r\nX-Fred: 1\r\nContent-Length: 9\r\n\r\n[[[[[[[[["):
             with socket.create_connection(("127.0.0.1", self.port), 5) as s: s.sendall(raw); self.assertRegex(s.recv(100), rb"HTTP/1.1 4\d\d")
         self.assertEqual(self.req("POST", "/api/send", "[" * 100000)[0], 400)
-        self.assertEqual(self.req("GET", "/api/status")[1], {"engine": True, "vision": True, "model": "test-model", "context": 32768})
+        self.assertEqual(self.req("GET", "/api/status")[1], {"engine": True, "vision": True, "model": "test-model", "context": 32768, "context_most": 32768, "compact_at": 27172})
     def test_speak(self):
         s, b, r = self.req("POST", "/api/speak", {"text": "# Hi\n```\nsecret code\n```\nDone."}, raw=True)
         w = wave.open(io.BytesIO(b)); self.assertEqual((s, w.getframerate(), w.getnchannels()), (200, 22050, 1)); self.assertLess(w.getnframes() / 22050, 2.5)
