@@ -16,3 +16,42 @@ DRAFT=qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack
 say() { printf '\n%s\n' "$*"; }
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
+case $MODEL in M) need=16;; L) need=20;; XL) need=24;; *) die "MODEL must be M, L or XL";; esac
+[ "$(id -u)" != 0 ] || die "Run this as your normal user. It asks for sudo when it needs it."
+[ "$(uname -m)" = aarch64 ] || die "This needs a 64-bit Raspberry Pi OS (found $(uname -m))."
+mkdir -p "$SHARE" "$HOME/.local/bin" "$(dirname "$CONF")" "$HOME/.config/systemd/user"
+if [ ! -f "$SHARE/$WEIGHTS" ]; then
+  free=$(df -BG --output=avail "$SHARE" | tail -1 | tr -dc 0-9)
+  [ "$free" -ge "$need" ] || die "About $need GB of free space is needed in $SHARE. There is $free GB."
+fi
+
+say "Installing build tools, the PDF and zip readers, and sound"
+sudo apt-get update -q
+sudo apt-get install -yq build-essential git curl python3 poppler-utils unzip alsa-utils
+
+say "Building Fred"
+make
+make install
+
+say "Building the Tarkh engine $TARKH_TAG"
+if [ ! -d "$SHARE/tarkh" ]; then git clone -q --depth 1 --branch "$TARKH_TAG" https://github.com/RubenTorney/tarkh "$SHARE/tarkh"; fi
+got=$(git -C "$SHARE/tarkh" rev-parse HEAD)
+case $got in "$TARKH_COMMIT"*) ;; *) die "Tarkh $TARKH_TAG is not the version Fred was checked with ($got). Stopping.";; esac
+[ -x "$SHARE/quanta_core" ] || bash "$SHARE/tarkh/bin/build-linux-arm64.sh" "$SHARE/quanta_core"
+
+fetch() { # resumes if interrupted, then checks the published SHA-256
+  if [ -f "$SHARE/$1" ]; then return; fi
+  say "Downloading $1"
+  curl -fL --retry 5 -C - -o "$SHARE/$1.part" "$HF/$1"
+  sum=$(curl -fsI "$HF/$1" | tr -d '\r"' | awk 'tolower($1)=="x-linked-etag:"{print $2}')
+  if [[ $sum =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Checking $1"
+    if ! echo "$sum  $SHARE/$1.part" | sha256sum -c --quiet; then
+      rm -f -- "${SHARE:?}/${1:?}.part"
+      die "$1 was damaged. Run this again."
+    fi
+  else echo "No checksum was published for $1, so it was not checked."; fi
+  mv "$SHARE/$1.part" "$SHARE/$1"
+}
+fetch "$WEIGHTS"; fetch "$PLE"; fetch "$DRAFT"
+
