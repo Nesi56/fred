@@ -121,3 +121,26 @@ def read_gguf(path):
         got[n] = x.T if n.endswith(".lora_b") and t == 8 else x
     return {n[:-7]: (got[n], got[n[:-7] + ".lora_b"]) for n in got if n.endswith(".lora_a")}
 
+# ---- commands ----
+def convert(folder, rank=MAX_RANK):
+    folder = Path(folder); cfg = json.loads((folder / "adapter_config.json").read_text())
+    if cfg.get("use_dora"): sys.exit("DoRA adapters cannot be carried. Train with plain LoRA.")
+    if cfg.get("bias", "none") != "none" or cfg.get("modules_to_save"): sys.exit("This adapter also changes biases or whole modules, which cannot be carried.")
+    st, pairs, lost = Safetensors(folder), {}, []
+    pick = lambda table, module, fb: next((v for k, v in (table or {}).items() if re.fullmatch(rf"(.*\.)?({k})", module)), fb)
+    for k in st:
+        if ".lora_A" not in k:
+            if ".lora_B" not in k: lost.append(k)
+            continue
+        module = re.sub(r"\.lora_A(\.default)?(\.weight)?$", "", k); name = tarkh_name(module)
+        if not name: lost.append(module); continue
+        a, b = st.get(k), st.get(k.replace(".lora_A", ".lora_B")); r = a.shape[0]
+        short = re.sub(r"^(base_model\.model\.)", "", module)
+        alpha = pick(cfg.get("alpha_pattern"), short, cfg.get("lora_alpha", r))
+        scale = alpha / (r ** 0.5 if cfg.get("use_rslora") else r)  # Tarkh applies no scale of its own
+        a, b, kept = squeeze(a, b * np.float32(scale), rank)
+        if kept < 0.999: print(f"{name}: rank {r} reduced to {rank}, keeping {kept:.1%}")
+        if np.any(b): pairs[name] = (a, b)
+    if lost: sys.exit("Tarkh has no slot for these trained parts. Train only the modules train_lora.py lists:\n  " + "\n  ".join(lost[:12]) + (f"\n  and {len(lost) - 12} more" if len(lost) > 12 else ""))
+    return pairs
+
