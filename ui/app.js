@@ -83,3 +83,26 @@ const speaker = {
   },
 };
 
+/* ---- Markdown, built as elements so nothing in a reply can run ---- */
+function inline(parent, s) {
+  const re = /(`+)([\s\S]*?[^`])\1(?!`)|\*\*([^\n]+?)\*\*|\*([^\s*][^\n*]*?)\*|\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g;
+  let at = 0, m;
+  while ((m = re.exec(s))) {
+    parent.append(s.slice(at, m.index));
+    if (m[1]) parent.append(el("code", "", m[2]));
+    else if (m[3]) { const b = el("strong"); inline(b, m[3]); parent.append(b); }
+    else if (m[4]) { const i = el("em"); inline(i, m[4]); parent.append(i); }
+    else { const a = el("a", "", m[5]); a.href = m[6]; a.target = "_blank"; a.rel = "noreferrer"; parent.append(a); }
+    at = re.lastIndex;
+  }
+  parent.append(s.slice(at));
+}
+function codeBox(text, lang) {
+  const box = el("div", "code"), bar = el("div", "bar"), b = el("button", "", "Copy"), pre = el("pre");
+  b.type = "button";
+  b.onclick = async () => { try { await navigator.clipboard.writeText(text); } catch { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy"); } b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1200); };
+  bar.append(el("span", "", lang || "text"), b);
+  pre.append(el("code", "", text));
+  box.append(bar, pre);
+  return box;
+}
