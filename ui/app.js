@@ -207,6 +207,7 @@ function shot(path, project = $("project").value) {
 }
 function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p)) add(shot(p)); add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
 function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; }
+function compacted(text) { const d = el("details"); d.append(el("summary", "", "Fred summed up everything above to make room"), el("pre", "", text)); return d; }
 function thoughts(text) { const d = el("details"); d.append(el("summary", "", "Fred's reasoning"), el("pre", "", text)); return d; }
 async function openChat(id) {
   if (busy) return;
@@ -215,6 +216,7 @@ async function openChat(id) {
     speaker.stop(); clearLog(); chat = id;
     if ([...$("project").options].some(o => o.value === c.project)) { $("project").value = c.project; loadFiles(); }
     for (const m of c.messages) {
+      if (m.summary) add(compacted(m.summary));
       if (m.role === "user") userMsg(m);
       else if (m.role === "assistant") {
         if (m.thinking) add(thoughts(m.thinking));
@@ -238,13 +240,17 @@ async function send(text) {
   for (const p of sent) { const i = add(el("img", "shot")); i.alt = p.name; i.src = p.url; }
   add(el("div", "msg user", text)); log.scrollTop = log.scrollHeight;
   const looking = sent.length ? "Looking at the picture…" : "Reading…", wait = add(el("p", "note", looking));
-  let body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null;
+  let body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, room = null, stage = "Reading";
   const paint = () => { frame = 0; if (body) follow(() => markdown(body, src)); };
   const closeText = () => { if (frame) { cancelAnimationFrame(frame); paint(); } body = null; src = ""; think = null; };
   const on = {
     chat(d) { const fresh = !chat; chat = d.id; if (fresh) loadChats(); },
     sources(d) { wait.before(el("p", "note", "From your files: " + d.files.join(", "))); },
-    reading(d) { if (d.total) { wait.textContent = `Reading ${Math.round(100 * d.processed / d.total)}%`; wait.hidden = false; } },
+    reading(d) { if (d.total) { wait.textContent = `${stage} ${Math.round(100 * d.processed / d.total)}%`; wait.hidden = false; } },
+    compacting() { closeText(); stage = "Making room: rereading the chat"; wait.textContent = "Making room: summing up the earlier part of this chat…"; wait.hidden = false; log.append(wait); },
+    summary() { wait.textContent = "Making room: writing the summary…"; },
+    compacted(d) { stage = "Reading"; wait.before(compacted(d.summary)); wait.textContent = "Reading…"; },
+    context(d) { room = d; },
     thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
     text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
@@ -270,7 +276,10 @@ async function send(text) {
   } catch (e) { problem(e.message); if (!$("text").value) $("text").value = text; if (!pictures.length) { pictures = sent; showPictures(); } }
   closeText(); ask?.remove(); wait.remove();
   if (speak) speaker.feed("", true);
-  if (speed) add(el("p", "note", `${speed.toFixed(1)} tokens per second`));
+  const facts = [];
+  if (speed) facts.push(`${speed.toFixed(1)} tokens per second`);
+  if (room) facts.push(`${Math.round(room.used).toLocaleString()} of ${room.of.toLocaleString()} tokens of context used`);
+  if (facts.length) add(el("p", "note", facts.join(" · ")));
   setBusy(false); loadChats(); $("text").focus();
 }
 
