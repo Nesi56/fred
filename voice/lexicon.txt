@@ -13174,3 +13174,1106 @@ pyongyang P Y AO1 NG Y AE1 NG
 pyramid P IH1 R AH0 M IH0 D
 pyramids P IH1 R AH0 M IH0 D Z
 python P AY1 TH AA2 N
+qaeda K AY1 D AA0
+qatar K AH2 T AA1 R
+qi K IY1
+qu K UW1
+quad K W AA1 D
+quadrant K W AA1 D R AH0 N T
+quadratic K W AA0 D R AA1 T IH0 K
+quadruple K W AA0 D R UW1 P AH0 L
+qualcomm K W AA1 L K AA2 M
+qualification K W AA2 L AH0 F AH0 K EY1 SH AH0 N
+qualifications K W AA2 L AH0 F AH0 K EY1 SH AH0 N Z
+qualified K W AA1 L AH0 F AY2 D
+qualifier K W AA1 L AH0 F AY2 ER0
+qualifiers K W AA1 L AH0 F AY2 ER0 Z
+qualifies K W AA1 L AH0 F AY2 Z
+qualify K W AA1 L AH0 F AY2
+qualifying K W AA1 L AH0 F AY2 IH0 NG
+qualitative K W AA1 L AH0 T EY2 T IH0 V
+qualities K W AA1 L AH0 T IY0 Z
+quality K W AA1 L AH0 T IY0
+qualms K W AA1 M Z
+quan K W AO1 N
+quantified K W AA1 N T IH0 F AY2 D
+quantify K W AA1 N T IH0 F AY2
+quantitative K W AA1 N T IH0 T EY2 T IH0 V
+quantities K W AA1 N T AH0 T IY0 Z
+quantity K W AA1 N T AH0 T IY0
+quantize K W AA1 N T AY2 Z
+quantum K W AA1 N T AH0 M
+quarantine K W AO1 R AH0 N T IY2 N
+quarantined K W AO1 R AH0 N T IY2 N D
+quark K W AA1 R K
+quarrel K W AO1 R AH0 L
+quarries K W AO1 R IY0 Z
+quarry K W AO1 R IY0
+quartet K W AO0 R T EH1 T
+quartz K W AO1 R T S
+quasi K W AA1 S IY0
+quay K IY1
+que K Y UW1
+quebec K W AH0 B EH1 K
+queensland K W IY1 N Z L AE2 N D
+queer K W IH1 R
+queries K W IH1 R IY0 Z
+query K W IY1 R IY0
+questioned K W EH1 S CH AH0 N D
+questioning K W EH1 S CH AH0 N IH0 NG
+questionnaire K W EH2 S CH AH0 N EH1 R
+questionnaires K W EH2 S CH AH0 N EH1 R Z
+queue K Y UW1
+queues K Y UW1 Z
+queuing K Y UW1 IH0 NG
+qui K IY1
+quickest K W IH1 K IH0 S T
+quiet K W AY1 AH0 T
+quieter K W AY1 AH0 T ER0
+quietly K W AY1 AH0 T L IY0
+quinoa K IY2 N OW1 AH0
+quintessential K W IH2 N T IH0 S EH1 N SH AH0 L
+quixote K IY0 HH OW1 T IY0
+quo K W OW1
+quota K W OW1 T AH0
+quotas K W OW1 T AH0 Z
+quotation K W OW0 T EY1 SH AH0 N
+quotations K W OW0 T EY1 SH AH0 N Z
+qwen K W EH1 N
+ra R AA1
+rabbi R AE1 B AY2
+rabbis R AE1 B AY2 Z
+rabbits R AE1 B AH0 T S
+rabies R EY1 B IY0 Z
+raccoon R AE0 K UW1 N
+raccoons R AE0 K UW1 N Z
+racetrack R EY1 S T R AE2 K
+rachael R EY1 CH AH0 L
+rachel R EY1 CH AH0 L
+racine R AH0 S IY1 N
+racket R AE1 K IH0 T
+radar R EY1 D AA2 R
+radial R EY1 D IY0 AH0 L
+radiance R EY1 D IY2 AH0 N S
+radiant R EY1 D IY2 AH0 N T
+radiate R EY1 D IY0 AH0 T
+radiating R EY1 D IY0 EY2 T IH0 NG
+radiation R EY2 D IY0 EY1 SH AH0 N
+radiator R EY1 D IY0 EY2 T ER0
+radically R AE1 D IH0 K L IY0
+radio R EY1 D IY0 OW2
+radioactive R EY2 D IY0 OW0 AE1 K T IH0 V
+radiology R EY2 D IY0 AA1 L AH0 JH IY0
+radios R EY1 D IY0 OW2 Z
+radius R EY1 D IY0 AH0 S
+rae R EY1
+rafael R AA2 F AY0 EH1 L
+ragged R AE1 G AH0 D
+rah R AA1
+rahman R AA1 M AH0 N
+rahul R AH0 HH UW1 L
+rai R AA1 IY0
+railways R EY1 L W EY2 Z
+rainforest R AY1 N F AO2 R AH0 S T
+rainwater R EY1 N W AO2 T ER0
+raj R AA1 ZH
+rajiv R AA0 JH IY1 V
+raju R AA1 Y UW0
+raleigh R AO1 L IY0
+rallied R AE1 L IY0 D
+rallies R AE1 L IY0 Z
+rally R AE1 L IY0
+rallying R AE1 L IY0 IH0 NG
+ralph R AE1 L F
+rama R AA1 M AH0
+ramadan R AE1 M AH0 D AH0 N
+raman R EY1 M AH0 N
+rami R AA1 M IY0
+ramifications R AE2 M AH0 F AH0 K EY1 SH AH0 N Z
+ramirez R AH0 M IH1 R EH0 Z
+ramon R AH0 M OW1 N
+ramona R AH0 M OW1 N AH0
+ramos R AA1 M OW0 S
+rampage R AE1 M P EY2 JH
+rampant R AE1 M P AH0 N T
+ramsey R AE1 M Z IY0
+rana R AE1 N AH0
+randall R AE1 N D AH0 L
+rangoon R AE0 NG G UW1 N
+rani R AA1 N IY0
+rao R AW1
+raoul R AA0 UW1 L
+raphael R AA2 F AY0 EH1 L
+rapid R AE1 P AH0 D
+rapidly R AE1 P AH0 D L IY0
+rapids R AE1 P AH0 D Z
+rapport R AE0 P AO1 R
+rarest R EH1 R AH0 S T
+ras R AE1 S
+rashid R AH0 SH IY1 D
+rasmussen R AE1 S M AH0 S AH0 N
+raspberries R AE1 Z B EH2 R IY0 Z
+raspberry R AE1 Z B EH2 R IY0
+ratification R AE2 T AH0 F AH0 K EY1 SH AH0 N
+ratified R AE1 T AH0 F AY2 D
+ratify R AE1 T AH0 F AY2
+ratio R EY1 SH IY0 OW2
+rational R AE1 SH AH0 N AH0 L
+rationale R AE2 SH AH0 N AE1 L
+rationality R AE2 SH AH0 N AE1 L IH0 T IY0
+rationally R AE1 SH AH0 N AH0 L IY0
+rationing R AE1 SH AH0 N IH0 NG
+rations R AE1 SH AH0 N Z
+ratios R EY1 SH IY0 OW2 Z
+raton R AH0 T OW1 N
+ravaged R AE1 V IH0 JH D
+ravens R EY1 V AH0 N Z
+ravi R AA2 V IY1
+ravine R AH0 V IY1 N
+raw R AA1
+raza R AE1 Z AH0
+rca AA2 R S IY2 EY1
+rea R EY1
+react R IY0 AE1 K T
+reacted R IY0 AE1 K T IH0 D
+reacting R IY0 AE1 K T IH0 NG
+reaction R IY0 AE1 K SH AH0 N
+reactionary R IY0 AE1 K SH AH0 N EH2 R IY0
+reactions R IY0 AE1 K SH AH0 N Z
+reactive R IY0 AE1 K T IH0 V
+reactor R IY0 AE1 K T ER0
+reactors R IY0 AE1 K T ER0 Z
+reacts R IY0 AE1 K T S
+readable R IY1 D AH0 B AH0 L
+reader R IY1 D ER0
+reader's R IY1 D ER0 Z
+readers R IY1 D ER0 Z
+readership R IY1 D ER0 SH IH2 P
+readily R EH1 D AH0 L IY0
+readiness R EH1 D IY0 N AH0 S
+readings R IY1 D IH0 NG Z
+readme R IY1 D M IY2
+reads R IY1 D Z
+reaffirmed R IY2 AH0 F ER1 M D
+reagan R EY1 G AH0 N
+reagan's R EY1 G AH0 N Z
+realisation R IY1 L AH0 Z EY1 SH AH0 N
+realise R IY1 AH0 L AY2 Z
+realised R IY1 AH0 L AY2 Z D
+realises R IY1 AH0 L AY2 Z IH0 Z
+realism R IY1 AH0 L IH0 Z AH0 M
+realist R IY1 AH0 L IH0 S T
+realistic R IY2 AH0 L IH1 S T IH0 K
+realistically R IY2 AH0 L IH1 S T IH0 K L IY0
+realities R IY2 AE1 L AH0 T IY2 Z
+reality R IY2 AE1 L AH0 T IY2
+realization R IY1 L AH0 Z EY1 SH AH0 N
+realize R IY1 AH0 L AY2 Z
+realized R IY1 AH0 L AY2 Z D
+realizes R IY1 AH0 L AY2 Z IH0 Z
+realizing R IY1 AH0 L AY2 Z IH0 NG
+realm R EH1 L M
+realms R EH1 L M Z
+reappear R IY2 AH0 P IH1 R
+reappeared R IY2 AH0 P IH1 R D
+rearrange R IY2 ER0 EY1 N JH
+rearranged R IY2 ER0 EY1 N JH D
+reasonably R IY1 Z AH0 N AH0 B L IY0
+reasoned R IY1 Z AH0 N D
+reasoning R IY1 Z AH0 N IH0 NG
+reassigned R IY2 AH0 S AY1 N D
+reassurance R IY2 AH0 SH UH1 R AH0 N S
+reassure R IY2 AH0 SH UH1 R
+reassured R IY2 AH0 SH UH1 R D
+reassuring R IY2 AH0 SH UH1 R IH0 NG
+rebate R IY1 B EY2 T
+rebates R IY1 B EY2 T S
+rebecca R AH0 B EH1 K AH0
+rebel R EH1 B AH0 L
+rebelled R IH0 B EH1 L D
+rebellion R IH0 B EH1 L Y AH0 N
+rebellious R IH0 B EH1 L Y AH0 S
+rebels R EH1 B AH0 L Z
+reborn R IY1 B AO1 R N
+rebounds R IY1 B AW2 N D Z
+rebuild R IY0 B IH1 L D
+rebuilding R IY0 B IH1 L D IH0 NG
+rebuilt R IY0 B IH1 L T
+recall R IY1 K AO2 L
+recalled R IH0 K AO1 L D
+recalling R IH0 K AO1 L IH0 NG
+recalls R IY1 K AO2 L Z
+recap R IY1 K AE2 P
+receipt R IH0 S IY1 T
+receipts R IH0 S IY1 T S
+recent R IY1 S AH0 N T
+recently R IY1 S AH0 N T L IY0
+receptions R IH0 S EH1 P SH AH0 N Z
+receptors R AH0 S EH1 P T ER0 Z
+recess R IH0 S EH1 S
+recessed R IH0 S EH1 S T
+recharge R IY0 CH AA1 R JH
+rechargeable R IY0 CH AA1 R JH AH0 B AH0 L
+recipe R EH1 S AH0 P IY0
+recipes R EH1 S AH0 P IY0 Z
+recipient R AH0 S IH1 P IY0 AH0 N T
+recipients R IH0 S IH1 P IY0 AH0 N T S
+reciprocal R IH0 S IH1 P R AH0 K AH0 L
+reciprocity R EH2 S IH0 P R AA1 S IH0 T IY0
+recital R AH0 S AY1 T AH0 L
+recite R AH0 S AY1 T
+recited R AH0 S AY1 T IH0 D
+reciting R IY0 S AY1 T IH0 NG
+reckless R EH1 K L AH0 S
+recklessly R EH1 K L AH0 S L IY0
+reckoned R EH1 K AH0 N D
+reckoning R EH1 K AH0 N IH0 NG
+reclaim R IY0 K L EY1 M
+reclaimed R IY0 K L EY1 M D
+reclaiming R IY0 K L EY1 M IH0 NG
+reclamation R EH2 K L AH0 M EY1 SH AH0 N
+recluse R IH0 K L UW1 S
+recognise R EH1 K AH0 G N AY2 Z
+recognised R EH1 K AH0 G N AY2 Z D
+recognises R EH1 K AH0 G N AY2 Z IH0 Z
+recognising R EH1 K AH0 G N AY2 Z IH0 NG
+recognition R EH2 K AH0 G N IH1 SH AH0 N
+recognizable R EH2 K AH0 G N AY1 Z AH0 B AH0 L
+recognize R EH1 K AH0 G N AY2 Z
+recognized R EH1 K AH0 G N AY2 Z D
+recognizes R EH1 K AH0 G N AY2 Z AH0 Z
+recognizing R EH1 K AH0 G N AY2 Z IH0 NG
+recollection R EH2 K AH0 L EH1 K SH AH0 N
+recollections R EH2 K AH0 L EH1 K SH AH0 N Z
+recombinant R IH0 K AA1 M B IH0 N AH0 N T
+recombination R IY0 K AA2 M B IH0 N EY1 SH AH0 N
+recommend R EH2 K AH0 M EH1 N D
+recommendation R EH2 K AH0 M AH0 N D EY1 SH AH0 N
+recommendations R EH2 K AH0 M AH0 N D EY1 SH AH0 N Z
+recommended R EH2 K AH0 M EH1 N D IH0 D
+recommending R EH2 K AH0 M EH1 N D IH0 NG
+recommends R EH2 K AH0 M EH1 N D Z
+recon R IY1 K AO0 N
+reconcile R EH1 K AH0 N S AY2 L
+reconciled R EH1 K AH0 N S AY2 L D
+reconciliation R EH2 K AH0 N S IH2 L IY0 EY1 SH AH0 N
+reconnaissance R IY0 K AA1 N AH0 S AH0 N S
+reconnect R IY0 K AH0 N EH1 K T
+reconsider R IY2 K AH0 N S IH1 D ER0
+reconstruct R IY2 K AH0 N S T R AH1 K T
+reconstructed R IY2 K AH0 N S T R AH1 K T IH0 D
+reconstruction R IY2 K AH0 N S T R AH1 K SH AH0 N
+record R AH0 K AO1 R D
+recorded R AH0 K AO1 R D IH0 D
+recording R AH0 K AO1 R D IH0 NG
+recordings R IH0 K AO1 R D IH0 NG Z
+records R AH0 K AO1 R D Z
+recoup R IH0 K UW1 P
+recourse R IY1 K AO0 R S
+recover R IH0 K AH1 V ER0
+recovered R AH0 K AH1 V ER0 D
+recoveries R IH0 K AH1 V ER0 IY0 Z
+recovering R AH0 K AH1 V ER0 IH0 NG
+recovers R IH0 K AH1 V ER0 Z
+recovery R IH0 K AH1 V R IY0
+recreate R EH1 K R IY0 EY2 T
+recreated R EH1 K R IY0 EY2 T IH0 D
+recreating R EH1 K R IY0 EY2 T IH0 NG
+recreation R EH2 K R IY0 EY1 SH AH0 N
+recreational R EH2 K R IY0 EY1 SH AH0 N AH0 L
+recruit R AH0 K R UW1 T
+recruited R IH0 K R UW1 T IH0 D
+recruiter R IH0 K R UW1 T ER0
+recruiters R IH0 K R UW1 T ER0 Z
+recruiting R AH0 K R UW1 T IH0 NG
+recruitment R AH0 K R UW1 T M AH0 N T
+recruits R AH0 K R UW1 T S
+rectangular R EH0 K T AE1 NG G Y AH0 L ER0
+rectified R EH1 K T AH0 F AY2 D
+rectify R EH1 K T AH0 F AY2
+recurrence R IH0 K ER1 AH0 N S
+recurrent R IH0 K ER1 AH0 N T
+recurring R IH0 K ER1 IH0 NG
+recycle R IY0 S AY1 K AH0 L
+recycled R IY0 S AY1 K AH0 L D
+recycling R IY0 S AY1 K AH0 L IH0 NG
+redacted R IH0 D AE1 K T IH0 D
+redeem R IH0 D IY1 M
+redeemed R IH0 D IY1 M D
+redeeming R IH0 D IY1 M IH0 NG
+redefine R IY0 D IH0 F AY1 N
+redefined R IY0 D IH0 F AY1 N D
+redefining R IY0 D IH0 F AY1 N IH0 NG
+redemption R IH0 D EH1 M P SH AH0 N
+redesign R IY2 D IH0 Z AY1 N
+redesigned R IY2 D IH0 Z AY1 N D
+redevelopment R IY2 D IH0 V EH1 L AH0 P M AH0 N T
+redirect R IY2 D ER0 EH1 K T
+redirected R IY2 D ER0 EH1 K T IH0 D
+rediscovered R IY0 D IH0 S K AH1 V ER0 D
+redistribution R IY2 D IH0 S T R AH0 B Y UW1 SH AH0 N
+redmond R EH1 D M AH0 N D
+redness R EH1 D N AH0 S
+redo R IY0 D UW1
+redress R IH0 D R EH1 S
+redundancy R IH0 D AH1 N D AH0 N S IY0
+redundant R IH0 D AH1 N D AH0 N T
+reelected R IY0 IH0 L EH1 K T IH0 D
+reelection R IY0 IH0 L EH1 K SH AH0 N
+reese R IY1 S
+refer R AH0 F ER1
+referee R EH2 F ER0 IY1
+referees R EH2 F ER0 IY1 Z
+reference R EH1 F ER0 AH0 N S
+referenced R EH1 F ER0 AH0 N S T
+references R EH1 F ER0 AH0 N S IH0 Z
+referencing R EH1 F ER0 AH0 N S IH0 NG
+referendum R EH2 F ER0 EH1 N D AH0 M
+referral R IH0 F ER1 AH0 L
+referrals R IH0 F ER1 AH0 L Z
+referred R AH0 F ER1 D
+referring R IH0 F ER1 IH0 NG
+refers R AH0 F ER1 Z
+refinance R IY2 F AH0 N AE1 N S
+refine R AH0 F AY1 N
+refined R AH0 F AY1 N D
+refinement R AH0 F AY1 N M AH0 N T
+refineries R IH0 F AY1 N ER0 IY0 Z
+refinery R IH0 F AY1 N ER0 IY0
+refining R AH0 F AY1 N IH0 NG
+reflect R IH0 F L EH1 K T
+reflected R IH0 F L EH1 K T IH0 D
+reflecting R IH0 F L EH1 K T IH0 NG
+reflection R IH0 F L EH1 K SH AH0 N
+reflections R IH0 F L EH1 K SH AH0 N Z
+reflective R IH0 F L EH1 K T IH0 V
+reflector R IH0 F L EH1 K T ER0
+reflects R IH0 F L EH1 K T S
+reflex R IY1 F L EH0 K S
+reflexes R IY1 F L EH0 K S AH0 Z
+reflux R IY1 F L AH2 K S
+reform R AH0 F AO1 R M
+reformation R EH2 F ER0 M EY1 SH AH0 N
+reformed R IH0 F AO1 R M D
+reformer R IH0 F AO1 R M ER0
+reformers R IH0 F AO1 R M ER0 Z
+reforming R IH0 F AO1 R M IH0 NG
+reformist R IH0 F AO1 R M IH0 S T
+reforms R AH0 F AO1 R M Z
+refrain R IH0 F R EY1 N
+refresh R IH0 F R EH1 SH
+refreshed R IY0 F R EH1 SH T
+refresher R IH0 F R EH1 SH ER0
+refreshing R IH0 F R EH1 SH IH0 NG
+refreshment R AH0 F R EH1 SH M AH0 N T
+refreshments R AH0 F R EH1 SH M AH0 N T S
+refrigerated R IH0 F R IH1 JH ER0 EY2 T IH0 D
+refrigeration R IH0 F R IH2 JH ER0 EY1 SH AH0 N
+refrigerator R AH0 F R IH1 JH ER0 EY2 T ER0
+refrigerators R IH0 F R IH1 JH ER0 EY2 T ER0 Z
+refueling R IY0 F Y UW1 AH0 L IH0 NG
+refuge R EH1 F Y UW0 JH
+refugee R EH1 F Y UW0 JH IY0
+refugees R EH1 F Y UW2 JH IY0 Z
+refund R IH0 F AH1 N D
+refunded R IH0 F AH1 N D IH0 D
+refunds R IH0 F AH1 N D Z
+refurbishment R IY0 F ER1 B IH0 SH M AH0 N T
+refusal R AH0 F Y UW1 Z AH0 L
+refuse R AH0 F Y UW1 Z
+refused R AH0 F Y UW1 Z D
+refuses R AH0 F Y UW1 Z AH0 Z
+refusing R AH0 F Y UW1 Z IH0 NG
+refute R IH0 F Y UW1 T
+refuted R IH0 F Y UW1 T IH0 D
+regain R IH0 G EY1 N
+regaining R IH0 G EY1 N IH0 NG
+regal R IY1 G AH0 L
+regan R IY1 G AH0 N
+regard R IH0 G AA1 R D
+regarded R IH0 G AA1 R D IH0 D
+regarding R IH0 G AA1 R D IH0 NG
+regardless R AH0 G AA1 R D L AH0 S
+regards R IH0 G AA1 R D Z
+regency R IY1 JH AH0 N S IY0
+regeneration R IY0 JH EH1 N ER0 EY1 SH AH0 N
+regent R IY1 JH AH0 N T
+regents R IY1 JH AH0 N T S
+regex R EH1 JH EH2 K S
+reggae R EH1 G EY2
+reggie R EH1 JH IY0
+regime R AH0 ZH IY1 M
+regimen R EH1 JH AH0 M AH0 N
+regiment R EH1 JH AH0 M AH0 N T
+regimental R EH2 JH AH0 M EH1 N T AH0 L
+regiments R EH1 JH AH0 M AH0 N T S
+regimes R AH0 ZH IY1 M Z
+regina R IH0 JH IY1 N AH0
+reginald R EH1 JH AH0 N AH0 L D
+region R IY1 JH AH0 N
+region's R IY1 JH AH0 N Z
+regional R IY1 JH AH0 N AH0 L
+regionally R IY1 JH AH0 N AH0 L IY0
+regions R IY1 JH AH0 N Z
+regis R IY1 JH IH0 S
+register R EH1 JH IH0 S T ER0
+registered R EH1 JH IH0 S T ER0 D
+registering R EH1 JH IH0 S T ER0 IH0 NG
+registers R EH1 JH AH0 S T ER0 Z
+registrar R EH1 JH IH0 S T R AA2 R
+registration R EH2 JH IH0 S T R EY1 SH AH0 N
+registrations R EH2 JH IH0 S T R EY1 SH AH0 N Z
+registry R EH1 JH IH0 S T R IY0
+regression R AH0 G R EH1 SH AH0 N
+regressive R AH0 G R EH1 S IH0 V
+regret R AH0 G R EH1 T
+regrets R IH0 G R EH1 T S
+regrettable R IH0 G R EH1 T AH0 B AH0 L
+regretted R IH0 G R EH1 T IH0 D
+regretting R IH0 G R EH1 T IH0 NG
+regroup R IY0 G R UW1 P
+regular R EH1 G Y AH0 L ER0
+regularity R EH2 G Y AH0 L EH1 R AH0 T IY0
+regularly R EH1 G Y AH0 L ER0 L IY0
+regulars R EH1 G Y AH0 L ER0 Z
+regulate R EH1 G Y AH0 L EY2 T
+regulated R EH1 G Y AH0 L EY2 T IH0 D
+regulates R EH1 G Y AH0 L EY2 T S
+regulating R EH1 G Y AH0 L EY2 T IH0 NG
+regulation R EH2 G Y AH0 L EY1 SH AH0 N
+regulations R EH2 G Y AH0 L EY1 SH AH0 N Z
+regulator R EH1 G Y AH0 L EY2 T ER0
+regulators R EH1 G Y AH0 L EY2 T ER0 Z
+regulatory R EH1 G Y AH0 L AH0 T AO2 R IY0
+rehab R IY0 HH AE0 B
+rehabilitate R IY2 HH AH0 B IH1 L AH0 T EY2 T
+rehabilitated R IY2 HH AH0 B IH1 L AH0 T EY2 T IH0 D
+rehabilitation R IY2 HH AH0 B IH2 L AH0 T EY1 SH AH0 N
+rehearsal R IH0 HH ER1 S AH0 L
+rehearsals R IH0 HH ER1 S AH0 L Z
+rehearse R IY0 HH ER1 S
+rehearsed R IY0 HH ER1 S T
+rehearsing R IH0 HH ER1 S IH0 NG
+reich R AY1 K
+reign R EY1 N
+reigned R EY1 N D
+reigning R EY1 N IH0 NG
+reigns R EY1 N Z
+reilly R AY1 L IY0
+reimburse R IY2 IH0 M B ER1 S
+reimbursed R IY2 IH0 M B ER1 S T
+reimbursement R IY2 IH0 M B ER1 S M AH0 N T
+rein R EY1 N
+reincarnation R IY2 IH0 N K AA0 R N EY1 SH AH0 N
+reindeer R EY1 N D IH2 R
+reinforce R IY2 IH0 N F AO1 R S
+reinforced R IY2 IH0 N F AO1 R S T
+reinforcement R IY2 IH0 N F AO1 R S M AH0 N T
+reinforcements R IY2 IH0 N F AO1 R S M AH0 N T S
+reinforces R IY2 IH0 N F AO1 R S IH0 Z
+reinforcing R IY2 IH0 N F AO1 R S IH0 NG
+reinhardt R AY1 N HH AA2 R T
+reins R EY1 N Z
+reinstate R IY2 IH0 N S T EY1 T
+reinstated R IY2 IH0 N S T EY1 T IH0 D
+reinstatement R IY2 IH0 N S T EY1 T M AH0 N T
+reinvent R IY2 IH0 N V EH1 N T
+reissue R IY0 IH1 SH UW0
+reiterate R IY0 IH1 T ER0 EY2 T
+reiterated R IY0 IH1 T ER0 EY2 T IH0 D
+reject R IH0 JH EH1 K T
+rejects R IH0 JH EH1 K T S
+rejoice R IH0 JH OY1 S
+rejoicing R IH0 JH OY1 S IH0 NG
+relative R EH1 L AH0 T IH0 V
+relatively R EH1 L AH0 T IH0 V L IY0
+relatives R EH1 L AH0 T IH0 V Z
+relativity R EH2 L AH0 T IH1 V AH0 T IY0
+relaxation R IY2 L AE0 K S EY1 SH AH0 N
+relaxed R IH0 L AE1 K S T
+relaxes R IH0 L AE1 K S IH0 Z
+relaxing R IH0 L AE1 K S IH0 NG
+relay R IY1 L EY2
+relayed R IY1 L EY2 D
+relays R IY1 L EY2 Z
+release R IY0 L IY1 S
+released R IY0 L IY1 S T
+releases R IH0 L IY1 S IH0 Z
+releasing R IY0 L IY1 S IH0 NG
+relegated R EH1 L AH0 G EY2 T IH0 D
+relentless R IH0 L EH1 N T L IH0 S
+relentlessly R IH0 L EH1 N T L AH0 S L IY0
+relevance R EH1 L AH0 V AH0 N S
+relevant R EH1 L AH0 V AH0 N T
+reliability R IY0 L AY2 AH0 B IH1 L AH0 T IY0
+reliable R IH0 L AY1 AH0 B AH0 L
+reliably R IH0 L AY1 AH0 B L IY0
+reliance R IH0 L AY1 AH0 N S
+reliant R IH0 L AY1 AH0 N T
+relic R EH1 L IH0 K
+relics R EH1 L IH0 K S
+relies R IH0 L AY1 Z
+religion R IH0 L IH1 JH AH0 N
+religions R IY0 L IH1 JH AH0 N Z
+religious R IH0 L IH1 JH AH0 S
+religiously R IH0 L IH1 JH AH0 S L IY0
+relinquish R IH0 L IH1 NG K W IH0 SH
+relinquished R IH0 L IH1 NG K W IH0 SH T
+relish R EH1 L IH0 SH
+relive R IY0 L IH1 V
+relocation R IY2 L OW1 K EY1 SH AH0 N
+reluctance R IH0 L AH1 K T AH0 N S
+reluctant R IH0 L AH1 K T AH0 N T
+reluctantly R IH0 L AH1 K T AH0 N T L IY0
+rely R IH0 L AY1
+relying R IY0 L AY1 IH0 NG
+remake R IY1 M EY1 K
+remakes R IY1 M EY1 K S
+remanded R IH0 M AE1 N D IH0 D
+remarkably R IH0 M AA1 R K AH0 B L IY0
+remarried R IY0 M EH1 R IY0 D
+rematch R IY1 M AE1 CH
+rembrandt R EH1 M B R AE2 N T
+remedial R IH0 M IY1 D IY0 AH0 L
+remediation R IH0 M IY2 D IY0 EY1 SH AH0 N
+remedies R EH1 M AH0 D IY0 Z
+remedy R EH1 M AH0 D IY0
+remembered R IH0 M EH1 M B ER0 D
+remembering R IH0 M EH1 M B ER0 IH0 NG
+remembrance R IY0 M EH1 M B R AH0 N S
+reminded R IY0 M AY1 N D IH0 D
+reminder R IY0 M AY1 N D ER0
+reminders R IY0 M AY1 N D ER0 Z
+reminding R IY0 M AY1 N D IH0 NG
+reminds R IY0 M AY1 N D Z
+remington R EH1 M IH0 NG T AH0 N
+reminiscent R EH2 M AH0 N IH1 S AH0 N T
+remnant R EH1 M N AH0 N T
+remnants R EH1 M N AH0 N T S
+remodeled R IY0 M AA1 D AH0 L D
+remodeling R IH0 M AA1 D AH0 L IH0 NG
+remorse R IH0 M AO1 R S
+removable R IH0 M UW1 V AH0 B AH0 L
+removal R IH0 M UW1 V AH0 L
+remover R IH0 M UW1 V ER0
+remuneration R IH0 M Y UW2 N ER0 EY1 SH AH0 N
+remy R EH1 M IY0
+renaissance R EH2 N AH0 S AA1 N S
+renal R IY1 N AH0 L
+renault R AH0 N OW1
+rendered R EH1 N D ER0 D
+rendering R EH1 N D ER0 IH0 NG
+rendezvous R AA1 N D IH0 V UW2
+rene R AH0 N EY1
+renee R AH0 N EY1
+renegade R EH1 N AH0 G EY2 D
+renew R IH0 N UW1
+renewable R IY0 N UW1 AH0 B AH0 L
+renewal R IH0 N UW1 AH0 L
+renewed R IH0 N UW1 D
+renewing R IH0 N UW1 IH0 NG
+reno R IY1 N OW0
+renounce R IH0 N AW1 N S
+renounced R IH0 N AW1 N S T
+renovate R EH1 N AH0 V EY2 T
+renovated R EH1 N AH0 V EY2 T IH0 D
+renovating R EH1 N AH0 V EY2 T IH0 NG
+renovation R EH2 N AH0 V EY1 SH AH0 N
+renovations R EH1 N AH0 V EY2 SH AH0 N Z
+renown R IH0 N AW1 N
+renowned R IH0 N AW1 N D
+reopen R IY0 OW1 P AH0 N
+reopened R IY0 OW1 P AH0 N D
+reopening R IY0 OW1 P AH0 N IH0 NG
+reorganization R IY2 AO0 R G AH0 N AH0 Z EY1 SH AH0 N
+reorganized R IY0 AO1 R G AH0 N AY2 Z D
+repair R IH0 P EH1 R
+reparations R EH2 P ER0 EY1 SH AH0 N Z
+repatriation R IY0 P EY2 T R IY0 EY1 SH AH0 N
+repayment R IY0 P EY1 M AH0 N T
+repayments R IY0 P EY1 M AH0 N T S
+repeatedly R IH0 P IY1 T IH0 D L IY0
+repel R IH0 P EH1 L
+repelled R AH0 P EH1 L D
+repellent R IH0 P EH1 L AH0 N T
+repent R IH0 P EH1 N T
+repentance R IH0 P EH1 N T AH0 N S
+repertoire R EH1 P ER0 T W AA2 R
+repertory R EH1 P ER0 T AO2 R IY0
+repetition R EH2 P AH0 T IH1 SH AH0 N
+repetitive R IH0 P EH1 T IH0 T IH0 V
+replace R IY2 P L EY1 S
+replaceable R IY2 P L EY1 S AH0 B AH0 L
+replaced R IY2 P L EY1 S T
+replacement R IH0 P L EY1 S M AH0 N T
+replacements R IY0 P L EY1 S M AH0 N T S
+replaces R IH0 P L EY1 S IH0 Z
+replacing R IH0 P L EY1 S IH0 NG
+replay R IY0 P L EY1
+replays R IY0 P L EY1 Z
+replenish R IY0 P L EH1 N IH0 SH
+replicas R EH1 P L AH0 K AH0 Z
+replicate R EH1 P L AH0 K EY2 T
+replication R EH2 P L AH0 K EY1 SH AH0 N
+replied R IH0 P L AY1 D
+replies R IH0 P L AY1 Z
+reply R IH0 P L AY1
+replying R IH0 P L AY1 IH0 NG
+repo R IY1 P OW0
+reportedly R IH0 P AO1 R T AH0 D L IY0
+reporter R IH0 P AO1 R T ER0
+reporters R IH0 P AO1 R T ER0 Z
+repository R IY0 P AA1 Z AH0 T AO2 R IY0
+reprehensible R EH2 P R IH0 HH EH1 N S AH0 B AH0 L
+represent R EH2 P R IH0 Z EH1 N T
+representation R EH2 P R AH0 Z EH0 N T EY1 SH AH0 N
+representations R EH2 P R AH0 Z AH0 N T EY1 SH AH0 N Z
+representative R EH2 P R AH0 Z EH1 N T AH0 T IH0 V
+representatives R EH2 P R AH0 Z EH1 N T AH0 T IH0 V Z
+represented R EH2 P R IH0 Z EH1 N T IH0 D
+representing R EH2 P R IH0 Z EH1 N T IH0 NG
+represents R EH2 P R IH0 Z EH1 N T S
+repressed R IY0 P R EH1 S T
+repression R IY0 P R EH1 SH AH0 N
+repressive R IY0 P R EH1 S IH0 V
+reprimanded R EH1 P R AH0 M AE2 N D IH0 D
+reprint R IY0 P R IH1 N T
+reprinted R IY0 P R IH1 N T IH0 D
+reprints R IY0 P R IH1 N T S
+reprise R IH0 P R AY1 Z
+reproach R IY0 P R OW1 CH
+reproduce R IY2 P R AH0 D UW1 S
+reproduced R IY2 P R AH0 D UW1 S T
+reproducing R IY2 P R AH0 D UW1 S IH0 NG
+reproduction R IY2 P R AH0 D AH1 K SH AH0 N
+reproductions R IY2 P R AH0 D AH1 K SH AH0 N Z
+reproductive R IY2 P R AH0 D AH1 K T IH0 V
+reptile R EH1 P T AY0 L
+reptiles R EH1 P T AY0 L Z
+republican R IH0 P AH1 B L IH0 K AH0 N
+republicans R IH0 P AH1 B L IH0 K AH0 N Z
+repurchase R IY0 P ER1 CH AH0 S
+reputable R EH1 P Y AH0 T AH0 B AH0 L
+reputation R EH2 P Y AH0 T EY1 SH AH0 N
+reputations R EH2 P Y AH0 T EY1 SH AH0 N Z
+requiem R EH1 K W IY0 AH0 M
+requirement R IH0 K W AY1 R M AH0 N T
+requirements R IH0 K W AY1 R M AH0 N T S
+requisite R EH1 K W AH0 Z AH0 T
+reread R IY1 R IY1 D
+res R EY1 Z
+resale R IY1 S EY2 L
+reschedule R IY0 S K EH1 JH UW0 L
+rescheduled R IY0 S K EH1 JH UW0 L D
+rescinded R IH0 S IH1 N D IH0 D
+rescues R EH1 S K Y UW2 Z
+research R IY0 S ER1 CH
+researched R IY0 S ER1 CH T
+researcher R IY1 S ER0 CH ER0
+researchers R IY1 S ER0 CH ER0 Z
+researches R IY0 S ER1 CH IH0 Z
+researching R IY0 S ER1 CH IH0 NG
+resell R IY0 S EH1 L
+resemblance R IH0 Z EH1 M B L AH0 N S
+resentful R IH0 Z EH1 N T F AH0 L
+resentment R IH0 Z EH1 N T M AH0 N T
+reservation R EH2 Z ER0 V EY1 SH AH0 N
+reservations R EH2 Z ER0 V EY1 SH AH0 N Z
+reserve R IH0 Z ER1 V
+reserved R IH0 Z ER1 V D
+reserves R IH0 Z ER1 V Z
+reserving R IH0 Z ER1 V IH0 NG
+reservoir R EH1 Z AH0 V W AA2 R
+reservoirs R EH1 Z ER0 V W AA2 R Z
+reset R IY0 S EH1 T
+resettlement R IY0 S EH1 T AH0 L M AH0 N T
+resided R IH0 Z AY1 D IH0 D
+residence R EH1 Z IH0 D AH0 N S
+residences R EH1 Z IH0 D AH0 N S IH0 Z
+residency R EH1 Z IH0 D AH0 N S IY0
+resident R EH1 Z IH0 D AH0 N T
+residential R EH2 Z IH0 D EH1 N SH AH0 L
+residents R EH1 Z IH0 D AH0 N T S
+residual R IH0 Z IH1 JH UW0 AH0 L
+residue R EH1 Z AH0 D UW2
+residues R EH1 Z AH0 D UW2 Z
+resignation R EH2 Z AH0 G N EY1 SH AH0 N
+resilience R IH0 Z IH1 L IY0 AH0 N S
+resilient R IH0 Z IH1 L Y AH0 N T
+resin R EH1 Z AH0 N
+resins R EH1 Z AH0 N Z
+resistance R IH0 Z IH1 S T AH0 N S
+resistant R IH0 Z IH1 S T AH0 N T
+resistor R IH0 Z IH1 S T ER0
+resolute R EH1 Z AH0 L UW2 T
+resolution R EH2 Z AH0 L UW1 SH AH0 N
+resolutions R EH2 Z AH0 L UW1 SH AH0 N Z
+resonance R EH1 Z AH0 N AH0 N S
+resonant R EH1 Z AH0 N AH0 N T
+resonate R EH1 Z AH0 N EY2 T
+resonated R EH1 Z AH0 N EY2 T IH0 D
+resonates R EH1 Z AH0 N EY2 T S
+resounding R IY0 S AW1 N D IH0 NG
+resource R IY1 S AO0 R S
+resourceful R IY0 S AO1 R S F AH0 L
+resources R IY1 S AO0 R S IH0 Z
+respect R IH0 S P EH1 K T
+respectable R IH0 S P EH1 K T AH0 B AH0 L
+respected R IH0 S P EH1 K T IH0 D
+respectful R IH0 S P EH1 K T F AH0 L
+respectfully R IH0 S P EH1 K T F AH0 L IY0
+respecting R IY0 S P EH1 K T IH0 NG
+respective R IH0 S P EH1 K T IH0 V
+respectively R IH0 S P EH1 K T IH0 V L IY0
+respects R IH0 S P EH1 K T S
+respiration R EH2 S P ER0 EY1 SH AH0 N
+respiratory R EH1 S P ER0 AH0 T AO2 R IY0
+respite R EH1 S P IH0 T
+respond R IH0 S P AA1 N D
+responded R IH0 S P AA1 N D IH0 D
+respondent R IH0 S P AA1 N D AH0 N T
+respondents R IH0 S P AA1 N D AH0 N T S
+responders R IH0 S P AA1 N D ER0 Z
+responding R IH0 S P AA1 N D IH0 NG
+responds R IH0 S P AA1 N D Z
+response R IH0 S P AA1 N S
+responses R IH0 S P AA1 N S IH0 Z
+responsibilities R IY0 S P AA2 N S AH0 B IH1 L AH0 T IY0 Z
+responsibility R IY0 S P AA2 N S AH0 B IH1 L AH0 T IY0
+responsible R IY0 S P AA1 N S AH0 B AH0 L
+responsibly R IH0 S P AA1 N S AH0 B L IY0
+responsive R IH0 S P AA1 N S IH0 V
+responsiveness R IH0 S P AA1 N S IH0 V N AH0 S
+restart R IY0 S T AA1 R T
+restarted R IY0 S T AA1 R T IH0 D
+restarting R IY0 S T AA1 R T IH0 NG
+restaurant R EH1 S T ER0 AA2 N T
+restaurants R EH1 S T ER0 AA2 N T S
+restless R EH1 S T L AH0 S
+restoration R EH2 S T ER0 EY1 SH AH0 N
+restorative R AH0 S T AO1 R AH0 T IH0 V
+restore R IH0 S T AO1 R
+restored R IH0 S T AO1 R D
+restores R IH0 S T AO1 R Z
+restoring R IH0 S T AO1 R IH0 NG
+restrain R IY0 S T R EY1 N
+restrained R IY0 S T R EY1 N D
+restraining R IY0 S T R EY1 N IH0 NG
+restraint R IH0 S T R EY1 N T
+restraints R IH0 S T R EY1 N T S
+restrict R IY0 S T R IH1 K T
+restricted R IY0 S T R IH1 K T AH0 D
+restricting R IY0 S T R IH1 K T IH0 NG
+restriction R IY0 S T R IH1 K SH AH0 N
+restrictions R IY0 S T R IH1 K SH AH0 N Z
+restrictive R IY0 S T R IH1 K T IH0 V
+restricts R IY0 S T R IH1 K T S
+restructure R IY0 S T R AH1 K CH ER0
+restructured R IY0 S T R AH1 K CH ER0 D
+restructuring R IY0 S T R AH1 K CH ER0 IH0 NG
+resultant R IY0 Z AH1 L T AH0 N T
+resurgence R IY0 S ER1 JH AH0 N S
+resurrect R EH2 Z ER0 EH1 K T
+resurrected R EH2 Z ER0 EH1 K T IH0 D
+resurrection R EH2 Z ER0 EH1 K SH AH0 N
+resuscitation R IH0 S AH2 S IH0 T EY1 SH AH0 N
+retail R IY1 T EY2 L
+retailer R IY1 T EY2 L ER0
+retailers R IY1 T EY2 L ER0 Z
+retailing R IY1 T EY2 L IH0 NG
+retaliate R IH0 T AE1 L IY0 EY2 T
+retaliation R IY0 T AE2 L IY0 EY1 SH AH0 N
+rethink R IY0 TH IH1 NG K
+rethinking R IY0 TH IH1 NG K IH0 NG
+retina R EH1 T AH0 N AH0
+retinal R EH1 T AH0 N AH0 L
+retirees R IY0 T AY1 R IY1 Z
+retirement R IY0 T AY1 ER0 M AH0 N T
+retract R IY0 T R AE1 K T
+retractable R IY0 T R AE1 K T AH0 B AH0 L
+retracted R IY0 T R AE1 K T AH0 D
+retreat R IY0 T R IY1 T
+retreated R IY0 T R IY1 T AH0 D
+retreating R IY0 T R IY1 T IH0 NG
+retreats R IY0 T R IY1 T S
+retribution R EH2 T R AH0 B Y UW1 SH AH0 N
+retrieval R IH0 T R IY1 V AH0 L
+retrieve R IH0 T R IY1 V
+retrieved R IY0 T R IY1 V D
+retriever R IY0 T R IY1 V ER0
+retrieving R IY0 T R IY1 V IH0 NG
+retroactive R EH2 T R OW0 AE1 K T IH0 V
+retroactively R EH2 T R OW0 AE1 K T IH0 V L IY0
+retrograde R EH1 T R AH0 G R EY2 D
+retrospect R EH1 T R AH0 S P EH2 K T
+retrospective R EH2 T R AH0 S P EH1 K T IH0 V
+reuben R UW1 B AH0 N
+reunification R IY0 UW2 N AH0 F AH0 K EY1 SH AH0 N
+reunion R IY0 UW1 N Y AH0 N
+reunions R IY0 UW1 N Y AH0 N Z
+reunite R IY2 UW0 N AY1 T
+reunited R IY2 UW0 N AY1 T IH0 D
+reuniting R IY2 UW0 N AY1 T IH0 NG
+reusable R IY0 UW1 Z AH0 B AH0 L
+reuse R IY0 Y UW1 S
+reused R IY0 UW1 Z D
+reuters R OY1 T ER0 Z
+revel R EH1 V AH0 L
+revelation R EH2 V AH0 L EY1 SH AH0 N
+revelations R EH2 V AH0 L EY1 SH AH0 N Z
+revenue R EH1 V AH0 N UW2
+revenues R EH1 V AH0 N UW2 Z
+reverb R IY0 V ER1 B
+revere R IH0 V IH1 R
+revered R IH0 V IH1 R D
+reverence R EH1 V ER0 AH0 N S
+reverend R EH1 V ER0 AH0 N D
+reversal R IH0 V ER1 S AH0 L
+reverse R IH0 V ER1 S
+reversed R IH0 V ER1 S T
+reverses R IH0 V ER1 S IH0 Z
+reversible R IH0 V ER1 S AH0 B AH0 L
+reversing R IH0 V ER1 S IH0 NG
+revert R IH0 V ER1 T
+reverted R IH0 V ER1 T IH0 D
+revisit R IY0 V IH1 Z IH0 T
+revisited R IY0 V IH1 Z AH0 T IH0 D
+revival R IH0 V AY1 V AH0 L
+revive R IH0 V AY1 V
+revived R IH0 V AY1 V D
+reviving R IH0 V AY1 V IH0 NG
+revocation R EH2 V AH0 K EY1 SH AH0 N
+revolt R IH0 V OW1 L T
+revolting R IY0 V OW1 L T IH0 NG
+revolution R EH2 V AH0 L UW1 SH AH0 N
+revolutionaries R EH2 V AH0 L UW1 SH AH0 N EH2 R IY0 Z
+revolutionary R EH2 V AH0 L UW1 SH AH0 N EH2 R IY0
+revolutions R EH2 V AH0 L UW1 SH AH0 N Z
+revolver R IH0 V AA1 L V ER0
+revue R IH0 V Y UW1
+rewind R IY1 W AY0 N D
+rewrite R IY0 R AY1 T
+rewriting R IY0 R AY1 T IH0 NG
+rewritten R IY0 R IH1 T AH0 N
+rey R EY1
+reyes R EY1 IH0 S
+reynolds R EH1 N AH0 L D Z
+reza R EH1 Z AH0
+rhapsody R AE1 P S AH0 D IY0
+rhea R IY1 AH0
+rhetoric R EH1 T ER0 IH0 K
+rhetorical R IH0 T AO1 R IH0 K AH0 L
+rheumatoid R UW1 M AH0 T OY2 D
+rhino R AY1 N OW2
+rhinos R AY1 N OW2 Z
+rhodesia R OW0 D IY1 ZH AH0
+rhonda R AA1 N D AH0
+rhubarb R UW1 B AA2 R B
+rhys R IY1 S
+rhythm R IH1 DH AH0 M
+rhythmic R IH1 DH M IH0 K
+rhythms R IH1 DH AH0 M Z
+ria R IY1 AH0
+ribbons R IH1 B AH0 N Z
+rica R IY1 K AH0
+rican R IY1 K AH0 N
+ricardo R IH0 K AA1 R D OW0
+richard R IH1 CH ER0 D
+richard's R IH1 CH ER0 D Z
+richards R IH1 CH ER0 D Z
+richardson R IH1 CH ER0 D S AH0 N
+richest R IH1 CH AH0 S T
+richland R IH1 CH L AH0 N D
+richmond R IH1 CH M AH0 N D
+richness R IH1 CH N AH0 S
+richter R IH1 K T ER0
+rico R IY1 K OW0
+ridicule R IH1 D AH0 K Y UW2 L
+ridiculed R IH1 D AH0 K Y UW2 L D
+ridiculous R IH0 D IH1 K Y AH0 L AH0 S
+ridiculously R AH0 D IH1 K Y AH0 L AH0 S L IY0
+rifle R AY1 F AH0 L
+rifles R AY1 F AH0 L Z
+riga R IY1 G AH0
+righteous R AY1 CH AH0 S
+righteousness R AY1 CH AH0 S N AH0 S
+rigid R IH1 JH AH0 D
+rigidity R IH0 JH IH1 D AH0 T IY0
+rigorous R IH1 G ER0 AH0 S
+rigorously R IH1 G ER0 AH0 S L IY0
+rihanna R IY2 HH AA1 N AH0
+riley R AY1 L IY0
+ringer R IH1 NG ER0
+ringing R IH1 NG IH0 NG
+ringo R IY1 NG G OW0
+rio R IY1 OW0
+rios R IY1 OW0 S
+riot R AY1 AH0 T
+rioters R AY1 AH0 T ER0 Z
+rioting R AY1 AH0 T IH0 NG
+riots R AY1 AH0 T S
+risen R IH1 Z AH0 N
+rita R IY1 T AH0
+ritz R IH1 T S
+rival R AY1 V AH0 L
+rivalries R AY1 V AH0 L R IY0 Z
+rivalry R AY1 V AH0 L R IY0
+rivals R AY1 V AH0 L Z
+river R IH1 V ER0
+rivera R IH0 V EH1 R AH0
+rivers R IH1 V ER0 Z
+riveting R IH1 V AH0 T IH0 NG
+riviera R IH2 V IY0 EH1 R AH0
+riyadh R IY0 AE1 D
+rna AA2 R EH2 N EY1
+ro R OW1
+roadways R OW1 D W EY2 Z
+roanoke R OW1 AH0 N OW2 K
+roar R AO1 R
+roared R AO1 R D
+roaring R AO1 R IH0 NG
+robberies R AA1 B ER0 IY0 Z
+roberta R AH0 B ER1 T AH0
+roberto R AH0 B EH1 R T OW0
+robins R AA1 B AH0 N Z
+robinson R AA1 B AH0 N S AH0 N
+robo R OW1 B OW0
+robot R OW1 B AA2 T
+robotic R OW2 B AA1 T IH0 K
+robotics R OW2 B AA1 T IH0 K S
+robots R OW1 B AA2 T S
+robust R OW0 B AH1 S T
+roche R OW1 CH
+rochelle R OW0 SH EH1 L
+rockefeller R AA1 K AH0 F EH2 L ER0
+rockets R AA1 K AH0 T S
+rockford R AA1 K F ER0 D
+rockies R AA1 K IY0 Z
+rockstar R AA1 K S T AA2 R
+rodent R OW1 D AH0 N T
+rodents R OW1 D AH0 N T S
+rodeo R OW1 D IY0 OW2
+roderick R AA1 D R IH0 K
+rodman R AA1 D M AH0 N
+rodrigo R AH0 D R IY1 G OW0
+rodriguez R AA0 D R IY1 G EH0 Z
+roger R AA1 JH ER0
+rogers R AA1 JH ER0 Z
+rogue R OW1 G
+rogues R OW1 G Z
+roh R OW1
+rohan R OW1 AH0 N
+rojo R OW1 JH OW0
+roland R OW1 L AH0 N D
+rolex R OW1 L EH0 K S
+rolf R OW1 L F
+roll R OW1 L
+rolled R OW1 L D
+roller R OW1 L ER0
+rollercoaster R OW1 L ER0 K OW2 S T ER0
+rollers R OW1 L ER0 Z
+rolling R OW1 L IH0 NG
+rollout R OW1 L AW2 T
+rolls R OW1 L Z
+roma R OW1 M AA0
+roman R OW1 M AH0 N
+romance R OW0 M AE1 N S
+romances R OW0 M AE1 N S IH0 Z
+romania R OW0 M EY1 N IY0 AH0
+romanian R OW0 M EY1 N IY0 AH0 N
+romanians R OW0 M EY1 N IY0 AH0 N Z
+romano R OW0 M AA1 N OW2
+romans R OW1 M AH0 N Z
+romantic R OW0 M AE1 N T IH0 K
+romantically R OW0 M AE1 N T IH0 K AH0 L IY0
+romanticism R OW0 M AE1 N T AH0 S IH2 Z AH0 M
+romeo R OW1 M IY0 OW2
+romero R OW0 M EH1 R OW0
+romo R OW1 M OW0
+ron R AA1 N
+ronald R AA1 N AH0 L D
+ronaldo R OW0 N AA1 L D OW0
+ronan R OW1 N AH0 N
+ronda R AA1 N D AH0
+ronnie R AA1 N IY0
+ronny R AA1 N IY0
+rookies R UH1 K IY0 Z
+roosevelt R OW1 Z AH0 V EH2 L T
+ros R AO1 S
+rosa R OW1 Z AH0
+rosalind R AA1 Z AH0 L IH0 N D
+rosario R OW0 Z AA1 R IY0 OW0
+rosary R OW1 Z ER0 IY0
+rosemary R OW1 Z M EH2 R IY0
+rosenberg R OW1 Z AH0 N B ER0 G
+rosenthal R OW1 Z AH0 N TH AO2 L
+rosetta R OW0 Z EH1 T AH0
+rosewood R OW1 Z W UH2 D
+rossi R AO1 S IY0
+rosy R OW1 Z IY0
+rotary R OW1 T ER0 IY0
+rotate R OW1 T EY2 T
+rotated R OW1 T EY2 T IH0 D
+rotates R OW1 T EY2 T S
+rotating R OW1 T EY2 T IH0 NG
+rotation R OW0 T EY1 SH AH0 N
+rotational R OW0 T EY1 SH AH0 N AH0 L
+rotations R OW0 T EY1 SH AH0 N Z
+roth R AO1 TH
+rothschild R AO1 TH S CH AY2 L D
+rotor R OW1 T ER0
+rouge R UW1 ZH
+roulette R UW0 L EH1 T
+roundabout R AW1 N D AH0 B AW2 T
+roundtable R AW1 N D T EY2 B AH0 L
+rousseau R UW0 S OW1
+routine R UW0 T IY1 N
+routinely R UW0 T IY1 N L IY0
+routines R UW0 T IY1 N Z
+routledge R AW1 T L IH0 JH
+roux R UW1
+rover R OW1 V ER0
+rovers R OW1 V ER0 Z
+roving R OW1 V IH0 NG
+rowan R OW1 AH0 N
+rowdy R AW1 D IY0
+rowland R OW1 L AH0 N D
+royale R OY0 AE1 L
+royalties R OY1 AH0 L T IY0 Z
+royalty R OY1 AH0 L T IY0
+rpm AA1 R P IY1 EH1 M
+rsvp AA1 R EH1 S V IY1 P IY1
+rubio R UW1 B IY0 OW0
+rubles R UW1 B AH0 L Z
+rudimentary R UW2 D AH0 M EH1 N T ER0 IY0
+rudolph R UW1 D AO0 L F
+rugged R AH1 G AH0 D
+ruined R UW1 AH0 N D
+ruining R UW1 IH0 N IH0 NG
+ruiz R UW0 IY1 Z
+rumored R UW1 M ER0 D
+rumour R UW1 M ER0
+rumours R UW1 M ER0 Z
+runaway R AH1 N AH0 W EY2
+rundown R AH1 N D AW2 N
+runoff R AH1 N AO2 F
+runtime R AH1 N T AY2 M
+runways R AH1 N W EY2 Z
+rupee R UW0 P IY1
+rupees R UW0 P IY1 Z
+russell R AH1 S AH0 L
+russell's R AH1 S AH0 L Z
+russia R AH1 SH AH0
+russia's R AH1 SH AH0 Z
+russian R AH1 SH AH0 N
+russians R AH1 SH AH0 N Z
+russo R UW1 S OW0
+rutgers R AH1 T G ER0 Z
+ruth R UW1 TH
+rutherford R AH1 TH ER0 F ER0 D
+ruthless R UW1 TH L AH0 S
+rutland R AH1 T L AH0 N D
+rwanda R AH0 W AA1 N D AH0
+rwandan R AH0 W AA1 N D AH0 N
+ryan R AY1 AH0 N
+ryan's R AY1 AH0 N Z
