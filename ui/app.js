@@ -144,3 +144,32 @@ function markdown(root, src) {
   }
 }
 
+/* ---- conversation ---- */
+function add(node) { hello.hidden = true; const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; log.append(node); if (low) log.scrollTop = log.scrollHeight; return node; }
+function follow(fn) { const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; fn(); if (low) log.scrollTop = log.scrollHeight; }
+const problem = t => add(el("div", "bad-note", t));
+const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
+function toolTitle(name, a) {
+  return { list_files: `Looked in ${a.folder || "the project"}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${a.path}${a.start > 1 ? ` from line ${a.start}` : ""}`,
+    write_file: `Write ${a.path}`, edit_file: `Edit ${a.path}`, run_command: `Run ${a.command}` }[name] || name;
+}
+function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.append(s); return add(d); }
+function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
+
+function lines(pre, text, cls, mark) { for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", cls, `${mark} ${l}\n`)); }
+function askBox(a) {
+  const box = el("div", "ask"), pre = el("pre"), row = el("div", "row"), yes = el("button", "main", "Allow"), no = el("button", "", "Refuse"), g = a.args || {};
+  const title = a.tool === "run_command" ? "Fred wants to run this command" : a.tool === "edit_file" ? `Fred wants to edit ${g.path}` : `Fred wants to ${a.before == null ? "create" : "replace"} ${g.path}`;
+  if (a.tool === "run_command") pre.textContent = g.command;
+  else if (a.tool === "edit_file") { lines(pre, g.old || "", "del", "-"); lines(pre, g.new || "", "add", "+"); }
+  else { if (a.before != null) lines(pre, a.before, "del", "-"); lines(pre, g.content || "", "add", "+"); }
+  const answer = async allow => { yes.disabled = no.disabled = true; try { await post("/api/approve", { id: a.id, allow }); box.remove(); } catch (e) { row.replaceChildren(e.message); } };
+  yes.type = no.type = "button"; yes.onclick = () => answer(true); no.onclick = () => answer(false);
+  row.append(yes, no); box.append(el("h3", "", title), pre, row);
+  add(box); box.scrollIntoView({ block: "nearest" }); no.focus({ preventScroll: true });
+  return box;
+}
+
+function userMsg(m) { add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
+function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; }
+function thoughts(text) { const d = el("details"); d.append(el("summary", "", "Fred's reasoning"), el("pre", "", text)); return d; }
