@@ -61,7 +61,7 @@ static int put(int fd, const void *d, size_t n) {
 }
 static const char SAFE[] =
     "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\n"
-    "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:; img-src 'self' data:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'\r\n";
+    "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:; img-src 'self' data: blob:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'\r\n";
 static void reply(int fd, int code, const char *type, const void *body, size_t n, const char *extra) {
     Buf h = { 0 };
     const char *w = code == 200 ? "OK" : code == 302 ? "Found" : code == 400 ? "Bad Request" : code == 401 ? "Unauthorized" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : code == 409 ? "Conflict" : code == 413 ? "Too Large" : "Error";
@@ -262,8 +262,12 @@ static void handle_file(Req *r) {
         else if (unlink(full)) fail(r->fd, 500, strerror(errno));
         else done(r->fd);
     } else if (!strcmp(r->method, "GET")) {
-        const char *why;
-        char *t = file_text(full, &why);
+        const char *why, *type;
+        size_t n = 0;
+        char *t = picture_name(path) ? file_read(full, MAX_BODY, &n) : NULL;
+        if (t && (type = picture_type(t, n))) { reply(r->fd, 200, type, t, n, NULL); free(t); goto end; }
+        free(t);
+        t = file_text(full, &why);
         if (t) reply(r->fd, 200, "text/plain; charset=utf-8", t, strlen(t), NULL); else fail(r->fd, 400, why);
         free(t);
     } else fail(r->fd, 400, "Unknown request.");
@@ -377,7 +381,7 @@ static void handle_send(Req *r) {
     int think = !strcmp(effort, "long") ? 2 : !strcmp(effort, "short") ? 1 : 0;
     Turn t = { .engine = &cfg.engine, .root = root, .code = !strcmp(json_str(in, "mode", "chat"), "code"), .think = think,
                .auto_edit = json_true(in, "auto_edit"), .stop = &stop_flag, .user = &r->fd, .event = on_event, .approve = on_approve };
-    turn_run(&t, msgs, text);
+    turn_run(&t, msgs, text, json_get(in, "pictures"));
     int saved = chat_save(chat);
     pthread_mutex_unlock(&turn_lock);
     if (!saved) { json_set_str(o, "text", "This chat could not be saved. Is the disk full?"); on_event(&r->fd, "error", o); }
@@ -424,7 +428,9 @@ static void route(Req *r) {
     if (get && !strcmp(p, "/api/status")) {
         char m[128];
         Json *o = json_obj();
-        json_set(o, "engine", json_parse(engine_alive(&cfg.engine, m, sizeof m) ? "true" : "false"));
+        int vision;
+        json_set(o, "engine", json_parse(engine_alive(&cfg.engine, m, sizeof m, &vision) ? "true" : "false"));
+        json_set(o, "vision", json_parse(vision ? "true" : "false"));
         json_set_str(o, "model", m);
         reply_json(r->fd, 200, o);
         json_free(o);
