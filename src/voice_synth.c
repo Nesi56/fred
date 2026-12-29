@@ -103,3 +103,27 @@ typedef struct {
     double closure, burst, asp; /* stop phases; asp = breathy start of a vowel */
 } Seg;
 
+VoiceParams voice_fred(void) {
+    VoiceParams p = { 200, 100, 0.55, 1.0, 0.7, 0.9 };
+    return p;
+}
+
+/* ---- small DSP pieces ---- */
+typedef struct { double a, b, c, y1, y2; } Reso;
+
+static void reso_set(Reso *r, double f, double bw) { /* unity gain at DC */
+    double e = exp(-PI * bw / VOICE_RATE);
+    r->c = -e * e;
+    r->b = 2 * e * cos(2 * PI * f / VOICE_RATE);
+    r->a = 1 - r->b - r->c;
+}
+static double reso_run(Reso *r, double x) {
+    double y = r->a * x + r->b * r->y1 + r->c * r->y2;
+    r->y2 = r->y1; r->y1 = y;
+    return y;
+}
+typedef struct { double a, b, c, x1, x2; } Zero;
+static void zero_set(Zero *z, double f, double bw) {
+    double e = exp(-PI * bw / VOICE_RATE), c = -e * e, b = 2 * e * cos(2 * PI * f / VOICE_RATE), a = 1 - b - c;
+    z->a = 1 / a; z->b = -b / a; z->c = -c / a;
+}
