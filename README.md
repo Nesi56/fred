@@ -13,7 +13,7 @@ Fred runs offline on a Raspberry Pi 5 (16 GB) and has three parts:
 
 - **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint) and show it pictures. In Code mode it can search, edit and run things in the project folder.
 - **The voice**, in C: a speech synthesizer written from scratch in the style of the classic Macintosh "Fred" voice. No samples, no downloads, no services. It is an original imitation and does not sound identical to Apple's.
-- **The model**: Qwen4-35B-A3B, run by the [Tarkh](https://github.com/RubenTorney/tarkh) engine v2.4.3, with your own training or an abliterated variant added as a small LoRA file.
+- **The model**: Qwen4-35B-A3B, run by the [Tarkh](https://github.com/RubenTorney/tarkh) engine v2.4.3, made uncensored by a small LoRA file, which you can swap for your own training.
 
 ## Try it on a Linux PC
 
@@ -28,6 +28,14 @@ cd fred
 The first run downloads the model and builds everything. Then Fred opens in your browser. Ctrl+C stops him, and the same command starts him again, without the internet. Nothing starts at boot.
 
 If your PC becomes slow, close other programs or use the smaller model with `MODEL=M ./scripts/run-on-pc.sh`. To update, run `git pull` first. While Fred is running, `python3 evals/speed.py --url http://127.0.0.1:8485` measures his speed.
+
+## Uncensored
+
+Fred uses an abliterated model: `models/uncensored-lora.gguf` removes most of the original model's refusals. He can still refuse now and then, and he can still be wrong. Its source and licence are in [models/README.md](models/README.md).
+
+To use the original model on a PC, start him with `FRED_LORA= ./scripts/run-on-pc.sh`. On the Pi, empty `FRED_LORA` in `~/.config/fred/env` and run `systemctl --user restart fred-engine`.
+
+He still asks before he runs a command or changes a file. Read each one first: this model is less likely to object to a harmful one.
 
 ## Install on the Pi
 
@@ -96,9 +104,9 @@ Training needs a computer with an NVIDIA GPU. The Pi only runs the result.
 
 Tarkh can apply LoRA to attention, DeltaNet and shared-expert layers. The routed experts stay as they are, so this changes behaviour and skills more than it adds knowledge.
 
-### Test an abliterated variant
+### Try another abliterated variant
 
-An abliterated model has its refusals removed. There are three ways to get one, and each ends in a small `.gguf` file that you use like `fred-lora.gguf` above.
+Fred comes with one. There are three ways to get another, and each ends in a small `.gguf` file that you use like `fred-lora.gguf` above.
 
 **Use a published LoRA.** The quickest way, with a small download and no GPU. Many are made for llama.cpp, which stores part of this model in a different order, so always import them:
 
@@ -121,10 +129,8 @@ python training/lora_tarkh.py convert heretic-output -o free-lora.gguf
 Each command stops and says why if the change touches parts that Tarkh cannot load. To use training and abliteration together:
 
 ```bash
-python training/lora_tarkh.py merge fred-lora.gguf free-lora.gguf -o both.gguf
+python training/lora_tarkh.py merge fred-lora.gguf models/uncensored-lora.gguf -o both.gguf
 ```
-
-An abliterated model refuses less, including when refusing would be right, so keep reading commands before you approve them.
 
 ### Compare them
 
