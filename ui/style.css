@@ -70,6 +70,12 @@ details pre { max-height: 300px; border: 1px solid var(--mute); border-radius: 4
 .add { background: var(--add); display: block; }
 #composer { border-top: 1.5px solid var(--line); padding: 12px; }
 textarea { width: 100%; resize: vertical; padding: 8px 10px; min-height: 58px; max-height: 40vh; margin-bottom: 8px; display: block; font-size: 16px; }
+#pictures { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; padding: 0; }
+#pictures[hidden] { display: none; }
+#pictures li { display: flex; border: 1.5px solid var(--line); border-radius: 6px; overflow: hidden; }
+#pictures img { height: 56px; max-width: 120px; object-fit: cover; display: block; }
+#pictures button { border: 0; border-left: 1.5px solid var(--line); border-radius: 0; }
+.shot { display: block; max-width: min(100%, 420px); max-height: 300px; border: 1px solid var(--mute); border-radius: 4px; margin: 0 0 12px auto; }
 .space { flex: 1; }
 .check { font-size: 14px; display: flex; align-items: center; gap: 5px; }
 .check input { accent-color: var(--ink); }
@@ -86,6 +92,8 @@ body:not(.coding) .code-only { display: none; }
 .hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 dialog { border: 1.5px solid var(--line); border-radius: 4px; padding: 0; width: min(820px, 94vw); background: var(--paper); color: var(--ink); }
 dialog::backdrop { background: rgb(0 0 0 / .4); }
+dialog img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; }
+dialog img[hidden], dialog pre[hidden] { display: none; }
 dialog pre { padding: 12px; height: 70vh; white-space: pre-wrap; }
 body.drop main { outline: 3px dashed var(--focus); outline-offset: -8px; }
 @media (max-width: 760px) {

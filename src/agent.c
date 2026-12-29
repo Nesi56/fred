@@ -18,6 +18,8 @@
 
 #define MAX_STEPS 40
 #define TOOL_CHARS 7000
+#define PICTURES 4         /* sent at a time; the patched engine remembers as many */
+#define PICTURE_CHARS 1900 /* about what one adds to the prompt */
 
 static const char CHAT_PROMPT[] =
     "You are Fred, a sharp, friendly assistant running entirely on the user's own computer, offline. "
@@ -41,7 +43,7 @@ static const char CODE_PROMPT[] =
 #define READ_TOOLS \
     FN("list_files", "List project files.", S("folder", "optional folder"), "") "," \
     FN("search_files", "Find the passages in the project files that best match some words.", S("query", "words to look for"), "\"query\"") "," \
-    FN("read_file", "Read a file: code, text, PDF or Word. Lines are numbered.", S("path", "file") "," I("start", "first line, default 1"), "\"path\"")
+    FN("read_file", "Read a file: code, text, PDF, Word or a picture. Lines are numbered.", S("path", "file") "," I("start", "first line, default 1"), "\"path\"")
 #define WRITE_TOOLS \
     FN("write_file", "Create or replace a whole file.", S("path", "file") "," S("content", "full new content"), "\"path\",\"content\"") "," \
     FN("edit_file", "Replace one exact piece of text in a file. old must occur exactly once.", S("path", "file") "," S("old", "text to replace") "," S("new", "replacement"), "\"path\",\"old\",\"new\"") "," \
@@ -129,7 +131,8 @@ static int read_head(Reader *r) { /* HTTP status, or 0 */
     return status;
 }
 
-int engine_alive(const EngineConfig *e, char *name, size_t cap) {
+int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision) {
+    *vision = 0;
     snprintf(name, cap, "%s", "");
     int fd = dial(e, 1500);
     if (fd < 0) return 0;
@@ -139,7 +142,7 @@ int engine_alive(const EngineConfig *e, char *name, size_t cap) {
         Buf all = { 0 }, l = { 0 };
         while (read_line(&r, 1, &l) && all.n < 65536) buf_add(&all, l.s, l.n);
         Json *j = all.s ? json_parse(all.s) : NULL, *d = json_get(j, "data");
-        if (d && d->child) snprintf(name, cap, "%s", json_str(d->child, "id", ""));
+        if (d && d->child) { snprintf(name, cap, "%s", json_str(d->child, "id", "")); *vision = json_true(d->child, "supports_vision"); }
         json_free(j); buf_free(&all); buf_free(&l);
     }
     close(fd);
@@ -147,7 +150,27 @@ int engine_alive(const EngineConfig *e, char *name, size_t cap) {
 }
 
 /* ---- request building ---- */
-static size_t weight(const Json *m) { Buf b = { 0 }; json_write(&b, m); size_t n = b.n; buf_free(&b); return n; }
+static int pictures_in(const Json *m) { int n = 0; Json *a = json_get(m, "images"); for (Json *p = a ? a->child : NULL; p; p = p->next) n++; return n; }
+static size_t weight(const Json *m) { Buf b = { 0 }; json_write(&b, m); size_t n = b.n + (size_t)pictures_in(m) * PICTURE_CHARS; buf_free(&b); return n; }
+
+/* The content of a message with pictures. Only the newest few are sent; the
+ * model can open an older one again with read_file. */
+static void picture_content(Buf *b, const Turn *t, const Json *m, int *left) {
+    Buf text = { 0 };
+    buf_str(b, "[");
+    for (const Json *p = json_get(m, "images")->child; p; p = p->next, --*left) {
+        const char *name = p->str ? p->str : "", *why = "Fred was set up without vision";
+        char *full = t->vision && *left <= PICTURES ? project_path(t->root, name, 0) : NULL, *uri = NULL;
+        if (t->vision) why = *left > PICTURES ? "shown earlier; read it again if you need it" : "it is no longer in the project";
+        if (full && !(uri = picture_uri(full, &why)) && !strcmp(why, "no such file")) why = "it is no longer in the project";
+        if (uri) { buf_str(b, "{\"type\":\"image_url\",\"image_url\":{\"url\":\""); buf_str(b, uri); buf_str(b, "\"}},"); buf_fmt(&text, "[Picture: %s]\n", name); }
+        else buf_fmt(&text, "[Picture %s is not shown: %s]\n", name, why);
+        free(full); free(uri);
+    }
+    buf_str(&text, json_str(m, "content", ""));
+    buf_str(b, "{\"type\":\"text\",\"text\":"); json_quote(b, text.s); buf_str(b, "}]");
+    buf_free(&text);
+}
 
 static void build_request(Buf *b, const Turn *t, const Json *messages, int tools, int stuck) {
     /* Old exchanges are dropped in large steps, which keeps the start of the
@@ -177,6 +200,8 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     json_quote(b, t->code ? CODE_PROMPT : CHAT_PROMPT);
     buf_str(b, "}");
     static const char *const KEEP[] = { "role", "content", "tool_calls", "tool_call_id" };
+    int left = 0;
+    for (const Json *m = from; m; m = m->next) left += pictures_in(m);
     for (const Json *m = from; m; m = m->next) {
         buf_str(b, ",{");
         int first = 1;
@@ -185,7 +210,8 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
             if (!v) continue;
             if (!first) buf_str(b, ",");
             first = 0;
-            json_quote(b, KEEP[k]); buf_str(b, ":"); json_write(b, v);
+            json_quote(b, KEEP[k]); buf_str(b, ":");
+            if (k == 1 && pictures_in(m)) picture_content(b, t, m, &left); else json_write(b, v);
         }
         buf_str(b, "}");
     }
@@ -214,6 +240,7 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck) {
     Reader r = { .fd = fd, .stop = t->stop, .ms = 1800000 }; /* a long document can take many minutes on a Pi */
     if (!send_request(fd, t->engine, "POST", "/v1/chat/completions", req.s)) { note(t, "error", "text", "The engine closed the connection."); goto done; }
     int status = read_head(&r);
+    t->rejected = status == 400;
     if (status != 200) {
         Buf all = { 0 };
         if (status) while (read_line(&r, 1, &line) && all.n < 4000) buf_str(&all, line.s);
@@ -312,7 +339,7 @@ static void number_lines(const char *text, int start, Buf *out) {
 
 static int is_edit(const char *n) { return !strcmp(n, "write_file") || !strcmp(n, "edit_file"); }
 
-static void run_tool(Turn *t, const char *name, const char *raw, Buf *out) {
+static void run_tool(Turn *t, const char *name, const char *raw, Buf *out, Json *result) {
     Json *a = json_parse(raw);
     const char *path = json_str(a, "path", ""), *why = NULL;
     char *full = NULL;
@@ -341,6 +368,14 @@ static void run_tool(Turn *t, const char *name, const char *raw, Buf *out) {
     if (!strcmp(name, "read_file") || (edit && t->code)) {
         full = project_path(t->root, path, 0);
         if (!full) { buf_str(out, "Error: that path is outside the project folder."); goto end; }
+        if (!edit && picture_name(path)) {
+            char *uri = picture_uri(full, &why);
+            if (!uri) buf_fmt(out, "Error: cannot open %s: %s.", path, why);
+            else if (!t->vision) buf_fmt(out, "Error: %s is a picture, and Fred was set up without vision.", path);
+            else { Json *l = json_arr(); json_push(l, json_new_str(path)); json_set(result, "images", l); buf_str(out, "Here is the picture."); }
+            free(uri);
+            goto end;
+        }
         if (!edit) {
             char *text = file_text(full, &why);
             if (!text) buf_fmt(out, "Error: cannot read %s: %s.", path, why);
@@ -404,7 +439,7 @@ end:
 }
 
 /* Files the user mentioned by name go along with the question. */
-static void attach(Turn *t, const char *text, Buf *extra, Json *sources) {
+static void attach(Turn *t, const char *text, Buf *extra, Json *sources, Json *images) {
     int n = 0, used = 0;
     FileInfo *f = project_files(t->root, &n);
     for (int i = 0; i < n && used < 2; i++) {
@@ -412,7 +447,18 @@ static void attach(Turn *t, const char *text, Buf *extra, Json *sources) {
         base = base ? base + 1 : f[i].path;
         const char *at = strlen(base) > 3 ? strcasestr(text, base) : NULL;
         if (!at || (at > text && (isalnum((unsigned char)at[-1]) || at[-1] == '_')) || isalnum((unsigned char)at[strlen(base)])) continue;
-        char *p = project_path(t->root, f[i].path, 0), *body = p ? file_text(p, NULL) : NULL;
+        char *p = project_path(t->root, f[i].path, 0), *body = NULL;
+        if (p && picture_name(f[i].path)) {
+            const char *why;
+            int have = 0;
+            for (Json *g = images->child; g; g = g->next) have |= !strcmp(g->str, f[i].path);
+            char *uri = t->vision && !have ? picture_uri(p, &why) : NULL;
+            if (uri) { json_push(images, json_new_str(f[i].path)); json_push(sources, json_new_str(f[i].path)); }
+            if (uri || have) used++;
+            free(uri); free(p);
+            continue;
+        }
+        if (p) body = file_text(p, NULL);
         if (body) {
             size_t cut = utf8_cut(body, 6000);
             buf_fmt(extra, "[%s%s]\n", f[i].path, body[cut] ? ", first part" : "");
@@ -448,8 +494,29 @@ static int looping(Loop *l, const char *name, const char *args) {
     return 0;
 }
 
-int turn_run(Turn *t, Json *messages, const char *text) {
+int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     Loop loop = { 0 };
+    char model[8];
+    engine_alive(t->engine, model, sizeof model, &t->vision);
+    Json *images = json_arr();
+    int npic = 0;
+    for (const Json *p = pictures && pictures->type == J_ARR ? pictures->child : NULL; p; p = p->next) {
+        const char *why = "that path is outside the project folder";
+        char *full = p->str ? project_path(t->root, p->str, 0) : NULL, *uri = NULL;
+        if (!t->vision) why = "Fred was set up without vision, or the engine is not running";
+        else if (npic == PICTURES) why = "four pictures at a time is the limit";
+        else if (full) uri = picture_uri(full, &why);
+        free(full);
+        if (!uri) {
+            Buf m = { 0 };
+            buf_fmt(&m, "Fred cannot look at %s: %s.", p->str ? p->str : "that picture", why);
+            note(t, "error", "text", m.s);
+            buf_free(&m); json_free(images);
+            return 0;
+        }
+        free(uri);
+        json_push(images, json_new_str(p->str)); npic++;
+    }
     int empty = 0;
     Json *u = json_obj(), *sources = json_arr();
     Buf extra = { 0 }, full = { 0 };
@@ -457,11 +524,13 @@ int turn_run(Turn *t, Json *messages, const char *text) {
     FileInfo *f = project_files(t->root, &n);
     files_free(f, n);
     json_set_str(u, "role", "user");
-    if (!t->code && n) attach(t, text, &extra, sources);
+    if (!t->code && n) attach(t, text, &extra, sources, images);
     buf_str(&full, text);
     if (extra.n) {
         buf_fmt(&full, "\n\n---\nFrom the user's files:\n\n%s", extra.s);
         json_set_str(u, "display", text);
+    }
+    if (sources->child) {
         json_set(u, "sources", json_copy(sources));
         Json *o = json_obj();
         json_set(o, "files", json_copy(sources));
@@ -469,12 +538,18 @@ int turn_run(Turn *t, Json *messages, const char *text) {
         json_free(o);
     }
     json_set_str(u, "content", full.s);
+    if (images->child) json_set(u, "images", images); else json_free(images);
     json_push(messages, u);
     json_free(sources); buf_free(&extra); buf_free(&full);
 
     for (int step = 0; step < MAX_STEPS; step++) {
         Json *m = ask(t, messages, t->code || n, loop.refused > 0);
-        if (!m) { loop_clear(&loop); return 0; }
+        if (!m) {
+            /* A picture the engine cannot open must not spoil every later message in this chat. */
+            if (t->rejected) for (Json *x = u; x; x = x->next) if (json_get(x, "images")) json_set(x, "images", json_arr());
+            loop_clear(&loop);
+            return 0;
+        }
         if (!json_get(m, "tool_calls") && !json_str(m, "content", "")[strspn(json_str(m, "content", ""), " \t\r\n")]) {
             /* Sometimes the model only thinks and then says nothing. Ask again without the thinking. */
             json_free(m);
@@ -497,7 +572,7 @@ int turn_run(Turn *t, Json *messages, const char *text) {
             else if (looping(&loop, name, args))
                 buf_str(&out, t->code ? "Not run: you already did exactly this and have the result above. Decide what it means. If something needs fixing, call edit_file now. If you are done, answer the user."
                                       : "Not run: you already did exactly this and have the result above. Answer the user now.");
-            else run_tool(t, name, args, &out);
+            else run_tool(t, name, args, &out, r);
             json_set_str(ev, "result", out.s ? out.s : "");
             t->event(t->user, "result", ev);
             json_set_str(r, "role", "tool");

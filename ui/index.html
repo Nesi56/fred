@@ -40,6 +40,8 @@
     </div>
   </div>
   <form id="composer">
+    <ul id="pictures" aria-label="Pictures to send" hidden></ul>
+    <p id="picture-tip" class="note" hidden>Crop to the part you mean. Fred can misread small print, so check numbers that matter.</p>
     <textarea id="text" rows="2" placeholder="Message Fred" aria-label="Message Fred"></textarea>
     <div class="row">
       <fieldset class="switch"><legend class="hide">Mode</legend>
@@ -49,7 +51,9 @@
       <label class="check"><input type="checkbox" id="speak"> Speak replies</label>
       <label class="check">Think first <select id="think"><option value="">No</option><option value="short">Briefly</option><option value="long">At length</option></select></label>
       <label class="check code-only"><input type="checkbox" id="auto-edit"> Edit files without asking</label>
+      <button type="button" id="add-picture" hidden>Add picture</button>
       <button type="button" id="voice-open">Voice</button>
+      <input type="file" id="pick-picture" accept="image/*" multiple hidden>
       <span class="space"></span>
       <button type="button" id="stop" hidden>Stop</button>
       <button id="send" class="main">Send</button>
@@ -63,6 +67,6 @@
     </div>
   </form>
 </main>
-<dialog id="viewer"><div class="bar"><strong></strong><button>Close</button></div><pre tabindex="0"></pre></dialog>
+<dialog id="viewer"><div class="bar"><strong></strong><button>Close</button></div><pre tabindex="0"></pre><img alt="" hidden></dialog>
 </body>
 </html>

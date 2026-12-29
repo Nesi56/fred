@@ -16,6 +16,7 @@
 #define MAX_FILES 5000
 #define MAX_FILE (32u << 20)   /* bytes on disk */
 #define MAX_TEXT (8u << 20)    /* text kept from one file */
+#define MAX_PICTURE (12u << 20)
 #define MAX_SCAN (96u << 20)   /* text read in one search */
 
 static char *cache_root;
@@ -53,6 +54,39 @@ char *project_path(const char *root, const char *rel, int make) {
 }
 
 static int ends(const char *s, const char *suf) { size_t a = strlen(s), b = strlen(suf); return a >= b && !strcasecmp(s + a - b, suf); }
+
+/* ---- pictures ---- */
+const char *picture_type(const char *d, size_t n) {
+    if (n > 8 && !memcmp(d, "\x89PNG\r\n\x1a\n", 8)) return "image/png";
+    if (n > 3 && !memcmp(d, "\xff\xd8\xff", 3)) return "image/jpeg";
+    if (n > 6 && (!memcmp(d, "GIF87a", 6) || !memcmp(d, "GIF89a", 6))) return "image/gif";
+    if (n > 26 && !memcmp(d, "BM", 2) && !d[6] && !d[7] && !d[8] && !d[9]) return "image/bmp";
+    return NULL;
+}
+int picture_name(const char *p) {
+    static const char *const E[] = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".heic", ".tif", ".tiff" };
+    for (size_t i = 0; i < sizeof E / sizeof *E; i++) if (ends(p, E[i])) return 1;
+    return 0;
+}
+char *picture_uri(const char *path, const char **why) {
+    static const char A[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t n = 0;
+    struct stat st;
+    if (stat(path, &st) || !S_ISREG(st.st_mode)) { *why = "no such file"; return NULL; }
+    if ((unsigned long long)st.st_size > MAX_PICTURE) { *why = "the picture is over 12 MB"; return NULL; }
+    char *d = file_read(path, MAX_PICTURE, &n);
+    const char *type = d ? picture_type(d, n) : NULL;
+    if (!type) { free(d); *why = "it is not a PNG, JPEG, GIF or BMP picture"; return NULL; }
+    char *out = xmalloc(32 + (n + 2) / 3 * 4), *o = out + sprintf(out, "data:%s;base64,", type);
+    const unsigned char *s = (const unsigned char *)d;
+    for (size_t i = 0; i < n; i += 3) {
+        unsigned v = (unsigned)s[i] << 16 | (i + 1 < n ? (unsigned)s[i + 1] << 8 : 0) | (i + 2 < n ? s[i + 2] : 0);
+        *o++ = A[v >> 18]; *o++ = A[v >> 12 & 63]; *o++ = i + 1 < n ? A[v >> 6 & 63] : '='; *o++ = i + 2 < n ? A[v & 63] : '=';
+    }
+    *o = 0;
+    free(d);
+    return out;
+}
 
 /* Word and slide XML: keep text, turn paragraph ends into newlines. */
 static char *strip_xml(const char *x) {

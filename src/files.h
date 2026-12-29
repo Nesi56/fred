@@ -11,6 +11,12 @@ char *project_path(const char *root, const char *rel, int make);
 /* Text of a file: source, notes, PDF, Word, slides. NULL and *why on failure. */
 char *file_text(const char *path, const char **why);
 
+/* The image type if these bytes are a picture the engine can open, or NULL. */
+const char *picture_type(const char *data, size_t n);
+int picture_name(const char *path); /* does the name look like a picture? */
+/* A picture as a data: address for the engine. NULL and *why on failure. */
+char *picture_uri(const char *path, const char **why);
+
 /* Relative paths and sizes of the files Fred can see, newest limits first. */
 typedef struct { char *path; long long size; } FileInfo;
 FileInfo *project_files(const char *root, int *n);
