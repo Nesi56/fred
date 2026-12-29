@@ -7,29 +7,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 MODEL=${MODEL:-L}
 VISION=${VISION:-1}
-TARKH_TAG=v2.4.3
-TARKH_COMMIT=3c9db33
-SHARE=$HOME/.local/share/fred
 CONF=$HOME/.config/fred/env
-HF=https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2/resolve/main
-WEIGHTS=Qwen4-35B-A3B-Tarkh-v2-$MODEL.tarkh
-PLE=qwen4_ple.tarkh
-EYE=mmproj-Qwen4-35B-A3B-Q8_0.gguf
-EYE_HF=https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main
-DRAFT=qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack
-say() { printf '\n%s\n' "$*"; }
-die() { printf '%s\n' "$*" >&2; exit 1; }
+. scripts/lib.sh
 
-case $MODEL in M) need=16;; L) need=20;; XL) need=24;; *) die "MODEL must be M, L or XL";; esac
 [ "$(id -u)" != 0 ] || die "Run this as your normal user. It asks for sudo when it needs it."
 [ "$(uname -m)" = aarch64 ] || die "This needs a 64-bit Raspberry Pi OS (found $(uname -m))."
 mkdir -p "$SHARE" "$HOME/.local/bin" "$(dirname "$CONF")" "$HOME/.config/systemd/user"
-if [ ! -f "$SHARE/$WEIGHTS" ]; then
-  free=$(df -BG --output=avail "$SHARE" | tail -1 | tr -dc 0-9)
-  [ "$free" -ge "$need" ] || die "About $need GB of free space is needed in $SHARE. There is $free GB."
-fi
-
-if [ "$VISION" = 1 ] && [ ! -f "$SHARE/$EYE" ]; then [ "$(df -BG --output=avail "$SHARE" | tail -1 | tr -dc 0-9)" -ge 1 ] || die "About 1 GB more is needed for pictures."; fi
+check_space
 
 say "Installing build tools, the PDF and zip readers, and sound"
 sudo apt-get update -q
