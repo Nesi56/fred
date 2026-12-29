@@ -125,28 +125,11 @@ def open_gguf(path):
     return kv, got
 
 def read_gguf(path):
-    f = Path(path).read_bytes(); p = 0
-    def take(fmt):
-        nonlocal p; v = struct.unpack_from("<" + fmt, f, p); p += struct.calcsize("<" + fmt); return v if len(v) > 1 else v[0]
-    def text(): nonlocal p; n = take("Q"); p += n; return f[p - n:p].decode()
-    if f[:4] != b"GGUF": sys.exit(f"{path} is not a GGUF file.")
-    p = 4; _, nt, nk = take("IQQ")
-    for _ in range(nk):
-        text(); t = take("I")
-        if t == 8: text()
-        elif t == 4: take("I")
-        else: sys.exit(f"{path} was not made by this script.")
-    infos = []
-    for _ in range(nt):
-        n = text()
-        if take("I") != 2: sys.exit(f"{path}: {n} is not a matrix.")
-        infos.append((n, take("QQ"), take("I"), take("Q")))
-    base, got = p + (-p % 32), {}
-    for n, (w, h), t, off in infos:
-        size = w * h // 32 * 34 if t == 8 else w * h * 4; raw = f[base + off:base + off + size]
-        x = un_q8(raw, (h, w)) if t == 8 else np.frombuffer(raw, "<f4").reshape(h, w)
-        got[n] = x.T if n.endswith(".lora_b") and t == 8 else x
-    return {n[:-7]: (got[n], got[n[:-7] + ".lora_b"]) for n in got if n.endswith(".lora_a")}
+    """A file written by this script."""
+    kv, got = open_gguf(path)
+    if "adapter.lora.alpha" in kv: sys.exit(f"{path} is a llama.cpp LoRA. Run: lora_tarkh.py import {path} -o NEW.gguf")
+    return {n[:-7]: (got[n][0], b.T if t == 8 else b) for n in got if n.endswith(".lora_a") for b, t in [got[n[:-7] + ".lora_b"]]}
+
 
 # ---- commands ----
 def convert(folder, rank=MAX_RANK):
