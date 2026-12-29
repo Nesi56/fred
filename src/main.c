@@ -421,41 +421,29 @@ static int gone(int fd) {
     ssize_t n = recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
     return n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR);
 }
-static int on_event(void *user, const char *type, const Json *data) {
-    int fd = *(int *)user;
-    Buf b = { 0 };
-    buf_str(&b, "data: {\"type\":");
-    json_quote(&b, type);
-    buf_str(&b, ",\"data\":");
-    json_write(&b, data);
-    buf_str(&b, "}\n\n");
-    int ok = put(fd, b.s, b.n);
-    if (!ok) stop_flag = 1;
-    buf_free(&b);
-    return ok;
-}
-static int on_approve(void *user, const char *tool, const Json *args, const char *preview) {
-    int fd = *(int *)user, allow = 0;
-    Json *o = json_obj();
-    char id[33];
-    random_hex(id, 16);
-    pthread_mutex_lock(&ask_lock);
-    strcpy(ask_id, id); ask_answer = 0;
-    pthread_mutex_unlock(&ask_lock);
-    json_set_str(o, "id", id);
-    json_set_str(o, "tool", tool);
-    json_set(o, "args", json_copy(args));
-    if (preview) json_set_str(o, "before", preview);
-    int ok = on_event(user, "approve", o);
-    json_free(o);
-    pthread_mutex_lock(&ask_lock);
-    while (ok && !ask_answer && !stop_flag) {
-        struct timespec ts;
-        clock_gettime(CLOCK_REALTIME, &ts);
-        ts.tv_nsec += 500000000;
-        if (ts.tv_nsec >= 1000000000) { ts.tv_nsec -= 1000000000; ts.tv_sec++; }
-        pthread_cond_timedwait(&ask_cond, &ask_lock, &ts);
-        if (gone(fd)) { stop_flag = 1; ok = 0; }
+static void run_stream(int fd, Run *r, int late) { /* the caller has counted itself in readers */
+    Buf h = { 0 };
+    size_t at = 0;
+    buf_fmt(&h, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n%s\r\n", SAFE);
+    int ok = put(fd, h.s, h.n);
+    buf_free(&h);
+    while (ok) {
+        pthread_mutex_lock(&run_lock);
+        while (ok && at == r->log.n && !r->done) {
+            struct timespec ts;
+            clock_gettime(CLOCK_REALTIME, &ts);
+            ts.tv_sec++;
+            if (pthread_cond_timedwait(&run_cond, &run_lock, &ts)) ok = !gone(fd);
+        }
+        size_t n = r->log.n - at;
+        char *part = n ? xmalloc(n) : NULL;
+        if (n) memcpy(part, r->log.s + at, n);
+        pthread_mutex_unlock(&run_lock);
+        if (!n) break;
+        ok = ok && put(fd, part, n);
+        free(part);
+        at += n;
+        if (late) { static const char LIVE[] = "data: {\"type\":\"live\",\"data\":{}}\n\n"; ok = ok && put(fd, LIVE, sizeof LIVE - 1); late = 0; } /* what follows happens now */
     }
     allow = ask_answer == 1;
     ask_id[0] = 0;
