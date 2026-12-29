@@ -26,8 +26,9 @@
 
 #define MAX_BODY (64u << 20)
 #define MAX_CLIENTS 48
+#define MIN_CTX 8192
 
-extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[];
+extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[], ui_import_start[], ui_import_end[];
 
 static struct {
     char *data, *host, *port, *token; /* token is NULL when only this machine can connect */
@@ -183,10 +184,10 @@ static Json *chat_load(const char *id) {
     free(s); free(f);
     return j;
 }
-static int chat_save(Json *c) {
-    char when[32];
-    snprintf(when, sizeof when, "%lld", (long long)time(NULL));
-    json_set_str(c, "updated", when);
+static int chat_save(Json *c, long long when) {
+    char w[32];
+    snprintf(w, sizeof w, "%lld", when);
+    json_set_str(c, "updated", w);
     Buf b = { 0 };
     json_write(&b, c);
     char *f = chat_file(json_str(c, "id", "0"));
@@ -221,27 +222,54 @@ static void get_projects(int fd) {
 }
 typedef struct { Json *j; long long t; } Item;
 static int newest(const void *a, const void *b) { long long x = ((const Item *)a)->t, y = ((const Item *)b)->t; return x < y ? 1 : x > y ? -1 : 0; }
+/* The list needs three facts from each chat. They are remembered, because
+ * there may be hundreds of chats and some are large. */
+typedef struct { char id[17]; struct timespec changed; off_t size; Json *facts; } Known;
 static void get_chats(int fd) {
-    Buf d = { 0 }; int n, k = 0;
+    static Known *known;
+    static int nknown;
+    static pthread_mutex_t list_lock = PTHREAD_MUTEX_INITIALIZER;
+    Buf d = { 0 }; int n, k = 0, old = 0;
     buf_fmt(&d, "%s/chats", cfg.data);
     char **v = dir_names(d.s, &n);
     Item *it = xmalloc((size_t)(n + 1) * sizeof *it);
-    for (int i = 0; i < n; i++) {
+    Known *now = xmalloc((size_t)(n + 1) * sizeof *now);
+    pthread_mutex_lock(&list_lock);
+    for (int i = 0; i < n; i++) { /* both lists are in order of id */
+        struct stat st;
         v[i][strcspn(v[i], ".")] = 0;
-        Json *c = chat_load(v[i]);
+        if (!id_ok(v[i]) || (k && !strcmp(now[k - 1].id, v[i]))) { free(v[i]); continue; }
+        char *f = chat_file(v[i]);
+        int there = !stat(f, &st);
+        free(f);
+        while (old < nknown && strcmp(known[old].id, v[i]) < 0) json_free(known[old++].facts);
+        Json *facts = NULL;
+        if (old < nknown && !strcmp(known[old].id, v[i])) {
+            Known *w = &known[old++];
+            if (there && w->size == st.st_size && w->changed.tv_sec == st.st_mtim.tv_sec && w->changed.tv_nsec == st.st_mtim.tv_nsec) facts = w->facts;
+            else json_free(w->facts);
+        }
+        Json *c = there && !facts ? chat_load(v[i]) : NULL;
         if (c) {
-            Json *o = json_obj();
-            json_set_str(o, "id", v[i]);
-            json_set_str(o, "title", json_str(c, "title", "Untitled"));
-            json_set_str(o, "project", json_str(c, "project", ""));
-            it[k].t = atoll(json_str(c, "updated", "0")); it[k++].j = o;
+            facts = json_obj();
+            json_set_str(facts, "id", v[i]);
+            json_set_str(facts, "title", json_str(c, "title", "Untitled"));
+            json_set_str(facts, "project", json_str(c, "project", ""));
+            facts->num = (double)atoll(json_str(c, "updated", "0"));
             json_free(c);
+        }
+        if (facts) {
+            strcpy(now[k].id, v[i]); now[k].changed = st.st_mtim; now[k].size = st.st_size; now[k].facts = facts;
+            it[k].t = (long long)facts->num; it[k++].j = json_copy(facts);
         }
         free(v[i]);
     }
+    while (old < nknown) json_free(known[old++].facts);
+    free(known); known = now; nknown = k;
+    pthread_mutex_unlock(&list_lock);
     if (k) qsort(it, (size_t)k, sizeof *it, newest);
-    Json *a = json_arr();
-    for (int i = 0; i < k; i++) json_push(a, it[i].j);
+    Json *a = json_arr(), **tail = &a->child;
+    for (int i = 0; i < k; i++) { *tail = it[i].j; tail = &it[i].j->next; }
     reply_json(fd, 200, a);
     json_free(a); free(it); free(v); buf_free(&d);
 }
@@ -382,13 +410,82 @@ static void handle_send(Req *r) {
     Turn t = { .engine = &cfg.engine, .root = root, .code = !strcmp(json_str(in, "mode", "chat"), "code"), .think = think,
                .auto_edit = json_true(in, "auto_edit"), .stop = &stop_flag, .user = &r->fd, .event = on_event, .approve = on_approve };
     turn_run(&t, msgs, text, json_get(in, "pictures"));
-    int saved = chat_save(chat);
+    int saved = chat_save(chat, time(NULL));
     pthread_mutex_unlock(&turn_lock);
     if (!saved) { json_set_str(o, "text", "This chat could not be saved. Is the disk full?"); on_event(&r->fd, "error", o); }
     on_event(&r->fd, "done", o);
     json_free(o);
 end:
     json_free(in); json_free(chat); free(root);
+}
+
+/* A chat from another assistant, already read by the browser (ui/import.js). */
+static void handle_import(Req *r) {
+    Json *in = json_parse(r->body), *msgs = json_arr(), **tail = &msgs->child, *list = json_get(in, "messages");
+    const char *id = json_str(in, "id", ""), *project = json_str(in, "project", "");
+    char *root = project_root(project), *file = NULL;
+    int asked = 0;
+    for (const Json *m = list && list->type == J_ARR ? list->child : NULL; m; m = m->next) {
+        const char *role = json_str(m, "role", ""), *text = json_str(m, "content", "");
+        int user = !strcmp(role, "user");
+        if ((!user && strcmp(role, "assistant")) || !*text) continue;
+        Json *o = json_obj();
+        json_set_str(o, "role", role);
+        json_set_str(o, "content", text);
+        const char *show = json_str(m, "display", ""), *think = json_str(m, "thinking", "");
+        if (user && *show) json_set_str(o, "display", show);
+        if (!user && *think) json_set_str(o, "thinking", think);
+        asked += user;
+        *tail = o; tail = &o->next;
+    }
+    if (!root) fail(r->fd, 404, "No such project.");
+    else if (!id_ok(id) || !asked) fail(r->fd, 400, "There is no conversation in that.");
+    else if (!access(file = chat_file(id), F_OK)) fail(r->fd, 409, "That chat is already here.");
+    else {
+        Json *c = json_obj();
+        const char *t = json_str(in, "title", "");
+        char *title = xstrndup(t, utf8_cut(t, 120));
+        json_set_str(c, "id", id);
+        json_set_str(c, "title", *title ? title : "Untitled");
+        json_set_str(c, "project", project);
+        json_set_str(c, "source", json_str(in, "source", "another assistant"));
+        json_set(c, "messages", msgs); msgs = NULL;
+        free(title);
+        double when = json_num(in, "updated", 0), now = (double)time(NULL);
+        if (chat_save(c, (long long)(when > 0 && when < now ? when : now))) done(r->fd);
+        else fail(r->fd, 500, "This chat could not be saved. Is the disk full?");
+        json_free(c);
+    }
+    free(file); free(root); json_free(msgs); json_free(in);
+}
+
+/* ---- settings that can be changed in the browser ---- */
+static char *settings_file(void) { Buf b = { 0 }; buf_fmt(&b, "%s/settings.json", cfg.data); return buf_take(&b); }
+static int as_context(double n) { return n <= 0 ? 0 : n < MIN_CTX ? MIN_CTX : n > 1 << 30 ? 1 << 30 : (int)n; }
+static void settings_load(void) {
+    char *f = settings_file(), *s = file_read(f, 65536, NULL);
+    Json *j = s ? json_parse(s) : NULL;
+    cfg.engine.want = as_context(json_num(j, "context", 0));
+    json_free(j); free(s); free(f);
+}
+static void handle_settings(Req *r) {
+    Json *in = json_parse(r->body), *n = json_get(in, "context");
+    if (!n || n->type != J_NUM) fail(r->fd, 400, "The context must be a number of tokens.");
+    else {
+        Json *o = json_obj();
+        Buf b = { 0 };
+        char *f = settings_file();
+        int want = as_context(n->num);
+        json_set_num(o, "context", want);
+        json_write(&b, o);
+        pthread_mutex_lock(&file_lock);
+        int ok = file_write(f, b.s, b.n);
+        pthread_mutex_unlock(&file_lock);
+        cfg.engine.want = want; /* from the next message on */
+        if (ok) done(r->fd); else fail(r->fd, 500, "The setting could not be saved, so it lasts until Fred stops.");
+        json_free(o); buf_free(&b); free(f);
+    }
+    json_free(in);
 }
 
 static void handle_speak(Req *r) {
@@ -423,16 +520,19 @@ static void route(Req *r) {
     if (get && !strcmp(p, "/")) { reply(r->fd, 200, "text/html; charset=utf-8", ui_html_start, (size_t)(ui_html_end - ui_html_start), NULL); return; }
     if (get && !strcmp(p, "/style.css")) { reply(r->fd, 200, "text/css; charset=utf-8", ui_css_start, (size_t)(ui_css_end - ui_css_start), NULL); return; }
     if (get && !strcmp(p, "/app.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_js_start, (size_t)(ui_js_end - ui_js_start), NULL); return; }
+    if (get && !strcmp(p, "/import.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_import_start, (size_t)(ui_import_end - ui_import_start), NULL); return; }
     if (!get && !r->ours) { fail(r->fd, 403, "Missing X-Fred header."); return; }
 
     if (get && !strcmp(p, "/api/status")) {
         char m[128];
         Json *o = json_obj();
-        int vision, ctx;
-        json_set(o, "engine", json_parse(engine_alive(&cfg.engine, m, sizeof m, &vision, &ctx) ? "true" : "false"));
+        int vision, ctx, most;
+        json_set(o, "engine", json_parse(engine_alive(&cfg.engine, m, sizeof m, &vision, &ctx, &most) ? "true" : "false"));
         json_set(o, "vision", json_parse(vision ? "true" : "false"));
         json_set_str(o, "model", m);
         json_set_num(o, "context", ctx);
+        json_set_num(o, "context_most", most);
+        json_set_num(o, "compact_at", compact_at(ctx, cfg.engine.max_tokens));
         reply_json(r->fd, 200, o);
         json_free(o);
     } else if (get && !strcmp(p, "/api/projects")) get_projects(r->fd);
@@ -450,11 +550,13 @@ static void route(Req *r) {
     else if (get && !strcmp(p, "/api/chats")) get_chats(r->fd);
     else if (!strcmp(p, "/api/chat")) {
         char *id = param(r, "id");
-        if (get) { Json *c = chat_load(id); if (c) reply_json(r->fd, 200, c); else fail(r->fd, 404, "No such chat."); json_free(c); }
+        if (get) { Json *c = chat_load(id); if (c) { json_set_num(c, "used", chat_tokens(json_get(c, "messages"))); reply_json(r->fd, 200, c); } else fail(r->fd, 404, "No such chat."); json_free(c); }
         else if (!strcmp(r->method, "DELETE") && id_ok(id)) { char *f = chat_file(id); if (unlink(f)) fail(r->fd, 404, "No such chat."); else done(r->fd); free(f); }
         else fail(r->fd, 400, "Unknown request.");
         free(id);
     } else if (post && !strcmp(p, "/api/send")) handle_send(r);
+    else if (post && !strcmp(p, "/api/import")) handle_import(r);
+    else if (post && !strcmp(p, "/api/settings")) handle_settings(r);
     else if (post && !strcmp(p, "/api/stop")) { stop_flag = 1; pthread_cond_broadcast(&ask_cond); done(r->fd); }
     else if (post && !strcmp(p, "/api/approve")) {
         Json *in = json_parse(r->body);
@@ -546,6 +648,7 @@ int main(int argc, char **argv) {
         buf_free(&b);
     }
     chmod(cfg.data, 0700);
+    settings_load();
     if (strcmp(cfg.host, "127.0.0.1") && strcmp(cfg.host, "::1") && strcmp(cfg.host, "localhost")) cfg.token = load_token();
 
     struct addrinfo h = { 0 }, *a = NULL;
