@@ -40,8 +40,9 @@ FRED_DRAFT_CONF=0.5
 # Seeing pictures: 0 turns it off. More pixels read smaller print but take longer.
 FRED_VISION=1
 FRED_PICTURE_PIXELS=589824
-# Tokens of conversation the model can see. Larger uses more memory.
-FRED_CTX=32768
+# Most tokens of conversation the model can see. Close to it, Fred sums up the older part.
+# A long chat takes disk space (13 KB a token) and is slower; try 131072 if that bothers you.
+FRED_CTX=1048576
 # 127.0.0.1 is this Pi only. 0.0.0.0 lets other devices on your network in, with a key.
 FRED_HOST=127.0.0.1
 FRED_PORT=8484
