@@ -52,3 +52,31 @@ char *project_path(const char *root, const char *rel, int make) {
     return buf_take(&b);
 }
 
+static int ends(const char *s, const char *suf) { size_t a = strlen(s), b = strlen(suf); return a >= b && !strcasecmp(s + a - b, suf); }
+
+/* Word and slide XML: keep text, turn paragraph ends into newlines. */
+static char *strip_xml(const char *x) {
+    static const struct { const char *e; const char *c; } ENT[] = { {"&amp;","&"},{"&lt;","<"},{"&gt;",">"},{"&quot;","\""},{"&apos;","'"} };
+    Buf b = { 0 };
+    buf_add(&b, "", 0);
+    while (*x) {
+        if (*x == '<') {
+            if (!strncmp(x, "</w:p>", 6) || !strncmp(x, "</a:p>", 6) || !strncmp(x, "</text:p>", 9) || !strncmp(x, "</text:h>", 9) || !strncmp(x, "<w:br", 5)) buf_str(&b, "\n");
+            else if (!strncmp(x, "<w:tab/>", 8) || !strncmp(x, "</w:tc>", 7) || !strncmp(x, "<text:tab", 9)) buf_str(&b, "\t");
+            else if (!strncmp(x, "<text:s", 7)) buf_str(&b, " ");
+            while (*x && *x != '>') x++;
+            if (*x) x++;
+            continue;
+        }
+        if (*x == '&') {
+            int hit = 0;
+            for (size_t i = 0; i < 5 && !hit; i++) if (!strncmp(x, ENT[i].e, strlen(ENT[i].e))) { buf_str(&b, ENT[i].c); x += strlen(ENT[i].e); hit = 1; }
+            if (hit) continue;
+        }
+        buf_add(&b, x++, 1);
+    }
+    return buf_take(&b);
+}
+
+static uint64_t hash(const char *s) { uint64_t h = 14695981039346656037ull; for (; *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211ull; return h; }
+
