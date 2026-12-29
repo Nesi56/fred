@@ -85,7 +85,7 @@ static int send_request(int fd, const EngineConfig *e, const char *method, const
 }
 
 /* Reads an HTTP response a line at a time, undoing chunked transfer. */
-typedef struct { int fd, chunked, eof; long left; char raw[8192]; size_t at, len; volatile int *stop; int ms; } Reader;
+typedef struct { int fd, chunked, eof; long left; char raw[8192]; size_t at, len; Flag *stop; int ms; } Reader;
 static int raw_byte(Reader *r) {
     if (r->at == r->len) {
         for (int waited = 0;;) {
@@ -632,6 +632,13 @@ static int looping(Loop *l, const char *name, const char *args) {
 int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     Loop loop = { 0 };
     char model[8];
+    if (!t->step(t->user, 0)) { /* stopped while other chats were first */
+        Json *u = json_obj();
+        json_set_str(u, "role", "user"); json_set_str(u, "content", text);
+        if (pictures && pictures->type == J_ARR && pictures->child) json_set(u, "images", json_copy(pictures));
+        json_push(messages, u);
+        return 0;
+    }
     engine_alive(t->engine, model, sizeof model, &t->vision, &t->ctx, &t->most);
     Json *images = json_arr();
     int npic = 0;
@@ -678,6 +685,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     json_free(sources); buf_free(&extra); buf_free(&full);
 
     for (int step = 0; step < MAX_STEPS; step++) {
+        if (!t->step(t->user, used(view(messages), NULL))) { loop_clear(&loop); return 0; }
         int tools = t->code || n, room = 0; /* times the engine said it was too long after all */
         Json *m = NULL;
         for (t->rejected = 0;;) {
