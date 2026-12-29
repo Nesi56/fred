@@ -442,6 +442,7 @@ static int looping(Loop *l, const char *name, const char *args) {
 }
 
 int turn_run(Turn *t, Json *messages, const char *text) {
+    Loop loop = { 0 };
     Json *u = json_obj(), *sources = json_arr();
     Buf extra = { 0 }, full = { 0 };
     int n = 0;
@@ -464,11 +465,11 @@ int turn_run(Turn *t, Json *messages, const char *text) {
     json_free(sources); buf_free(&extra); buf_free(&full);
 
     for (int step = 0; step < MAX_STEPS; step++) {
-        Json *m = ask(t, messages, t->code || n);
-        if (!m) return 0;
+        Json *m = ask(t, messages, t->code || n, loop.refused > 0);
+        if (!m) { loop_clear(&loop); return 0; }
         json_push(messages, m);
         Json *calls = json_get(m, "tool_calls");
-        if (!calls) return 1;
+        if (!calls) { loop_clear(&loop); return 1; }
         for (Json *c = calls->child; c; c = c->next) {
             Json *f = json_get(c, "function"), *ev = json_obj(), *r = json_obj();
             const char *name = json_str(f, "name", ""), *args = json_str(f, "arguments", "{}");
@@ -476,6 +477,9 @@ int turn_run(Turn *t, Json *messages, const char *text) {
             json_set_str(ev, "name", name); json_set_str(ev, "arguments", args);
             t->event(t->user, "tool", ev);
             if (t->stop && *t->stop) buf_str(&out, "Stopped by the user."); /* every call needs an answer */
+            else if (looping(&loop, name, args))
+                buf_str(&out, t->code ? "Not run: you already did exactly this and have the result above. Decide what it means. If something needs fixing, call edit_file now. If you are done, answer the user."
+                                      : "Not run: you already did exactly this and have the result above. Answer the user now.");
             else run_tool(t, name, args, &out);
             json_set_str(ev, "result", out.s ? out.s : "");
             t->event(t->user, "result", ev);
@@ -485,8 +489,14 @@ int turn_run(Turn *t, Json *messages, const char *text) {
             json_push(messages, r);
             json_free(ev); buf_free(&out);
         }
-        if (t->stop && *t->stop) return 0;
+        if (t->stop && *t->stop) { loop_clear(&loop); return 0; }
+        if (loop.refused >= 4) {
+            loop_clear(&loop);
+            note(t, "error", "text", "Fred kept repeating the same step, so this stopped. Try saying which change to make, or tick \"Think first\".");
+            return 0;
+        }
     }
+    loop_clear(&loop);
     note(t, "error", "text", "Fred stopped after 40 steps. Say \"continue\" to keep going.");
     return 0;
 }
