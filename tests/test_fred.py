@@ -95,3 +95,26 @@ class TestChat(Server):
         self.assertIn(chat, [c["id"] for c in self.req("GET", "/api/chats")[1]])
         self.assertEqual(self.req("DELETE", "/api/chat", id=chat)[0], 200)
         self.assertEqual(self.req("GET", "/api/chat", id=chat)[0], 404)
+    def test_documents_reach_the_model(self):
+        z = io.BytesIO()
+        with zipfile.ZipFile(z, "w") as f: f.writestr("word/document.xml", "<w:p><w:t>The reactor code word is</w:t></w:p><w:p><w:t>marmalade &amp; toast.</w:t></w:p>")
+        self.assertEqual(self.req("PUT", "/api/file", z.getvalue(), project="Home", path="docs/plan.docx")[0], 200)
+        self.req("PUT", "/api/file", "Bananas are yellow.\n" * 200, project="Home", path="fruit.txt")
+        ev = self.send("What is the code word for the reactor?")
+        self.assertEqual([d["files"][0] for t, d in ev if t == "sources"], ["docs/plan.docx:1"])
+        self.assertIn("marmalade & toast.", Engine.seen[0]["messages"][-1]["content"])
+        self.send("Summarise fruit.txt please")
+        self.assertIn("[fruit.txt]", Engine.seen[1]["messages"][-1]["content"])
+        self.assertEqual({t["function"]["name"] for t in Engine.seen[0]["tools"]}, {"list_files", "search_files", "read_file"})
+        for p in ("docs/plan.docx", "fruit.txt"): self.req("DELETE", "/api/file", project="Home", path=p)
+    @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
+    def test_pdf(self):
+        text = b"BT /F1 24 Tf 72 700 Td (Quarterly marzipan report) Tj ET"
+        objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+                b"<</Length %d>>stream\n%s\nendstream" % (len(text), text), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+        pdf, off = b"%PDF-1.4\n", []
+        for i, o in enumerate(objs, 1): off.append(len(pdf)); pdf += b"%d 0 obj%s endobj\n" % (i, o)
+        x = len(pdf); pdf += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % o for o in off) + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % x
+        self.req("PUT", "/api/file", pdf, project="Home", path="q.pdf")
+        self.assertIn(b"Quarterly marzipan report", self.req("GET", "/api/file", project="Home", path="q.pdf")[1])
+        self.req("DELETE", "/api/file", project="Home", path="q.pdf")
