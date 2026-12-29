@@ -447,12 +447,12 @@ for (const r of document.getElementsByName("mode")) r.onchange = () => document.
 $("stop").onclick = () => { speaker.stop(); $("stop").disabled = true; post("/api/stop", {}).catch(() => { }); };
 $("composer").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : ""); if (!t || busy) return; $("text").value = ""; send(t); };
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } };
-for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
+for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); if ($("importer").open) { if (t === "drop" && e.dataTransfer.files.length && !$("import-pick").disabled) readExport([...e.dataTransfer.files]); return; } document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
   const f = [...e.dataTransfer.files]; if (vision && e.target.closest?.("#composer") && f.every(x => x.type.startsWith("image/"))) addPictures(f); else upload(f); });
 
 async function status() {
   const s = $("status");
-  try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, offline` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; $("add-picture").hidden = !vision; }
+  try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, offline` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; $("add-picture").hidden = !vision; Object.assign(room, { size: j.context, most: j.engine ? j.context_most : 0, at: j.compact_at }); for (const id of ["context-size", "context-exact"]) $(id).disabled = !j.engine; if (!choosing) showContext(); }
   catch (e) { s.textContent = e.message; s.className = "bad"; }
 }
 status(); setInterval(() => { if (!busy && !document.hidden) status(); }, 15000);
