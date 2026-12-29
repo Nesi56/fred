@@ -468,3 +468,24 @@ int16_t *voice_speak(const char *text, const VoiceParams *vp, size_t *samples) {
     return s.out;
 }
 
+static void put32(unsigned char *p, uint32_t v) { p[0] = v & 255; p[1] = v >> 8 & 255; p[2] = v >> 16 & 255; p[3] = v >> 24; }
+
+unsigned char *voice_wav(const char *text, const VoiceParams *p, size_t *bytes) {
+    size_t n = 0;
+    int16_t *pcm = voice_speak(text, p, &n);
+    if (!pcm) return NULL;
+    unsigned char *w = malloc(44 + n * 2);
+    if (!w) { free(pcm); return NULL; }
+    memcpy(w, "RIFF....WAVEfmt ", 16);
+    put32(w + 4, (uint32_t)(36 + n * 2));
+    put32(w + 16, 16);
+    w[20] = 1; w[21] = 0; w[22] = 1; w[23] = 0;
+    put32(w + 24, VOICE_RATE); put32(w + 28, VOICE_RATE * 2);
+    w[32] = 2; w[33] = 0; w[34] = 16; w[35] = 0;
+    memcpy(w + 36, "data", 4);
+    put32(w + 40, (uint32_t)(n * 2));
+    for (size_t i = 0; i < n; i++) { w[44 + i * 2] = (unsigned char)(pcm[i] & 255); w[45 + i * 2] = (unsigned char)(pcm[i] >> 8 & 255); }
+    free(pcm);
+    if (bytes) *bytes = 44 + n * 2;
+    return w;
+}
