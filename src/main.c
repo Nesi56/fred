@@ -271,3 +271,25 @@ end:
     free(pn); free(path); free(root); free(full);
 }
 
+static void get_files(Req *r) {
+    char *pn = param(r, "project"), *root = project_root(pn);
+    if (!root) fail(r->fd, 404, "No such project.");
+    else {
+        int n;
+        FileInfo *f = project_files(root, &n);
+        Json *a = json_arr(), **tail = &a->child;
+        for (int i = 0; i < n; i++) {
+            Json *o = json_obj();
+            char sz[32];
+            json_set_str(o, "path", f[i].path);
+            snprintf(sz, sizeof sz, "%lld", f[i].size);
+            json_set_str(o, "size", sz);
+            *tail = o; tail = &o->next;
+        }
+        files_free(f, n);
+        reply_json(r->fd, 200, a);
+        json_free(a);
+    }
+    free(pn); free(root);
+}
+
