@@ -135,3 +135,24 @@ static int read_request(Req *r) { /* 1 ok, 0 closed, else a status code */
     return 1;
 }
 
+/* A web page elsewhere must not be able to drive Fred through the browser. */
+static int host_ok(const Req *r) {
+    if (cfg.token) return 1; /* the cookie decides */
+    char h[256];
+    snprintf(h, sizeof h, "%s", r->host);
+    char *c = strrchr(h, ':');
+    if (c && !strchr(c, ']')) *c = 0;
+    return !strcasecmp(h, "localhost") || !strcmp(h, "127.0.0.1") || !strcmp(h, "[::1]");
+}
+static int same(const char *a, const char *b, size_t n) { unsigned d = 0; for (size_t i = 0; i < n; i++) d |= (unsigned char)a[i] ^ (unsigned char)b[i]; return !d; }
+static int token_ok(const char *t) { return strlen(t) == strlen(cfg.token) && same(t, cfg.token, strlen(cfg.token)); }
+static int signed_in(const Req *r) {
+    if (!cfg.token) return 1;
+    const char *c = strstr(r->cookie, "fred=");
+    if (!c || (c > r->cookie && c[-1] != ' ' && c[-1] != ';')) return 0;
+    char *v = xstrndup(c + 5, strcspn(c + 5, "; "));
+    int ok = token_ok(v);
+    free(v);
+    return ok;
+}
+
