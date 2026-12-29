@@ -428,10 +428,11 @@ static void route(Req *r) {
     if (get && !strcmp(p, "/api/status")) {
         char m[128];
         Json *o = json_obj();
-        int vision;
-        json_set(o, "engine", json_parse(engine_alive(&cfg.engine, m, sizeof m, &vision) ? "true" : "false"));
+        int vision, ctx;
+        json_set(o, "engine", json_parse(engine_alive(&cfg.engine, m, sizeof m, &vision, &ctx) ? "true" : "false"));
         json_set(o, "vision", json_parse(vision ? "true" : "false"));
         json_set_str(o, "model", m);
+        json_set_num(o, "context", ctx);
         reply_json(r->fd, 200, o);
         json_free(o);
     } else if (get && !strcmp(p, "/api/projects")) get_projects(r->fd);
@@ -519,8 +520,8 @@ int main(int argc, char **argv) {
     cfg.engine.engine_host = env("FRED_ENGINE_HOST", "127.0.0.1");
     cfg.engine.engine_port = env("FRED_ENGINE_PORT", "8080");
     cfg.engine.engine_key = env("FRED_ENGINE_KEY", "");
-    char *n = env("FRED_CTX", "32768");
-    cfg.engine.ctx = atoi(n) < 4096 ? 4096 : atoi(n); free(n);
+    char *n = env("FRED_CTX", "0");
+    cfg.engine.ctx = atoi(n) <= 0 ? 0 : atoi(n) < 4096 ? 4096 : atoi(n); free(n);
     n = env("FRED_MAX_TOKENS", "4096");
     cfg.engine.max_tokens = atoi(n) < 256 ? 256 : atoi(n); free(n);
     for (int i = 1; i < argc; i++) {

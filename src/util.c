@@ -301,6 +301,7 @@ void json_set(Json *o, const char *key, Json *v) {
     json_push(o, v);
 }
 void json_set_str(Json *o, const char *key, const char *s) { json_set(o, key, json_new_str(s)); }
+void json_set_num(Json *o, const char *key, double n) { Json *j = jnew(J_NUM); j->num = n; json_set(o, key, j); }
 Json *json_copy(const Json *j) {
     if (!j) return NULL;
     Json *c = jnew(j->type);
