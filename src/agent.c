@@ -168,7 +168,7 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     buf_str(b, "{\"model\":\"fred\",\"stream\":true,\"return_progress\":true,\"stream_options\":{\"include_usage\":true},");
     buf_fmt(b, "\"max_tokens\":%d,", t->engine->max_tokens);
     if (t->think) buf_str(b, "\"temperature\":1.0,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,"); /* Qwen's advice for reasoning */
-    else buf_fmt(b, "\"temperature\":%s,\"chat_template_kwargs\":{\"enable_thinking\":false},", stuck ? "1.0" : t->code ? "0.6" : "0.7"); /* more variety when it repeats itself */
+    else buf_fmt(b, "\"temperature\":%s,\"chat_template_kwargs\":{\"enable_thinking\":false},", stuck ? "1.0" : t->code ? "0.6,\"repeat_penalty\":1.0" : "0.7,\"repeat_penalty\":1.0"); /* more variety when it repeats itself */
     buf_str(b, "\"messages\":[");
     /* Qwen4 is trained to obey this line, which must come first. Tarkh v2.4.3 leaves it out and
      * ignores the usual effort setting, so Fred writes it and opens the reasoning himself, below. */
