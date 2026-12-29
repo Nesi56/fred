@@ -301,16 +301,17 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, const Task
         if (!strcmp(d, "[DONE]")) { ok = 1; break; }
         Json *j = json_parse(d);
         if (!j) continue;
-        Json *err = json_get(j, "error"), *ch = json_get(j, "choices"), *tm = json_get(j, "timings"), *pg = json_get(j, "prompt_progress");
+        Json *err = json_get(j, "error"), *ch = json_get(j, "choices"), *tm = json_get(j, "timings"), *pg = json_get(j, "prompt_progress"), *us = json_get(j, "usage");
         if (err) { note(t, "error", "text", json_str(err, "message", "The engine reported an error.")); json_free(j); goto done; }
         if (pg) t->event(t->user, "reading", pg);
-        if (tm) t->event(t->user, "speed", tm);
+        if (us) tokens = json_num(us, "prompt_tokens", 0) + json_num(us, "completion_tokens", 0);
+        if (tm && !task) t->event(t->user, "speed", tm);
         ch = ch ? ch->child : NULL;
         Json *de = json_get(ch, "delta");
         const char *c = json_str(de, "content", ""), *h = json_str(de, "reasoning_content", "");
         int live = 1;
-        if (*h) { buf_str(&think, h); live = note(t, "thinking", "text", h); }
-        if (*c) { buf_str(&text, c); live = note(t, "text", "text", c) && live; }
+        if (*h) { buf_str(&think, h); if (!task) live = note(t, "thinking", "text", h); }
+        if (*c) { buf_str(&text, c); live = note(t, task ? "summary" : "text", "text", c) && live; }
         Json *tc = json_get(de, "tool_calls");
         for (tc = tc ? tc->child : NULL; tc; tc = tc->next) {
             int i = (int)json_num(tc, "index", 0);
@@ -336,6 +337,7 @@ done:;
         json_set_str(m, "role", "assistant");
         json_set_str(m, "content", text.s ? text.s : "");
         if (think.n) json_set_str(m, "thinking", think.s); /* for display only */
+        if (tokens > 0) json_set_num(m, "tokens", tokens);
         if (ncall && ok) {
             Json *a = json_arr();
             for (int i = 0; i < ncall; i++) {
@@ -511,6 +513,17 @@ static void attach(Turn *t, const char *text, Buf *extra, Json *sources, Json *i
     files_free(f, n);
     if (!used) project_search(t->root, text, 3, 900, extra, sources);
 }
+
+static const char COMPACT[] =
+    "This chat is almost too long to go on, so write a summary that will replace everything above. You will continue from it alone, together with the last few messages. "
+    "Write down, as exactly as you can:\n"
+    "- what the user wants, and every requirement, preference and correction they gave\n"
+    "- facts, names, numbers, dates, file paths, commands and error messages that matter, copied exactly\n"
+    "- what was decided and why, and what was tried and failed\n"
+    "- which files were read, created or changed, and the state they are in\n"
+    "- what is finished, what is not, and the next step\n"
+    "If there is an earlier summary above, carry over everything in it that still matters. "
+    "Write only the summary. Do not use tools and do not answer any question.";
 
 /* Small models can get stuck asking for the same thing again and again. */
 #define RECENT 8
