@@ -155,3 +155,38 @@ static const Rule RULES[] = {
 };
 #define NRULES ((int)(sizeof RULES / sizeof *RULES))
 
+static int is_v(char c) { return c && strchr("AEIOUY", c) != NULL; }
+static int is_c(char c) { return c >= 'A' && c <= 'Z' && !is_v(c); }
+
+/* w has '_' at both ends. Walks the context away from the match. */
+static int ctx(const char *w, int i, const char *pat, int dir, int len) {
+    int pn = (int)strlen(pat);
+    for (int k = 0; k < pn; k++) {
+        char p = dir > 0 ? pat[k] : pat[pn - 1 - k];
+        char c = i >= 0 && i < len ? w[i] : 0;
+        switch (p) {
+        case '#':
+            if (!is_v(c)) return 0;
+            while (i >= 0 && i < len && is_v(w[i])) i += dir;
+            break;
+        case ':': while (i >= 0 && i < len && is_c(w[i])) i += dir; break;
+        case '^': if (!is_c(c)) return 0; i += dir; break;
+        case '.': if (!c || !strchr("BDVGJLMNRWZ", c)) return 0; i += dir; break;
+        case '+': if (!c || !strchr("EIY", c)) return 0; i += dir; break;
+        case '&':
+            if (!c || !strchr("SCGZXJH", c)) return 0;
+            if (c == 'H') { i += dir; if (i < 0 || i >= len || !strchr("CS", w[i])) return 0; }
+            i += dir; break;
+        case '%': {
+            static const char *const SUF[] = { "E_", "ER_", "ES_", "ED_", "ING_", "ELY_", "ERS_", "INGS_" };
+            int ok = 0;
+            for (int s = 0; s < 8 && !ok; s++) ok = !strncmp(w + i, SUF[s], strlen(SUF[s]));
+            if (!ok) return 0;
+            break;
+        }
+        default: if (c != p) return 0; i += dir;
+        }
+    }
+    return 1;
+}
+
