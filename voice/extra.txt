@@ -1,0 +1,70 @@
+algorithm AE1 L G ER0 IH2 DH AH0 M
+apt AE1 P T
+arduino AA2 R D W IY1 N OW0
+args AA1 R G Z
+bash B AE1 SH
+bool B UW1 L
+boolean B UW1 L IY0 AH0 N
+char K AE1 R
+cmake S IY1 M EY2 K
+codebase K OW1 D B EY2 S
+config K AA1 N F IH0 G
+const K AA1 N S T
+cron K R AA1 N
+daemon D IY1 M AH0 N
+debian D EH1 B IY0 AH0 N
+debug D IY0 B AH1 G
+docker D AA1 K ER0
+enum IY1 N AH0 M
+env EH1 N V
+fred F R EH1 D
+func F AH1 NG K
+github G IH1 T HH AH2 B
+gzip JH IY1 Z IH2 P
+hostname HH OW1 S T N EY2 M
+init IH0 N IH1 T
+int IH1 N T
+iterator IH1 T ER0 EY2 T ER0
+jayson JH EY1 S AH0 N
+kernel K ER1 N AH0 L
+lib L IH1 B
+linux L IH1 N AH0 K S
+localhost L OW1 K AH0 L HH OW2 S T
+macintosh M AE1 K AH0 N T AA2 SH
+malloc M AE1 L AA2 K
+markdown M AA1 R K D AW2 N
+metadata M EH1 T AH0 D EY2 T AH0
+mutex M Y UW1 T EH2 K S
+nginx EH1 N JH IH0 N EH2 K S
+npm EH1 N P IY1 EH1 M
+null N AH1 L
+param P AE1 R AH0 M
+params P AE1 R AH0 M Z
+parser P AA1 R S ER0
+printf P R IH1 N T EH2 F
+python P AY1 TH AA2 N
+quantize K W AA1 N T AY2 Z
+qwen K W EH1 N
+raspberry R AE1 Z B EH2 R IY0
+readme R IY1 D M IY2
+regex R EH1 JH EH2 K S
+runtime R AH1 N T AY2 M
+sqlite S IY1 K W AH0 L AY2 T
+ssh EH1 S EH1 S EY1 CH
+stack S T AE1 K
+struct S T R AH1 K T
+subprocess S AH1 B P R AA2 S EH0 S
+sudo S UW1 D UW0
+systemd S IH1 S T AH0 M D IY1
+temp T EH1 M P
+tensor T EH1 N S ER0
+terminal T ER1 M AH0 N AH0 L
+tuple T UW1 P AH0 L
+ubuntu UH0 B UW1 N T UW0
+undefined AH2 N D IH0 F AY1 N D
+unix Y UW1 N IH0 K S
+url Y UW1 AA1 R EH1 L
+username Y UW1 Z ER0 N EY2 M
+vim V IH1 M
+wifi W AY1 F AY2
+yaml Y AE1 M AH0 L
