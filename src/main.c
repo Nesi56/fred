@@ -372,6 +372,50 @@ static int on_step(void *user, double tokens) {
     pthread_mutex_unlock(&run_lock);
     return !r->stop;
 }
+static int on_approve(void *user, const char *tool, const Json *args, const char *preview) {
+    Run *r = user;
+    Json *o = json_obj();
+    char id[33];
+    random_hex(id, 16);
+    json_set_str(o, "id", id);
+    json_set_str(o, "tool", tool);
+    json_set(o, "args", json_copy(args));
+    if (preview) json_set_str(o, "before", preview);
+    pthread_mutex_lock(&run_lock);
+    strcpy(r->ask_id, id); r->ask_answer = 0;
+    if (holder == r && r->tokens < SHARE_BELOW) holder = NULL; /* others may go on meanwhile */
+    run_log(r, "approve", o);
+    while (!r->ask_answer && !r->stop) pthread_cond_wait(&run_cond, &run_lock);
+    int allow = r->ask_answer == 1;
+    r->ask_id[0] = 0;
+    json_free(o);
+    o = json_obj();
+    json_set_str(o, "id", id);
+    run_log(r, "answered", o);
+    pthread_mutex_unlock(&run_lock);
+    json_free(o);
+    return allow;
+}
+
+static void *run_thread(void *arg) {
+    Run *r = arg;
+    const char *effort = json_str(r->in, "think", "");
+    int think = !strcmp(effort, "long") ? 2 : !strcmp(effort, "short") ? 1 : 0;
+    Turn t = { .engine = &cfg.engine, .root = r->root, .code = !r->quick, .think = think, .auto_edit = json_true(r->in, "auto_edit"),
+               .stop = &r->stop, .user = r, .step = on_step, .event = on_event, .approve = on_approve };
+    turn_run(&t, json_get(r->chat, "messages"), json_str(r->in, "text", ""), json_get(r->in, "pictures"));
+    Json *o = json_obj();
+    if (!chat_save(r->chat, time(NULL))) { json_set_str(o, "text", "This chat could not be saved. Is the disk full?"); on_event(r, "error", o); }
+    json_set_str(o, "id", r->chat_id);
+    on_event(r, "done", o);
+    json_free(o);
+    json_free(r->chat); r->chat = NULL;
+    run_done(r);
+    return NULL;
+}
+
+/* Sends a task's events, from the first one, until it is done or the browser
+ * looks at something else. The task goes on either way. */
 static int gone(int fd) {
     char c;
     ssize_t n = recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
