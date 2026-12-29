@@ -15,6 +15,20 @@ Fred runs offline on a Raspberry Pi 5 (16 GB) and has three parts:
 - **The voice**, in C: a speech synthesizer written from scratch in the style of the classic Macintosh "Fred" voice. No samples, no downloads, no services. It is an original imitation and does not sound identical to Apple's.
 - **The model**: Qwen4-35B-A3B, run by the [Tarkh](https://github.com/RubenTorney/tarkh) engine v2.4.3, with your own training or an abliterated variant added as a small LoRA file.
 
+## Try it on a Linux PC
+
+You need 16 GB of memory, about 21 GB of free space, and an Intel or AMD processor with AVX2 (most since about 2015).
+
+```bash
+git clone -b fred-dev https://github.com/Nesi56/fred.git
+cd fred
+./scripts/run-on-pc.sh
+```
+
+The first run downloads the model and builds everything. Then Fred opens in your browser. Ctrl+C stops him, and the same command starts him again, without the internet. Nothing starts at boot.
+
+If your PC becomes slow, close other programs or use the smaller model with `MODEL=M ./scripts/run-on-pc.sh`. To update, run `git pull` first. While Fred is running, `python3 evals/speed.py --url http://127.0.0.1:8485` measures his speed.
+
 ## Install on the Pi
 
 You need 64-bit Raspberry Pi OS, about 21 GB of free space, and the internet for this step only.
