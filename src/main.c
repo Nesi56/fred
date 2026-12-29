@@ -293,3 +293,22 @@ static void get_files(Req *r) {
     free(pn); free(root);
 }
 
+/* ---- a turn, streamed as server-sent events ---- */
+static int gone(int fd) {
+    char c;
+    ssize_t n = recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
+    return n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR);
+}
+static int on_event(void *user, const char *type, const Json *data) {
+    int fd = *(int *)user;
+    Buf b = { 0 };
+    buf_str(&b, "data: {\"type\":");
+    json_quote(&b, type);
+    buf_str(&b, ",\"data\":");
+    json_write(&b, data);
+    buf_str(&b, "}\n\n");
+    int ok = put(fd, b.s, b.n);
+    if (!ok) stop_flag = 1;
+    buf_free(&b);
+    return ok;
+}
