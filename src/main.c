@@ -534,6 +534,33 @@ static void handle_approve(Req *r) {
     if (match) done(r->fd); else fail(r->fd, 409, "That request is no longer waiting.");
     json_free(in);
 }
+static void handle_chat(Req *r) {
+    char *id = param(r, "id"), *before = NULL, run[17] = "";
+    int get = !strcmp(r->method, "GET");
+    pthread_mutex_lock(&run_lock);
+    Run *x = run_of_chat(id);
+    if (x && x->before) { before = xstrdup(x->before); strcpy(run, x->id); }
+    pthread_mutex_unlock(&run_lock);
+    if (get) {
+        Json *c = before ? json_parse(before) : chat_load(id);
+        if (c) {
+            json_set_num(c, "used", chat_tokens(json_get(c, "messages")));
+            if (*run) json_set_str(c, "run", run);
+            reply_json(r->fd, 200, c);
+        } else fail(r->fd, 404, "No such chat.");
+        json_free(c);
+    } else if (!strcmp(r->method, "DELETE") && id_ok(id)) {
+        char *f = chat_file(id);
+        if (x) fail(r->fd, 409, "Fred is busy in that chat. Stop him first.");
+        else if (unlink(f)) fail(r->fd, 404, "No such chat."); else done(r->fd);
+        free(f);
+    } else fail(r->fd, 400, "Unknown request.");
+    free(before); free(id);
+}
+
+/* The list needs three facts from each chat. They are remembered, because
+ * there may be hundreds of chats and some are large. */
+typedef struct { char id[17]; struct timespec changed; off_t size; Json *facts; } Known;
 }
 
 /* A chat from another assistant, already read by the browser (ui/import.js). */
