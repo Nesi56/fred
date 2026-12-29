@@ -234,3 +234,23 @@ static const char *parse_val(const char *s, Json **out, int depth) {
     }
     return NULL;
 }
+Json *json_parse(const char *s) {
+    Json *j = NULL;
+    const char *e = s ? parse_val(s, &j, 0) : NULL;
+    if (!e) return NULL;
+    if (*ws(e)) { json_free(j); return NULL; }
+    return j;
+}
+Json *json_get(const Json *o, const char *key) {
+    if (!o || o->type != J_OBJ) return NULL;
+    for (Json *c = o->child; c; c = c->next) if (!strcmp(c->key, key)) return c;
+    return NULL;
+}
+const char *json_str(const Json *o, const char *key, const char *fb) { Json *j = json_get(o, key); return j && j->type == J_STR ? j->str : fb; }
+double json_num(const Json *o, const char *key, double fb) {
+    Json *j = json_get(o, key);
+    if (j && j->type == J_STR && *j->str) { char *e; double d = strtod(j->str, &e); if (!*e) return d; } /* models quote numbers */
+    return j && j->type == J_NUM ? j->num : fb;
+}
+int json_true(const Json *o, const char *key) { Json *j = json_get(o, key); return j && j->type == J_BOOL && j->num != 0; }
+
