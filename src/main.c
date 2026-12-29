@@ -312,3 +312,32 @@ static int on_event(void *user, const char *type, const Json *data) {
     buf_free(&b);
     return ok;
 }
+static int on_approve(void *user, const char *tool, const Json *args, const char *preview) {
+    int fd = *(int *)user, allow = 0;
+    Json *o = json_obj();
+    char id[33];
+    random_hex(id, 16);
+    pthread_mutex_lock(&ask_lock);
+    strcpy(ask_id, id); ask_answer = 0;
+    pthread_mutex_unlock(&ask_lock);
+    json_set_str(o, "id", id);
+    json_set_str(o, "tool", tool);
+    json_set(o, "args", json_copy(args));
+    if (preview) json_set_str(o, "before", preview);
+    int ok = on_event(user, "approve", o);
+    json_free(o);
+    pthread_mutex_lock(&ask_lock);
+    while (ok && !ask_answer && !stop_flag) {
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_nsec += 500000000;
+        if (ts.tv_nsec >= 1000000000) { ts.tv_nsec -= 1000000000; ts.tv_sec++; }
+        pthread_cond_timedwait(&ask_cond, &ask_lock, &ts);
+        if (gone(fd)) { stop_flag = 1; ok = 0; }
+    }
+    allow = ask_answer == 1;
+    ask_id[0] = 0;
+    pthread_mutex_unlock(&ask_lock);
+    return allow;
+}
+
