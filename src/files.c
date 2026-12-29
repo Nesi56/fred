@@ -199,3 +199,82 @@ static int by_score(const void *a, const void *b) {
     return x->file != y->file ? x->file - y->file : x->line - y->line;
 }
 
+int project_search(const char *root, const char *query, int hits, size_t each, Buf *out, Json *sources) {
+    char q[TERMS][TLEN], t[TLEN];
+    int nq = 0;
+    for (const char *p = query; *p && nq < TERMS;) {
+        if (!next_term(&p, t) || stop_word(t)) continue;
+        int dup = 0;
+        for (int i = 0; i < nq; i++) dup |= !strcmp(q[i], t);
+        if (!dup) strcpy(q[nq++], t);
+    }
+    if (!nq) return 0;
+    int nf = 0;
+    FileInfo *f = project_files(root, &nf);
+    Chunk *c = NULL;
+    size_t nc = 0, cap = 0, scanned = 0;
+    double words = 0;
+    int df[TERMS] = { 0 };
+    for (int i = 0; i < nf && scanned < MAX_SCAN; i++) {
+        Buf path = { 0 };
+        buf_fmt(&path, "%s/%s", root, f[i].path);
+        char *text = file_text(path.s, NULL);
+        buf_free(&path);
+        if (!text) continue;
+        size_t len = strlen(text), at = 0;
+        scanned += len;
+        int line = 1;
+        while (at < len) { /* cut near "each" bytes, on a line end when there is one */
+            size_t n = len - at;
+            if (n > each) {
+                size_t k = each;
+                while (k > each / 2 && text[at + k - 1] != '\n') k--;
+                n = k > each / 2 ? k : utf8_cut(text + at, each);
+                if (!n) n = each;
+            }
+            if (nc == cap) { cap = cap ? cap * 2 : 256; c = xrealloc(c, cap * sizeof *c); }
+            Chunk *k = &c[nc++];
+            memset(k, 0, sizeof *k);
+            k->file = i; k->line = line; k->at = at; k->len = n;
+            char *part = xstrndup(text + at, n);
+            for (const char *p = part; *p;) {
+                if (!next_term(&p, t)) continue;
+                k->words++;
+                for (int j = 0; j < nq; j++) if (!strcmp(q[j], t) && k->tf[j] < UINT16_MAX) k->tf[j]++;
+            }
+            for (const char *p = f[i].path; *p;) if (next_term(&p, t)) for (int j = 0; j < nq; j++) if (!strcmp(q[j], t) && k->tf[j] < 60000) k->tf[j] += 1;
+            for (int j = 0; j < nq; j++) df[j] += k->tf[j] > 0;
+            words += k->words;
+            for (size_t x = 0; x < n; x++) line += text[at + x] == '\n';
+            free(part);
+            at += n;
+        }
+        free(text);
+    }
+    double avg = nc ? words / (double)nc : 1;
+    if (avg < 1) avg = 1;
+    for (size_t i = 0; i < nc; i++) for (int j = 0; j < nq; j++) if (c[i].tf[j]) {
+        double idf = log(1 + ((double)nc - df[j] + 0.5) / (df[j] + 0.5)), tf = c[i].tf[j];
+        c[i].score += idf * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * c[i].words / avg));
+    }
+    if (nc) qsort(c, nc, sizeof *c, by_score);
+    int found = 0;
+    for (size_t i = 0; i < nc && found < hits && c[i].score > 0; i++) {
+        if (found && c[i].score < c[0].score * 0.35) break;
+        Buf path = { 0 };
+        buf_fmt(&path, "%s/%s", root, f[c[i].file].path);
+        char *text = file_text(path.s, NULL);
+        buf_free(&path);
+        if (!text || strlen(text) < c[i].at + c[i].len) { free(text); continue; }
+        buf_fmt(out, "[%s, line %d]\n", f[c[i].file].path, c[i].line);
+        buf_add(out, text + c[i].at, c[i].len);
+        if (out->s[out->n - 1] != '\n') buf_str(out, "\n");
+        buf_str(out, "\n");
+        free(text);
+        if (sources) { Buf s = { 0 }; buf_fmt(&s, "%s:%d", f[c[i].file].path, c[i].line); json_push(sources, json_new_str(s.s)); buf_free(&s); }
+        found++;
+    }
+    free(c);
+    files_free(f, nf);
+    return found;
+}
