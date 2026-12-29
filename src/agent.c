@@ -621,7 +621,7 @@ static int looping(Loop *l, const char *name, const char *args) {
 int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     Loop loop = { 0 };
     char model[8];
-    engine_alive(t->engine, model, sizeof model, &t->vision);
+    engine_alive(t->engine, model, sizeof model, &t->vision, &t->ctx);
     Json *images = json_arr();
     int npic = 0;
     for (const Json *p = pictures && pictures->type == J_ARR ? pictures->child : NULL; p; p = p->next) {
@@ -667,10 +667,21 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     json_free(sources); buf_free(&extra); buf_free(&full);
 
     for (int step = 0; step < MAX_STEPS; step++) {
-        Json *m = ask(t, messages, t->code || n, loop.refused > 0);
+        int tools = t->code || n, room = 0; /* times the engine said it was too long after all */
+        Json *m = NULL;
+        for (t->rejected = 0;;) {
+            int full = t->rejected == 2, passes = 0;
+            while (full || used(view(messages), NULL) > limit(t)) {
+                if (++passes > 200 || !compact(t, messages, tools)) { loop_clear(&loop); return 0; }
+                full = 0;
+            }
+            m = ask(t, messages, tools, loop.refused > 0, NULL);
+            if (t->rejected != 2) break;
+            if (++room == 3) { note(t, "error", "text", "This is too long for the engine, even after making room. Start a new chat, or add long text as a file."); break; }
+        }
         if (!m) {
             /* A picture the engine cannot open must not spoil every later message in this chat. */
-            if (t->rejected) for (Json *x = u; x; x = x->next) if (json_get(x, "images")) json_set(x, "images", json_arr());
+            if (t->rejected == 1) for (Json *x = u; x; x = x->next) if (json_get(x, "images")) json_set(x, "images", json_arr());
             loop_clear(&loop);
             return 0;
         }
@@ -684,6 +695,10 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         }
         t->skip = 0;
         json_push(messages, m);
+        Json *c = json_obj();
+        json_set_num(c, "used", used(view(messages), NULL)); json_set_num(c, "of", t->ctx);
+        t->event(t->user, "context", c);
+        json_free(c);
         Json *calls = json_get(m, "tool_calls");
         if (!calls) { loop_clear(&loop); return 1; }
         for (Json *c = calls->child; c; c = c->next) {
