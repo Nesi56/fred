@@ -194,3 +194,43 @@ async function openChat(id) {
 }
 function setBusy(b) { busy = b; $("send").hidden = b; $("stop").hidden = !b; $("stop").disabled = false; for (const id of ["project", "new-chat", "new-project"]) $(id).disabled = b; }
 
+async function send(text) {
+  const speak = $("speak").checked;
+  if (speak) speaker.start(); else speaker.stop();
+  setBusy(true);
+  add(el("div", "msg user", text)); log.scrollTop = log.scrollHeight;
+  const wait = add(el("p", "note", "Reading…"));
+  let body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null;
+  const paint = () => { frame = 0; if (body) follow(() => markdown(body, src)); };
+  const closeText = () => { if (frame) { cancelAnimationFrame(frame); paint(); } body = null; src = ""; think = null; };
+  const on = {
+    chat(d) { const fresh = !chat; chat = d.id; if (fresh) loadChats(); },
+    sources(d) { wait.before(el("p", "note", "From your files: " + d.files.join(", "))); },
+    reading(d) { if (d.total) { wait.textContent = `Reading ${Math.round(100 * d.processed / d.total)}%`; wait.hidden = false; } },
+    thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
+    text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
+    tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
+    approve(d) { ask = askBox(d); },
+    result(d) { ask?.remove(); ask = null; toolResult(tool, d.result); log.append(wait); wait.textContent = "Reading…"; wait.hidden = false; if (/^(write_file|edit_file|run_command)$/.test(d.name)) loadFiles(); },
+    speed(d) { if (d.predicted_per_second) speed = d.predicted_per_second; },
+    error(d) { closeText(); problem(d.text); },
+    done() { },
+  };
+  try {
+    const r = await post("/api/send", { chat, project: $("project").value, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").checked, auto_edit: $("auto-edit").checked });
+    const rd = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await rd.read();
+      if (done) break;
+      buf += value;
+      let n;
+      while ((n = buf.indexOf("\n\n")) >= 0) { const e = parse(buf.slice(6, n)); buf = buf.slice(n + 2); on[e.type]?.(e.data); }
+    }
+  } catch (e) { problem(e.message); if (!$("text").value) $("text").value = text; }
+  closeText(); ask?.remove(); wait.remove();
+  if (speak) speaker.feed("", true);
+  if (speed) add(el("p", "note", `${speed.toFixed(1)} tokens per second`));
+  setBusy(false); loadChats(); $("text").focus();
+}
+
