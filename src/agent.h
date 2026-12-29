@@ -14,6 +14,8 @@ typedef struct Turn {
     int code;              /* 1: agent with tools that change things */
     int think;             /* reason first: 0 no, 1 briefly, 2 at length */
     int skip;              /* this reply only: answer without reasoning */
+    int vision;            /* the engine can see pictures; set by turn_run */
+    int rejected;          /* the engine refused the last request as invalid */
     int auto_edit;         /* file edits need no approval */
     volatile int *stop;
     void *user;
@@ -23,9 +25,10 @@ typedef struct Turn {
     int (*approve)(void *user, const char *tool, const Json *args, const char *preview);
 } Turn;
 
-/* Runs one user message to completion, appending to messages. */
-int turn_run(Turn *t, Json *messages, const char *text);
+/* Runs one user message to completion, appending to messages. pictures is
+ * NULL or an array of paths in the project. */
+int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures);
 
-/* 1 if the engine answers; name gets the model name. */
-int engine_alive(const EngineConfig *e, char *name, size_t cap);
+/* 1 if the engine answers; name gets the model name, vision whether it can see. */
+int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision);
 #endif
