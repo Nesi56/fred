@@ -271,6 +271,47 @@ class TestCompact(Server):
         for i in range(3): ev = self.send(f"{i} " + "x" * 30000, chat=chat); chat = ev[0][1]["id"]
         self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "still here"); self.assertIn("could not be summed up", Engine.seen[-1]["messages"][0]["content"])
 
+class TestImport(Server):
+    """Chats from other assistants. The browser reads the export (ui/import.js); the server keeps the chats."""
+    chat = {"id": "00000000000000aa", "title": "Old chat", "source": "ChatGPT", "updated": 1700000000.5, "project": "Home", "messages": [
+        {"role": "user", "content": "My boat is called Heron.", "display": "Boat"}, {"role": "tool", "content": "x"}, {"role": "assistant", "content": "Nice.", "thinking": "hm", "tokens": 5, "summary": "x"}, {"role": "assistant", "content": ""}]}
+    def put(self, **change): return self.req("POST", "/api/import", {**self.chat, **change})
+    def test_import_and_go_on(self):
+        self.assertEqual(self.put()[0], 200); self.assertEqual(self.put()[0], 409)
+        c = self.req("GET", "/api/chat", id=self.chat["id"])[1]
+        self.assertEqual(c["messages"], [{"role": "user", "content": "My boat is called Heron.", "display": "Boat"}, {"role": "assistant", "content": "Nice.", "thinking": "hm"}])
+        self.assertEqual((c["title"], c["source"], c["updated"]), ("Old chat", "ChatGPT", "1700000000")); self.assertGreater(c["used"], 1500)
+        Engine.script = ["Heron."]; self.send("What is my boat called?", chat=self.chat["id"])
+        self.assertEqual([m["content"] for m in Engine.seen[-1]["messages"][1:]], ["My boat is called Heron.", "Nice.", "What is my boat called?"])
+    def test_refuses_what_is_not_a_chat(self):
+        for change in ({"id": "../../etc/x"}, {"id": ""}, {"messages": []}, {"messages": "x"}, {"messages": [{"role": "assistant", "content": "a"}]}, {"messages": [{"role": "user", "content": {"a": 1}}]}):
+            self.assertEqual(self.put(**{"id": "00000000000000bb", **change})[0], 400, change)
+        self.assertEqual(self.put(id="00000000000000bb", project="Nope")[0], 404)
+        self.assertEqual(self.req("POST", "/api/import", self.chat, headers={})[0], 403)
+    def test_a_long_import_is_summed_up(self):
+        big = [{"role": r, "content": f"{i} " + "word " * 1500} for i in range(12) for r in ("user", "assistant")]
+        self.put(id="00000000000000cc", messages=big); Engine.script = []; Engine.count = dense; Engine.ctx = 32768
+        ev = self.send("Go on", chat="00000000000000cc")
+        self.assertNotIn("error", [k for k, d in ev]); self.assertIn("compacted", [k for k, d in ev])
+    def test_list_follows_changes(self):
+        ids = [f"{i:016x}" for i in range(1, 60)]
+        for i, x in enumerate(ids): self.put(id=x, title=f"t{i}", updated=1000 + i)
+        mine = lambda: [c["title"] for c in self.req("GET", "/api/chats")[1] if c["id"] in ids]
+        self.assertEqual(mine(), [f"t{i}" for i in range(58, -1, -1)]); self.assertEqual(mine()[0], "t58")
+        self.req("DELETE", "/api/chat", id=ids[58]); self.send("hello", chat=ids[3]); Path(self.dir, f"d/chats/{ids[4]}.json").write_text("{ broken"); Path(self.dir, "d/chats/.x").write_text("")
+        self.assertEqual(mine(), ["t3"] + [f"t{i}" for i in range(57, -1, -1) if i not in (3, 4)])
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_formats(self):
+        d = Path(self.dir); talk = lambda n, t: {"title": n, "id": n, "updated_at": t, "messages": [{"role": "user", "content": n + "?"}, {"role": "assistant", "content": "é" * 5000}]}
+        with zipfile.ZipFile(d / "packed.zip", "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("conversations-000.json", json.dumps([talk("One", 1)])); z.writestr("conversations-001.json", json.dumps([talk("Two", 2)])); z.writestr("user.json", '{"id":1}'); z.writestr("chat.html", "<p>no</p>"); z.writestr("__MACOSX/._x.json", "no")
+        with zipfile.ZipFile(d / "stored.zip", "w") as z:
+            for n in ("One", "Two"):
+                with z.open(zipfile.ZipInfo(f"a/{n}.json"), "w", force_zip64=True) as f: f.write(json.dumps(talk(n, 1 if n == "One" else 2)).encode())
+        (d / "broken.zip").write_bytes((d / "packed.zip").read_bytes()[:900])
+        r = subprocess.run(["node", ROOT / "tests/import_test.js", d / "packed.zip", d / "stored.zip", d / "broken.zip"], capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.returncode, r.stdout + r.stderr), (0, ""))
+
 class TestVision(Server):
     def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
     def errors(self, ev): return [d["text"] for t, d in ev if t == "error"]
