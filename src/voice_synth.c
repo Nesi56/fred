@@ -423,3 +423,48 @@ static void render(Synth *s, Seg *seg, int n, char end) {
     free(acc);
 }
 
+int16_t *voice_speak(const char *text, const VoiceParams *vp, size_t *samples) {
+    Synth s;
+    memset(&s, 0, sizeof s);
+    s.p = vp ? *vp : voice_fred();
+    if (s.p.wpm < 60) s.p.wpm = 60;
+    if (s.p.wpm > 500) s.p.wpm = 500;
+    if (s.p.pitch < 40) s.p.pitch = 40;
+    if (s.p.pitch > 400) s.p.pitch = 400;
+    s.seed = 19840124u;
+    reso_set(&s.r[3], 3350 * s.p.head, 230);
+    reso_set(&s.r[4], 3900 * s.p.head, 300);
+    reso_set(&s.r[5], 5100 * s.p.head, 700);
+    double speed = s.p.wpm / 175.0;
+
+    PhoneList pl = { 0 };
+    text_to_phones(text, &pl);
+    Seg *seg = calloc((size_t)pl.n + 1, sizeof *seg);
+    if (!seg) { free(pl.v); return NULL; }
+    silence(&s, 20);
+    int n = 0;
+    for (int i = 0; i < pl.n && !s.oom; i++) {
+        Phone *q = &pl.v[i];
+        if (q->name[0]) {
+            const Def *d = find_def(q->name);
+            if (!d) continue;
+            seg[n].d = d; seg[n].stress = q->stress; seg[n].word_start = q->word_start; seg[n].content = q->content;
+            n++;
+            continue;
+        }
+        if (n) {
+            set_durations(seg, n, speed);
+            set_context(seg, n);
+            render(&s, seg, n, q->end);
+            memset(seg, 0, sizeof *seg * (size_t)n);
+            n = 0;
+        }
+        silence(&s, (q->end == ',' ? 170 : 340) / (speed > 1 ? sqrt(speed) : speed));
+        s.f0 = 0;
+    }
+    free(seg); free(pl.v);
+    if (s.oom) { free(s.out); return NULL; }
+    if (samples) *samples = s.n;
+    return s.out;
+}
+
