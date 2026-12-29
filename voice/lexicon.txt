@@ -2418,3 +2418,1869 @@ bystander B AY1 S T AE2 N D ER0
 bystanders B AY1 S T AE2 N D ER0 Z
 byu B IY1 W AY1 Y UW1
 byzantine B IH1 Z AH0 N T AY2 N
+c'mon K AH0 M AA1 N
+c's S IY1 Z
+ca K AH1
+cabal K AH0 B AA1 L
+cabaret K AE2 B ER0 EY1
+cabin K AE1 B AH0 N
+cabinet K AE1 B AH0 N AH0 T
+cabinets K AE1 B AH0 N AH0 T S
+cabins K AE1 B AH0 N Z
+cabo K AE0 B OW1
+cabot K AE1 B AH0 T
+cabrera K AA0 B R EH1 R AH0
+cache K AE1 SH
+cadence K EY1 D AH0 N S
+cadet K AH0 D EH1 T
+cadets K AH0 D EH1 T S
+cadillac K AE1 D AH0 L AE2 K
+cadre K AE1 D R IY0
+caesar S IY1 Z ER0
+caesar's S IY1 Z ER0 Z
+caesars S IY1 Z ER0 Z
+cafe K AH0 F EY1
+cafes K AE2 F EY1 Z
+cafeteria K AE2 F AH0 T IH1 R IY0 AH0
+caffeine K AE0 F IY1 N
+cai K AY1
+cairo K AY1 R OW0
+calais K AH0 L EY1
+calamity K AH0 L AE1 M AH0 T IY0
+calcium K AE1 L S IY0 AH0 M
+calculate K AE1 L K Y AH0 L EY2 T
+calculated K AE1 L K Y AH0 L EY2 T IH0 D
+calculates K AE1 L K Y AH0 L EY2 T S
+calculating K AE1 L K Y AH0 L EY2 T IH0 NG
+calculation K AE2 L K Y AH0 L EY1 SH AH0 N
+calculations K AE2 L K Y AH0 L EY1 SH AH0 N Z
+calculator K AE1 L K Y AH0 L EY2 T ER0
+calculators K AE1 L K Y AH0 L EY2 T ER0 Z
+calculus K AE1 L K Y AH0 L AH0 S
+calcutta K AE2 L K AH1 T AH0
+caleb K EY1 L AH0 B
+caledonia K AE2 L AH0 D OW1 N IY0 AH0
+caledonian K AE2 L IH0 D OW1 N IY0 AH0 N
+calendar K AE1 L AH0 N D ER0
+calendars K AE1 L AH0 N D ER0 Z
+calf K AE1 F
+calgary K AE1 L G ER0 IY0
+calhoun K AE0 L HH UW1 N
+cali K AA1 L IY0
+caliber K AE1 L AH0 B ER0
+calibrated K AE1 L AH0 B R EY2 T AH0 D
+calibration K AE2 L AH0 B R EY1 SH AH0 N
+calif K AE1 L IH0 F
+california K AE2 L AH0 F AO1 R N Y AH0
+california's K AE2 L IH0 F AO1 R N Y AH0 Z
+californian K AE2 L IH0 F AO1 R N Y AH0 N
+californians K AE2 L IH0 F AO1 R N Y AH0 N Z
+callaghan K AE1 L AH0 HH AE0 N
+callahan K AE1 L AH0 HH AE2 N
+calligraphy K AH0 L IH1 G R AH0 F IY0
+callous K AE1 L AH0 S
+callum K AE1 L AH0 M
+calm K AA1 M
+calmed K AA1 M D
+calmer K AA1 M ER0
+calming K AA1 M IH0 NG
+calmly K AA1 M L IY0
+calms K AA1 M Z
+caloric K AH0 L AO1 R IH0 K
+calorie K AE1 L ER0 IY0
+calories K AE1 L ER0 IY0 Z
+calvary K AE1 L V ER0 IY0
+calvert K AE1 L V ER0 T
+calves K AE1 V Z
+calvin K AE1 L V AH0 N
+camaraderie K AA2 M ER0 AA1 D ER0 IY0
+camaro K AH0 M EH1 R OW0
+cambodia K AE2 M B OW1 D IY0 AH0
+cambodian K AE2 M B OW1 D IY0 AH0 N
+cambrian K AE1 M B R IY0 AH0 N
+cambridge K EY1 M B R IH0 JH
+camel K AE1 M AH0 L
+camelot K AE1 M AH0 L AA2 T
+camels K AE1 M AH0 L Z
+cameo K AE1 M IY0 OW2
+cameraman K AE1 M ER0 AH0 M AH0 N
+cameras K AE1 M ER0 AH0 Z
+camilla K AH0 M IH1 L AH0
+camille K AH0 M IY1 L
+camino K AH0 M IY1 N OW0
+camouflage K AE1 M AH0 F L AA2 ZH
+campaign K AE0 M P EY1 N
+campaigned K AE0 M P EY1 N D
+campaigner K AE0 M P EY1 N ER0
+campaigners K AE0 M P EY1 N ER0 Z
+campaigning K AE0 M P EY1 N IH0 NG
+campaigns K AE0 M P EY1 N Z
+campbell K AE1 M B AH0 L
+campbell's K AE1 M B AH0 L Z
+campfire K AE1 M P F AY2 ER0
+campos K AE1 M P OW0 Z
+campuses K AE1 M P AH0 S AH0 Z
+can K AE1 N
+canaan K EY1 N AH0 N
+canada K AE1 N AH0 D AH0
+canada's K AE1 N AH0 D AH0 Z
+canadian K AH0 N EY1 D IY0 AH0 N
+canadians K AH0 N EY1 D IY0 AH0 N Z
+canal K AH0 N AE1 L
+canals K AH0 N AE1 L Z
+canary K AH0 N EH1 R IY0
+canberra K AE2 N B EH1 R AH0
+canceled K AE1 N S AH0 L D
+canceling K AE1 N S AH0 L IH0 NG
+cancellation K AE2 N S AH0 L EY1 SH AH0 N
+cancellations K AE2 N S AH0 L EY1 SH AH0 N Z
+cancelled K AE1 N S AH0 L D
+cancelling K AE1 N S AH0 L IH0 NG
+cancels K AE1 N S AH0 L Z
+candace K AE1 N D AH0 S
+candidacy K AE1 N D IH0 D AH0 S IY0
+candidate K AE1 N D AH0 D EY0 T
+candidates K AE1 N D AH0 D EY0 T S
+candies K AE1 N D IY0 Z
+candlelight K AE1 N D AH0 L L AY2 T
+canine K EY1 N AY2 N
+cannabis K AE1 N AH0 B AH0 S
+cannibal K AE1 N AH0 B AH0 L
+cannibalism K AE1 N AH0 B AH0 L IH2 Z AH0 M
+cannons K AE1 N AH0 N Z
+canoe K AH0 N UW1
+canoes K AH0 N UW1 Z
+canon K AE1 N AH0 N
+canonical K AH0 N AA1 N AH0 K AH0 L
+canons K AE1 N AH0 N Z
+canopy K AE1 N AH0 P IY0
+canteen K AE0 N T IY1 N
+canterbury K AE1 N T ER0 B EH2 R IY0
+cantonese K AE2 N T AH0 N IY1 Z
+canvas K AE1 N V AH0 S
+canvases K AE1 N V AH0 S IH0 Z
+canyon K AE1 N Y AH0 N
+canyons K AE1 N Y AH0 N Z
+cao K AW1
+capabilities K EY2 P AH0 B IH1 L AH0 T IY0 Z
+capability K EY2 P AH0 B IH1 L AH0 T IY0
+capacities K AH0 P AE1 S AH0 T IY0 Z
+capacitor K AH0 P AE1 S AH0 T ER0
+capacitors K AH0 P AE1 S AH0 T ER0 Z
+capacity K AH0 P AE1 S AH0 T IY0
+capitalism K AE1 P IH0 T AH0 L IH2 Z AH0 M
+capitalist K AE1 P AH0 T AH0 L IH0 S T
+capitalists K AE1 P AH0 T AH0 L IH0 S T S
+capitalization K AE2 P IH0 T AH0 L IH0 Z EY1 SH AH0 N
+capitalize K AE1 P AH0 T AH0 L AY2 Z
+capitalized K AE1 P IH0 T AH0 L AY2 Z D
+capitol K AE1 P IH0 T AH0 L
+capone K AH0 P OW1 N
+capricorn K AE1 P R AH0 K AO0 R N
+capsule K AE1 P S AH0 L
+capsules K AE1 P S AH0 L Z
+captain K AE1 P T AH0 N
+captain's K AE1 P T AH0 N Z
+captains K AE1 P T AH0 N Z
+captioned K AE1 P SH AH0 N D
+captivity K AE0 P T IH1 V AH0 T IY0
+caracas K ER0 AA1 K AH0 S
+caramel K EH1 R AH0 M AH0 L
+carat K EH1 R AH0 T
+caravan K AE1 R AH0 V AE2 N
+caravans K AE1 R AH0 V AE2 N Z
+carbohydrate K AA2 R B OW0 HH AY1 D R EY2 T
+carbohydrates K AA2 R B OW0 HH AY1 D R EY0 T S
+carbonate K AA1 R B AH0 N EY2 T
+carboniferous K AA2 R B AH0 N IH1 F ER0 AH0 S
+carcass K AA1 R K AH0 S
+carcasses K AA1 R K AH0 S IH0 Z
+carcinoma K AA2 R S AH0 N OW1 M AH0
+cardboard K AA1 R D B AO2 R D
+cardiac K AA1 R D IY0 AE2 K
+cardigan K AA1 R D IH0 G AH0 N
+cardinals K AA1 R D AH0 N AH0 L Z
+cardio K AA1 R D IY0 OW0
+cardiology K AA2 R D IY0 AA1 L AH0 JH IY0
+cardiovascular K AA2 R D IY0 OW0 V AE1 S K Y AH0 L ER0
+career K ER0 IH1 R
+careers K ER0 IH1 R Z
+carefree K EH1 R F R IY2
+caregiver K EH1 R G IH2 V ER0
+caregivers K EH1 R G IH2 V ER0 Z
+careless K EH1 R L AH0 S
+caress K ER0 EH1 S
+caretaker K EH1 R T EY2 K ER0
+caribbean K ER0 IH1 B IY0 AH0 N
+caribou K EH1 R IH0 B UW2
+caricature K EH1 R AH0 K AH0 CH ER0
+carla K AA1 R L AA0
+carleton K AA1 R L T AH0 N
+carlisle K AA1 R L AY2 L
+carlos K AA1 R L OW0 S
+carlyle K AA1 R L AY2 L
+carmelo K AA0 R M EH1 L OW0
+carmichael K AA1 R M AY2 K AH0 L
+carmine K AA1 R M AH0 N
+carnegie K AA1 R N AH0 G IY0
+carnival K AA1 R N AH0 V AH0 L
+caro K AA1 R OW0
+carol K AE1 R AH0 L
+carole K AE1 R AH0 L
+carolina K EH2 R AH0 L AY1 N AH0
+carolina's K EH2 R AH0 L AY1 N AH0 Z
+caroline K EH1 R AH0 L AY2 N
+carolyn K EH1 R AH0 L IH0 N
+carousel K EH1 R AH0 S EH2 L
+carpenter K AA1 R P AH0 N T ER0
+carpenters K AA1 R P AH0 N T ER0 Z
+carpentry K AA1 R P AH0 N T R IY0
+carpets K AA1 R P AH0 T S
+carr K AA1 R
+carriage K AE1 R IH0 JH
+carriages K AE1 R IH0 JH IH0 Z
+carrick K EH1 R IH0 K
+carrie K EH1 R IY0
+carries K AE1 R IY0 Z
+carrington K EH1 R IH0 NG T AH0 N
+carroll K AE1 R AH0 L
+carrot K AE1 R AH0 T
+carrots K AE1 R AH0 T S
+cartel K AA0 R T EH1 L
+cartels K AA0 R T EH1 L Z
+cartilage K AA1 R T AH0 L AH0 JH
+cartoon K AA0 R T UW1 N
+cartoonist K AA0 R T UW1 N AH0 S T
+cartoons K AA0 R T UW1 N Z
+cartridges K AA1 R T R AH0 JH AH0 Z
+cas K AE1 S
+casa K AA1 S AH0
+casablanca K AE2 S AH0 B L AE1 NG K AH0
+cascade K AE0 S K EY1 D
+cascades K AE0 S K EY1 D Z
+cashier K AE0 SH IH1 R
+cashmere K AE1 ZH M IH0 R
+casino K AH0 S IY1 N OW0
+casinos K AH0 S IY1 N OW0 Z
+caspian K AE1 S P IY0 AH0 N
+cassandra K AH0 S AE1 N D R AH0
+cassette K AH0 S EH1 T
+castillo K AE2 S T IY1 OW0
+castle K AE1 S AH0 L
+castles K AE1 S AH0 L Z
+casual K AE1 ZH AH0 W AH0 L
+casually K AE1 ZH AH0 W AH0 L IY0
+casualties K AE1 ZH AH0 W AH0 L T IY0 Z
+casualty K AE1 ZH AH0 W AH0 L T IY0
+catalan K AE1 T AH0 L AH0 N
+catalina K AE2 T AH0 L IY1 N AH0
+catalog K AE1 T AH0 L AO0 G
+catalogs K AE1 T AH0 L AA0 G Z
+catalogue K AE1 T AH0 L AO2 G
+catalogues K AE1 T AH0 L AO2 G Z
+catalonia K AE2 T AH0 L OW1 N Y AH0
+catalyst K AE1 T AH0 L AH0 S T
+catalysts K AE1 T AH0 L AH0 S T S
+catalytic K AE2 T AH0 L IH1 T IH0 K
+catapult K AE1 T AH0 P AH2 L T
+cataract K AE1 T ER0 AE0 K T
+catastrophe K AH0 T AE1 S T R AH0 F IY0
+catastrophic K AE2 T AH0 S T R AA1 F IH0 K
+catchment K AE1 CH M AH0 N T
+catechism K AE1 T AH0 K IH2 Z AH0 M
+categorically K AE2 T AH0 G AA1 R IH0 K L IY0
+categories K AE1 T AH0 G AO2 R IY0 Z
+categorize K AE1 T AH0 G ER0 AY2 Z
+categorized K AE1 T AH0 G ER0 AY2 Z D
+category K AE1 T AH0 G AO2 R IY0
+catered K EY1 T ER0 D
+catering K EY1 T ER0 IH0 NG
+caterpillars K AE1 T AH0 P IH2 L ER0 Z
+cathedral K AH0 TH IY1 D R AH0 L
+cathedrals K AH0 TH IY1 D R AH0 L Z
+catherine K AE1 TH ER0 AH0 N
+catheter K AE1 TH AH0 T ER0
+catholic K AE1 TH L IH0 K
+catholicism K AH0 TH AO1 L AH0 S IH2 Z AH0 M
+catholics K AE1 TH L IH0 K S
+cato K EY1 T OW0
+caucasian K AO0 K EY1 ZH AH0 N
+caucasus K AO1 K AH0 S AH0 S
+cauliflower K AA1 L AH0 F L AW2 ER0
+causality K AO2 Z AA1 L IH0 T IY0
+cautioned K AA1 SH AH0 N D
+cavalier K AE2 V AH0 L IH1 R
+cavaliers K AE2 V AH0 L IH1 R Z
+cavalry K AE1 V AH0 L R IY0
+caveat K EY1 V IY0 AE2 T
+cavendish K AE1 V AH0 N D IH0 SH
+cavern K AE1 V ER0 N
+caverns K AE1 V ER0 N Z
+caviar K AE1 V IY0 AA2 R
+cavities K AE1 V IH0 T IY0 Z
+cavity K AE1 V AH0 T IY0
+cayenne K AY2 EH1 N
+cayman K EY1 M AH0 N
+cb S IY2 B IY1
+cbc S IY2 B IY2 S IY1
+cbs S IY2 B IY2 EH1 S
+cc S IY2 S IY1
+ccs S IY1 S IY1 EH1 S
+cctv S IY1 S IY2 T IY1 V IY2
+cd S IY2 D IY1
+cdc S IY2 D IY2 S IY1
+cds S IY2 D IY1 Z
+ce S IY2 IY1
+cease S IY1 S
+ceased S IY1 S T
+ceasefire S IY1 S F AY1 ER0
+ceases S IY1 S IH0 Z
+cebu S IY0 B UW1
+cecil S IY1 S AH0 L
+cecilia S IH0 S IY1 L Y AH0
+cedar S IY1 D ER0
+celeb S AH0 L EH1 B
+celebrate S EH1 L AH0 B R EY2 T
+celebrated S EH1 L AH0 B R EY2 T IH0 D
+celebrates S EH1 L AH0 B R EY2 T S
+celebrating S EH1 L AH0 B R EY2 T IH0 NG
+celebration S EH2 L AH0 B R EY1 SH AH0 N
+celebrations S EH2 L AH0 B R EY1 SH AH0 N Z
+celebratory S AH0 L EH1 B R AH0 T AO2 R IY0
+celebrities S AH0 L EH1 B R IH0 T IY0 Z
+celebrity S AH0 L EH1 B R IH0 T IY0
+celebs S AH0 L EH1 B Z
+celeste S AH0 L EH1 S T
+celestial S AH0 L EH1 S CH AH0 L
+celia S IY1 L Y AH0
+celine S AH0 L IY1 N
+cellars S EH1 L ER0 Z
+cello CH EH1 L OW0
+cellular S EH1 L Y AH0 L ER0
+cellulose S EH1 L Y AH0 L OW2 S
+celsius S EH1 L S IY0 AH0 S
+cement S AH0 M EH1 N T
+cemented S AH0 M EH1 N T IH0 D
+cemeteries S EH1 M AH0 T EH2 R IY0 Z
+cemetery S EH1 M AH0 T EH2 R IY0
+censored S EH1 N S ER0 D
+censoring S EH1 N S ER0 IH0 NG
+censorship S EH1 N S ER0 SH IH2 P
+centenary S EH1 N T AH0 N EH2 R IY0
+centennial S EH0 N T EH1 N IY0 AH0 L
+centered S EH1 N T ER0 D
+centering S EH1 N T ER0 IH0 NG
+centimeters S EH1 N T AH0 M IY2 T ER0 Z
+centimetres S EH1 N T AH0 M IY2 T ER0 Z
+centralized S EH1 N T R AH0 L AY2 Z D
+centre S EH1 N T ER0
+centres S EH1 N T ER0 Z
+centuries S EH1 N CH ER0 IY0 Z
+centurion S EH0 N T UH1 R IY0 AH0 N
+ceo S IY1 IY2 OW1
+ceramic S ER0 AE1 M IH0 K
+ceramics S ER0 AE1 M IH0 K S
+cereal S IH1 R IY0 AH0 L
+cereals S IH1 R IY0 AH0 L Z
+cerebral S EH1 R AH0 B R AH0 L
+ceremonial S EH2 R AH0 M OW1 N IY0 AH0 L
+ceremonies S EH1 R AH0 M OW2 N IY0 Z
+ceremony S EH1 R AH0 M OW2 N IY0
+certain S ER1 T AH0 N
+certainly S ER1 T AH0 N L IY0
+certainty S ER1 T AH0 N T IY0
+certificate S ER0 T IH1 F IH0 K AH0 T
+certificates S ER0 T IH1 F IH0 K AH0 T S
+certification S ER2 T AH0 F AH0 K EY1 SH AH0 N
+certifications S ER2 T AH0 F AH0 K EY1 SH AH0 N Z
+certified S ER1 T AH0 F AY2 D
+certify S ER1 T AH0 F AY2
+cesar S IY1 Z ER0
+cesare CH EY0 Z AA1 R EY0
+ceylon S IH0 L AA1 N
+cfo S IY1 EH2 F OW1
+cgi S IY2 G IY2 AY1
+cha CH AA1
+chai CH AY1
+chairman CH EH1 R M AH0 N
+chairmanship CH EH1 R M AH0 N SH IH2 P
+chairmen CH EH1 R M IH0 N
+chalet SH AE1 L EY2
+challenge CH AE1 L AH0 N JH
+challenged CH AE1 L AH0 N JH D
+challenger CH AE1 L AH0 N JH ER0
+challengers CH AE1 L AH0 N JH ER0 Z
+challenges CH AE1 L AH0 N JH IH0 Z
+challenging CH AE1 L AH0 N JH IH0 NG
+chalmers CH AA1 M ER0 Z
+chamber CH EY1 M B ER0
+chamberlain CH EY1 M B ER0 L AH0 N
+chambers CH EY1 M B ER0 Z
+chameleon K AH0 M IY1 L IY0 AH0 N
+champagne SH AE0 M P EY1 N
+champaign CH AE0 M P EY1 N
+champion CH AE1 M P IY0 AH0 N
+championed CH AE1 M P IY0 AH0 N D
+champions CH AE1 M P IY0 AH0 N Z
+championship CH AE1 M P IY0 AH0 N SH IH2 P
+championships CH AE1 M P IY0 AH0 N SH IH2 P S
+chancellor CH AE1 N S AH0 L ER0
+chandelier SH AE0 N D AH0 L IH1 R
+chandeliers SH AE2 N D AH0 L IH1 Z
+chandler CH AE1 N D L ER0
+chanel SH AH0 N EH1 L
+channeled CH AE1 N AH0 L D
+channeling CH AE1 N AH0 L IH0 NG
+channels CH AE1 N AH0 L Z
+chao CH AW1
+chaos K EY1 AA0 S
+chaotic K EY0 AA1 T IH0 K
+chapel CH AE1 P AH0 L
+chaplain CH AE1 P L AH0 N
+chapman CH AE1 P M AH0 N
+char K AE1 R
+character K EH1 R IH0 K T ER0
+character's K EH1 R IH0 K T ER0 Z
+characteristic K EH2 R AH0 K T ER0 IH1 S T IH0 K
+characteristics K EH2 R AH0 K T ER0 IH1 S T IH0 K S
+characterization K EH2 R AH0 K T ER0 IH0 Z EY1 SH AH0 N
+characterize K EH1 R AH0 K T ER0 AY2 Z
+characterized K EH1 R AH0 K T ER0 AY2 Z D
+characters K AE1 R AH0 K T ER0 Z
+chardonnay CH AA0 R D AA1 N EY0
+chariot CH EH1 R IY0 AH0 T
+charisma K ER0 IH1 Z M AH0
+charismatic K EH0 R IH0 Z M AE1 T IH0 K
+charitable CH AE1 R AH0 T AH0 B AH0 L
+charities CH EH1 R AH0 T IY0 Z
+charlene SH AA0 R L IY1 N
+charleston CH AA1 R L S T AH0 N
+charlie's CH AA1 R L IY0 Z
+charlotte SH AA1 R L AH0 T
+charlotte's SH AA1 R L AH0 T S
+charlottesville SH AA1 R L AH0 T S V IH2 L
+charred CH AA1 R D
+chartered CH AA1 R T ER0 D
+chas CH AA1 Z
+chasm K AE1 Z AH0 M
+chassis CH AE1 S IY0
+chastity CH AE1 S T AH0 T IY0
+chateau SH AE0 T OW1
+chatham CH AE1 T AH0 M
+chattanooga CH AE2 T AH0 N UW1 G AH0
+chatted CH AE1 T AH0 D
+chauffeur SH OW0 F ER1
+chavez SH AA1 V EH0 Z
+che CH EY1
+cheapest CH IY1 P AH0 S T
+chechen CH EH1 CH IH0 N
+chechnya CH EH1 CH N IY0 AH0
+cheer CH IH1 R
+cheered CH IH1 R D
+cheerful CH IH1 R F AH0 L
+cheerfully CH IH1 R F AH0 L IY0
+cheering CH IH1 R IH0 NG
+cheerleader CH IH1 R L IY2 D ER0
+cheerleaders CH IH1 R L IY2 D ER0 Z
+cheerleading CH IH1 R L IY2 D IH0 NG
+cheers CH IH1 R Z
+cheery CH IH1 R IY0
+cheeseburger CH IY1 Z B ER0 G ER0
+cheesecake CH IY1 Z K EY2 K
+cheetah CH IY1 T AH0
+chef SH EH1 F
+chef's SH EH1 F S
+chefs SH EH1 F S
+chelmsford CH EH1 L M S F ER0 D
+chelsea CH EH1 L S IY0
+chelsea's CH EH1 L S IY0 Z
+chem K EH1 M
+chemical K EH1 M AH0 K AH0 L
+chemically K EH1 M AH0 K L IY0
+chemicals K EH1 M IH0 K AH0 L Z
+chemist K EH1 M IH0 S T
+chemistry K EH1 M AH0 S T R IY0
+chemists K EH1 M AH0 S T S
+chemo K IY1 M OW0
+chemotherapy K IY2 M OW0 TH EH1 R AH0 P IY0
+cheney CH EY1 N IY0
+chennai CH EH1 N AY2
+cheques CH EH1 K S
+cher SH EH1 R
+chernobyl CH ER0 N OW1 B AH0 L
+cherokee CH EH1 R AH0 K IY2
+cherries CH EH1 R IY0 Z
+cherry CH EH1 R IY0
+cheryl SH EH1 R AH0 L
+chesapeake CH EH1 S AH0 P IY2 K
+cheshire CH EH1 SH ER0
+chevalier SH EH2 V AH0 L IH1 R
+chevrolet SH EH2 V R AH0 L EY1
+chevron SH EH1 V R AH0 N
+chew CH UW1
+chewed CH UW1 D
+chewing CH UW1 IH0 NG
+chewy CH UW1 IY0
+cheyenne SH AY0 EH1 N
+chi K AY1
+chia CH IY1 AH0
+chiang CH AE1 NG
+chic SH IY1 K
+chicago SH AH0 K AA1 G OW2
+chicago's SH AH0 K AA1 G OW2 Z
+chickens CH IH1 K AH0 N Z
+chico CH IY1 K OW2
+chihuahua CH AH0 W AA1 W AA2
+childless CH AY1 L D L AH0 S
+childlike CH AY1 L D L AY2 K
+children CH IH1 L D R AH0 N
+children's CH IH1 L D R AH0 N Z
+childrens CH IH1 L D R AH0 N Z
+chile CH IH1 L IY0
+chilean CH IH1 L IY0 AH0 N
+chili CH IH1 L IY0
+chimneys CH IH1 M N IY0 Z
+chimpanzee CH IH0 M P AE1 N Z IY0
+chimpanzees CH IH0 M P AE1 N Z IY0 Z
+china CH AY1 N AH0
+china's CH AY1 N AH0 Z
+chinatown CH AY1 N AH0 T AW2 N
+chinese CH AY0 N IY1 Z
+chino CH IY1 N OW0
+chipotle CH IH0 P OW1 T L IY2
+chiropractic K AY2 R OW0 P R AE1 K T IH0 K
+chisel CH IH1 Z AH0 L
+chivalry SH IH1 V AH0 L R IY0
+chloe K L OW1 IY0
+chlorine K L AO1 R IY0 N
+cho CH OW1
+chocolate CH AO1 K L AH0 T
+chocolates CH AO1 K L AH0 T S
+choir K W AY1 ER0
+choirs K W AY1 R Z
+cholera K AA1 L ER0 AH0
+cholesterol K AH0 L EH1 S T ER0 AO2 L
+chopin SH OW1 P AE0 N
+choral K AO1 R AH0 L
+chord K AO1 R D
+chords K AO1 R D Z
+choreographed K AO1 R IY0 AH0 G R AE2 F T
+choreographer K AO2 R IY0 AA1 G R AH0 F ER0
+choreography K AO2 R IY0 AA1 G R AH0 F IY0
+chorus K AO1 R AH0 S
+chou CH UW1
+chow CH AW1
+chris K R IH1 S
+christ K R AY1 S T
+christ's K R AY1 S T S
+christchurch K R AY1 S T CH ER0 CH
+christened K R IH1 S AH0 N D
+christensen K R IH1 S T AH0 N S AH0 N
+christian K R IH1 S CH AH0 N
+christianity K R IH2 S CH IY0 AE1 N IH0 T IY0
+christians K R IH1 S CH AH0 N Z
+christie's K R IH1 S T IY0 Z
+christina K R IH0 S T IY1 N AH0
+christine K R IH0 S T IY1 N
+christmas K R IH1 S M AH0 S
+christophe K R IH0 S T AO1 F
+christopher K R IH1 S T AH0 F ER0
+chromatography K R OW0 M AH0 T AA1 G R AH0 F IY0
+chromium K R OW1 M IY0 AH0 M
+chromosome K R OW1 M AH0 S OW2 M
+chromosomes K R OW1 M AH0 Z OW2 M Z
+chronic K R AA1 N IH0 K
+chronically K R AA1 N IH0 K AH0 L IY0
+chronicle K R AA1 N IH0 K AH0 L
+chronicles K R AA1 N IH0 K AH0 L Z
+chronological K R AA2 N AH0 L AA1 JH IH0 K AH0 L
+chronology K R AH0 N AA1 L AH0 JH IY0
+chrysler K R AY1 S L ER0
+chu CH UW1
+church's CH ER1 CH AH0 Z
+churchyard CH ER1 CH Y AA2 R D
+chute SH UW1 T
+cia S IY1 AY1 EY1
+cigar S IH0 G AA1 R
+cigarette S IH2 G ER0 EH1 T
+cigarettes S IH2 G ER0 EH1 T S
+cigars S IH0 G AA1 R Z
+cincinnati S IH2 N S AH0 N AE1 T IY0
+cinderella S IH2 N D ER0 EH1 L AH0
+cinema S IH1 N AH0 M AH0
+cinemas S IH1 N AH0 M AH0 Z
+cinematic S IH2 N AH0 M AE1 T IH0 K
+cinematography S IH2 N IH0 M AH0 T AA1 G R AH0 F IY0
+cinnamon S IH1 N AH0 M AH0 N
+cio S IY2 AY2 OW1
+cipher S AY1 F ER0
+circadian S ER0 K EY1 D IY0 AH0 N
+circuit S ER1 K AH0 T
+circuitry S ER1 K AH0 T R IY0
+circuits S ER1 K AH0 T S
+circular S ER1 K Y AH0 L ER0
+circulate S ER1 K Y AH0 L EY2 T
+circulated S ER1 K Y AH0 L EY2 T IH0 D
+circulating S ER1 K Y AH0 L EY2 T IH0 NG
+circulation S ER1 K Y AH0 L EY2 SH AH0 N
+circumference S ER2 K AH1 M F R AH0 N S
+circumstantial S ER2 K AH0 M S T AE1 N SH AH0 L
+circumvent S ER2 K AH0 M V EH1 N T
+citadel S IH1 T AH0 D EH2 L
+citation S AY0 T EY1 SH AH0 N
+citations S AY0 T EY1 SH AH0 N Z
+citi S IH1 T IY0
+cities S IH1 T IY0 Z
+citizen's S IH1 T AH0 Z AH0 N Z
+citizenry S IH1 T IH0 Z AH0 N R IY0
+citizens S IH1 T AH0 Z AH0 N Z
+citizenship S IH1 T IH0 Z AH0 N SH IH2 P
+city S IH1 T IY0
+city's S IH1 T IY0 Z
+civic S IH1 V IH0 K
+civil S IH1 V AH0 L
+civilian S AH0 V IH1 L Y AH0 N
+civilians S AH0 V IH1 L Y AH0 N Z
+civility S AH0 V IH1 L AH0 T IY0
+civilization S IH2 V AH0 L IH0 Z EY1 SH AH0 N
+civilizations S IH2 V AH0 L IH0 Z EY1 SH AH0 N Z
+civilized S IH1 V AH0 L AY2 Z D
+claimant K L EY1 M AH0 N T
+claimants K L EY1 M AH0 N T S
+clandestine K L AE0 N D EH1 S T IH0 N
+claremont K L EH1 R M AA2 N T
+clarence K L EH1 R AH0 N S
+clarendon K L EH1 R AH0 N D AH0 N
+clarification K L EH2 R AH0 F AH0 K EY1 SH AH0 N
+clarified K L EH1 R AH0 F AY2 D
+clarifies K L EH1 R AH0 F AY2 Z
+clarify K L EH1 R AH0 F AY2
+clarifying K L EH1 R AH0 F AY2 IH0 NG
+clarinet K L EH2 R AH0 N EH1 T
+clarion K L EH1 R IY0 AH0 N
+clarissa K L ER0 IH1 S AH0
+classically K L AE1 S IH0 K L IY0
+classification K L AE2 S AH0 F AH0 K EY1 SH AH0 N
+classifications K L AE2 S AH0 F AH0 K EY1 SH AH0 N Z
+classified K L AE1 S AH0 F AY2 D
+classify K L AE1 S AH0 F AY2
+classifying K L AE1 S AH0 F AY2 IH0 NG
+claudia K L AO1 D IY0 AH0
+claudio K L AO1 D IY0 OW2
+claudius K L AO1 D IY0 AH0 S
+claus K L AO1 Z
+cleanest K L IY1 N AH0 S T
+cleanliness K L EH1 N L IY0 N IH0 S
+cleanse K L EH1 N Z
+cleansed K L EH1 N Z D
+cleanser K L EH1 N Z ER0
+cleansing K L EH1 N Z IH0 NG
+clearance K L IH1 R AH0 N S
+clearances K L IH1 R AH0 N S IH0 Z
+clearest K L IH1 R IH0 S T
+clearwater K L IH1 R W AO2 T ER0
+clemency K L EH1 M AH0 N S IY0
+clemens K L EH1 M AH0 N Z
+clement K L EH1 M AH0 N T
+clements K L EH1 M AH0 N T S
+cleopatra K L IY2 AH0 P AE1 T R AH0
+clergyman K L ER1 JH IY0 M AH0 N
+clermont K L EH1 R M AA2 N T
+cleveland K L IY1 V L AH0 N D
+cliche K L IY0 SH EY1
+client K L AY1 AH0 N T
+client's K L AY1 AH0 N T S
+clientele K L AY2 AH0 N T EH1 L
+clients K L AY1 AH0 N T S
+clifford K L IH1 F ER0 D
+climate K L AY1 M AH0 T
+climates K L AY1 M AH0 T S
+climatic K L AY0 M AE1 T IH0 K
+climax K L AY1 M AE2 K S
+climb K L AY1 M
+climbed K L AY1 M D
+climber K L AY1 M ER0
+climbers K L AY1 M ER0 Z
+climbing K L AY1 M IH0 NG
+climbs K L AY1 M Z
+clinging K L IH1 NG IH0 NG
+clinic K L IH1 N IH0 K
+clinician K L IH0 N IH1 SH AH0 N
+clinicians K L IH0 N IH1 SH AH0 N Z
+clinics K L IH1 N IH0 K S
+clinton's K L IH1 N T AH0 N Z
+clintons K L IH1 N T AH0 N Z
+clitoris K L AY0 T AO1 R IH0 S
+clogged K L AO1 G D
+closely K L OW1 S L IY0
+closeness K L OW1 S N IH0 S
+closest K L OW1 S AH0 S T
+closets K L AA1 Z AH0 T S
+closure K L OW1 ZH ER0
+closures K L OW1 ZH ER0 Z
+cloth K L AO1 TH
+clothed K L OW1 DH D
+clothes K L OW1 DH Z
+clothing K L OW1 DH IH0 NG
+cloths K L AO1 TH S
+clover K L OW1 V ER0
+cloves K L OW1 V Z
+clown K L AW1 N
+clowns K L AW1 N Z
+clubhouse K L AH1 B HH AW2 S
+clueless K L UW1 L AH0 S
+clumsy K L AH1 M Z IY0
+clustered K L AH1 S T ER0 D
+clustering K L AH1 S T ER0 IH0 NG
+cluttered K L AH1 T ER0 D
+cmake S IY1 M EY2 K
+cmos S IY1 M OW0 S
+cnn S IY1 EH1 N EH1 N
+cnn's S IY1 EH1 N EH1 N Z
+co K OW1
+coalition K OW2 AH0 L IH1 SH AH0 N
+coalitions K OW2 AH0 L IH1 SH AH0 N Z
+coarse K AO1 R S
+coastline K OW1 S T L AY2 N
+coates K OW1 EY1 T S
+cobain K OW1 B EY2 N
+cobalt K OW1 B AO2 L T
+cobra K OW1 B R AH0
+coca K OW1 K AH0
+cocaine K OW0 K EY1 N
+cochran K AA1 K R AH0 N
+cochrane K AA1 K R AH0 N
+coco K OW1 K OW2
+cocoa K OW1 K OW0
+coconut K OW1 K AH0 N AH2 T
+cocoon K AH0 K UW1 N
+codebase K OW1 D B EY2 S
+codified K AA1 D AH0 F AY2 D
+cody K OW1 D IY0
+coefficient K OW2 AH0 F IH1 SH AH0 N T
+coefficients K OW2 AH0 F IH1 SH AH0 N T S
+coerced K OW0 ER1 S T
+coercion K OW0 ER1 SH AH0 N
+coercive K OW0 ER1 S IH0 V
+coexist K OW2 AH0 G Z IH1 S T
+coffee K AA1 F IY0
+coffees K AO1 F IY0 Z
+coffers K AA1 F ER0 Z
+coffin K AO1 F IH0 N
+coffins K AO1 F IH0 N Z
+cog K AO1 G
+cognac K OW1 N Y AE2 K
+cohen K OW1 AH0 N
+coherence K OW0 HH IH1 R AH0 N S
+coherent K OW0 HH IH1 R AH0 N T
+cohesion K OW0 HH IY1 ZH AH0 N
+cohesive K OW0 HH IY1 S IH0 V
+cohn K OW1 N
+cohort K OW1 HH AO0 R T
+cohorts K OW1 HH AO0 R T S
+coincide K OW2 IH0 N S AY1 D
+coincided K OW2 AH0 N S AY1 D AH0 D
+coincidence K OW0 IH1 N S IH0 D AH0 N S
+coincidences K OW0 IH1 N S AH0 D AH0 N S IH0 Z
+coincidental K OW0 IH2 N S AH0 D EH1 N T AH0 L
+coincidentally K OW0 IH2 N S IH0 D EH1 N T AH0 L IY0
+coincides K OW2 IH0 N S AY1 D Z
+cola K OW1 L AH0
+colbert K OW1 L B ER0 T
+colby K OW1 L B IY0
+coldest K OW1 L D AH0 S T
+coleman K OW1 L M AH0 N
+colette K OW1 L EH1 T
+coli K OW1 L IY0
+colin K OW1 L IH0 N
+coliseum K AA2 L AH0 S IY1 AH0 M
+collaborate K AH0 L AE1 B ER0 EY2 T
+collaborated K AH0 L AE1 B ER0 EY2 T IH0 D
+collaborating K AH0 L AE1 B ER0 EY2 T IH0 NG
+collaboration K AH0 L AE2 B ER0 EY1 SH AH0 N
+collaborations K AA2 L AH0 B ER0 EY1 SH AH0 N Z
+collaborative K AH0 L AE1 B ER0 EY2 T IH0 V
+collaborator K AH0 L AE1 B ER0 EY2 T ER0
+collaborators K AH0 L AE1 B ER0 EY2 T ER0 Z
+collage K AH0 L AA1 ZH
+collagen K AA1 L AH0 G AH0 N
+collapse K AH0 L AE1 P S
+collapsed K AH0 L AE1 P S T
+collapses K AH0 L AE1 P S IH0 Z
+collapsing K AH0 L AE1 P S IH0 NG
+collars K AA1 L ER0 Z
+collateral K AH0 L AE1 T ER0 AH0 L
+colleagues K AA1 L IY0 G Z
+collect K AH0 L EH1 K T
+collected K AH0 L EH1 K T AH0 D
+collectible K AH0 L EH1 K T AH0 B AH0 L
+collectibles K AH0 L EH1 K T AH0 B AH0 L Z
+collecting K AH0 L EH1 K T IH0 NG
+collection K AH0 L EH1 K SH AH0 N
+collections K AH0 L EH1 K SH AH0 N Z
+collective K AH0 L EH1 K T IH0 V
+collectively K AH0 L EH1 K T IH0 V L IY0
+collector K AH0 L EH1 K T ER0
+collector's K AH0 L EH1 K T ER0 Z
+collectors K AH0 L EH1 K T ER0 Z
+collects K AH0 L EH1 K T S
+colleen K AA2 L IY1 N
+college K AA1 L IH0 JH
+college's K AA1 L IH0 JH IH0 Z
+colleges K AA1 L IH0 JH IH0 Z
+collegiate K AH0 L IY1 JH IH0 T
+collide K AH0 L AY1 D
+collided K AH0 L AY1 D IH0 D
+colliding K AH0 L AY1 D IH0 NG
+collier K AA1 L Y ER0
+collision K AH0 L IH1 ZH AH0 N
+collisions K AH0 L IH1 ZH AH0 N Z
+colloquial K AH0 L OW1 K W IY0 AH0 L
+collusion K AH0 L UW1 ZH AH0 N
+colo K OW1 L OW0
+cologne K AH0 L OW1 N
+colombia K AH0 L AH1 M B IY0 AH0
+colombian K AH0 L AH1 M B IY0 AH0 N
+colombo K AH0 L AH1 M B OW0
+colon K OW1 L AH0 N
+colonel K ER1 N AH0 L
+colonial K AH0 L OW1 N IY0 AH0 L
+colonialism K AH0 L OW1 N IY0 AH0 L IH2 Z AH0 M
+colonies K AA1 L AH0 N IY0 Z
+color K AH1 L ER0
+colorado K AA2 L ER0 AA1 D OW0
+coloration K AH2 L ER0 EY1 SH AH0 N
+colorectal K OW2 L OW0 R EH1 K T AH0 L
+colored K AH1 L ER0 D
+colorful K AH1 L ER0 F AH0 L
+coloring K AH1 L ER0 IH0 NG
+colorless K AH1 L ER0 L AH0 S
+colors K AH1 L ER0 Z
+colossal K AH0 L AA1 S AH0 L
+colossus K AH0 L AA1 S AH0 S
+colour K AH1 L ER0
+coloured K AH1 L ER0 D
+colouring K AH1 L ER0 R IH2 NG
+colours K AH1 L ER0 Z
+colt K OW1 L T
+colton K OW1 L T AH0 N
+colts K OW1 L T S
+columbia K AH0 L AH1 M B IY0 AH0
+columbian K OW2 L AH1 M B IY0 AH0 N
+columbus K AH0 L AH1 M B AH0 S
+column K AA1 L AH0 M
+columnist K AA1 L AH0 M N AH0 S T
+columns K AA1 L AH0 M Z
+coma K OW1 M AH0
+comb K OW1 M
+combatant K AH0 M B AE1 T AH0 N T
+combatants K AH0 M B AE1 T AH0 N T S
+combating K AH0 M B AE1 T IH0 NG
+combed K OW1 M D
+combination K AA2 M B AH0 N EY1 SH AH0 N
+combinations K AA2 M B AH0 N EY1 SH AH0 N Z
+combine K AA1 M B AY0 N
+combined K AH0 M B AY1 N D
+combines K AH0 M B AY1 N Z
+combing K OW1 M IH0 NG
+combining K AH0 M B AY1 N IH0 NG
+combs K OW1 M Z
+combustion K AH0 M B AH1 S CH AH0 N
+comeback K AH1 M B AE2 K
+comedian K AH0 M IY1 D IY0 AH0 N
+comedians K AH0 M IY1 D IY0 AH0 N Z
+comedic K AH0 M IY1 D IH0 K
+comedies K AA1 M AH0 D IY0 Z
+comedy K AA1 M AH0 D IY0
+comets K AA1 M AH0 T S
+comfort K AH1 M F ER0 T
+comfortable K AH1 M F ER0 T AH0 B AH0 L
+comfortably K AH1 M F ER0 T AH0 B L IY0
+comforted K AH1 M F ER0 T IH0 D
+comforting K AH1 M F ER0 T IH0 NG
+comforts K AH1 M F ER0 T S
+comfy K AH1 M F IY0
+command K AH0 M AE1 N D
+commandant K AA2 M AH0 N D AA1 N T
+commanded K AH0 M AE1 N D IH0 D
+commander K AH0 M AE1 N D ER0
+commanders K AH0 M AE1 N D ER0 Z
+commanding K AH0 M AE1 N D IH0 NG
+commandment K AH0 M AE1 N D M AH0 N T
+commandments K AH0 M AE1 N D M AH0 N T S
+commando K AH0 M AE1 N D OW2
+commandos K AH0 M AE1 N D OW2 Z
+commands K AH0 M AE1 N D Z
+commas K AA1 M AH0 Z
+commemorate K AH0 M EH1 M ER0 EY2 T
+commemorating K AH0 M EH1 M ER0 EY2 T IH0 NG
+commemoration K AH0 M EH2 M ER0 EY1 SH AH0 N
+commemorative K AH0 M EH1 M R AH0 T IH0 V
+commence K AH0 M EH1 N S
+commenced K AH0 M EH1 N S T
+commencement K AH0 M EH1 N S M AH0 N T
+commences K AH0 M EH1 N S AH0 Z
+commencing K AH0 M EH1 N S IH0 NG
+commend K AH0 M EH1 N D
+commendable K AH0 M EH1 N D AH0 B AH0 L
+commendation K AA2 M AH0 N D EY1 SH AH0 N
+commended K AH0 M EH1 N D IH0 D
+commentaries K AA1 M AH0 N T EH2 R IY0 Z
+commentary K AA1 M AH0 N T EH2 R IY0
+commentator K AA1 M AH0 N T EY2 T ER0
+commentators K AA1 M AH0 N T EY2 T ER0 Z
+commented K AA1 M EH0 N T AH0 D
+commercial K AH0 M ER1 SH AH0 L
+commercialization K AH0 M ER2 SH AH0 L IH0 Z EY1 SH AH0 N
+commercially K AH0 M ER1 SH AH0 L IY0
+commercials K AH0 M ER1 SH AH0 L Z
+commission K AH0 M IH1 SH AH0 N
+commission's K AH0 M IH1 SH AH0 N Z
+commissioned K AH0 M IH1 SH AH0 N D
+commissioner K AH0 M IH1 SH AH0 N ER0
+commissioners K AH0 M IH1 SH AH0 N ER0 Z
+commissioning K AH0 M IH1 SH AH0 N IH0 NG
+commissions K AH0 M IH1 SH AH0 N Z
+commit K AH0 M IH1 T
+commitment K AH0 M IH1 T M AH0 N T
+commitments K AH0 M IH1 T M AH0 N T S
+commits K AH0 M IH1 T S
+committed K AH0 M IH1 T IH0 D
+committee K AH0 M IH1 T IY0
+committee's K AH0 M IH1 T IY0 Z
+committees K AH0 M IH1 T IY0 Z
+committing K AH0 M IH1 T IH0 NG
+commodities K AH0 M AA1 D AH0 T IY0 Z
+commodity K AH0 M AA1 D AH0 T IY0
+commodore K AA1 M AH0 D AO2 R
+commonly K AA1 M AH0 N L IY0
+commonplace K AA1 M AH0 N P L EY2 S
+commons K AA1 M AH0 N Z
+commonwealth K AA1 M AH0 N W EH2 L TH
+commotion K AH0 M OW1 SH AH0 N
+communal K AH0 M Y UW1 N AH0 L
+communicate K AH0 M Y UW1 N AH0 K EY2 T
+communicated K AH0 M Y UW1 N AH0 K EY2 T IH0 D
+communicates K AH0 M Y UW1 N IH0 K EY2 T S
+communicating K AH0 M Y UW1 N AH0 K EY2 T IH0 NG
+communication K AH0 M Y UW2 N AH0 K EY1 SH AH0 N
+communications K AH0 M Y UW2 N AH0 K EY1 SH AH0 N Z
+communicative K AH0 M Y UW1 N AH0 K AH0 T IH0 V
+communicator K AH0 M Y UW1 N AH0 K EY2 T ER0
+communion K AH0 M Y UW1 N Y AH0 N
+communism K AA1 M Y AH0 N IH2 Z AH0 M
+communist K AA1 M Y AH0 N AH0 S T
+communists K AA1 M Y AH0 N AH0 S T S
+communities K AH0 M Y UW1 N AH0 T IY0 Z
+community K AH0 M Y UW1 N AH0 T IY0
+community's K AH0 M Y UW1 N IH0 T IY0 Z
+commute K AH0 M Y UW1 T
+commuter K AH0 M Y UW1 T ER0
+commuters K AH0 M Y UW1 T ER0 Z
+commuting K AH0 M Y UW1 T IH0 NG
+como K OW1 M OW0
+companies K AH1 M P AH0 N IY2 Z
+companion K AH0 M P AE1 N Y AH0 N
+companions K AH0 M P AE1 N Y AH0 N Z
+companionship K AH0 M P AE1 N Y AH0 N SH IH2 P
+company K AH1 M P AH0 N IY2
+company's K AH1 M P AH0 N IY0 Z
+comparable K AA1 M P ER0 AH0 B AH0 L
+comparative K AH0 M P EH1 R AH0 T IH0 V
+comparatively K AH0 M P EH1 R AH0 T IH0 V L IY0
+compare K AH0 M P EH1 R
+compared K AH0 M P EH1 R D
+compares K AH0 M P EH1 R Z
+comparing K AH0 M P EH1 R IH0 NG
+comparison K AH0 M P EH1 R AH0 S AH0 N
+comparisons K AH0 M P EH1 R AH0 S AH0 N Z
+compartment K AH0 M P AA1 R T M AH0 N T
+compartments K AH0 M P AA1 R T M AH0 N T S
+compass K AH1 M P AH0 S
+compassion K AH0 M P AE1 SH AH0 N
+compassionate K AH0 M P AE1 SH AH0 N AH0 T
+compatibility K AH0 M P AE2 T AH0 B IH1 L AH0 T IY2
+compatible K AH0 M P AE1 T AH0 B AH0 L
+compel K AH0 M P EH1 L
+compelled K AH0 M P EH1 L D
+compelling K AH0 M P EH1 L IH0 NG
+compels K AH0 M P EH1 L Z
+compendium K AH0 M P EH1 N D IY0 AH0 M
+compensate K AA1 M P AH0 N S EY2 T
+compensated K AA1 M P AH0 N S EY2 T AH0 D
+compensating K AA1 M P AH0 N S EY2 T IH0 NG
+compensation K AA2 M P AH0 N S EY1 SH AH0 N
+compete K AH0 M P IY1 T
+competed K AH0 M P IY1 T IH0 D
+competence K AA1 M P AH0 T IH0 N S
+competencies K AA1 M P AH0 T IH0 N S IY0 Z
+competency K AA1 M P AH0 T IH0 N S IY0
+competent K AA1 M P AH0 T IH0 N T
+competes K AH0 M P IY1 T S
+competing K AH0 M P IY1 T IH0 NG
+competition K AA2 M P AH0 T IH1 SH AH0 N
+competitions K AA2 M P AH0 T IH1 SH AH0 N Z
+competitive K AH0 M P EH1 T AH0 T IH0 V
+competitively K AH0 M P EH1 T IH0 T IH0 V L IY0
+competitiveness K AH0 M P EH1 T IH0 T IH0 V N IH0 S
+competitor K AH0 M P EH1 T AH0 T ER0
+competitors K AH0 M P EH1 T AH0 T ER0 Z
+compilation K AA2 M P AH0 L EY1 SH AH0 N
+compilations K AA2 M P AH0 L EY1 SH AH0 N Z
+compile K AH0 M P AY1 L
+compiled K AH0 M P AY1 L D
+compiler K AH0 M P AY1 L ER0
+compiling K AH0 M P AY1 L IH0 NG
+complacency K AH0 M P L EY1 S AH0 N S IY0
+complacent K AH0 M P L EY1 S AH0 N T
+complain K AH0 M P L EY1 N
+complainant K AH0 M P L EY1 N AH0 N T
+complained K AH0 M P L EY1 N D
+complaining K AH0 M P L EY1 N IH0 NG
+complains K AH0 M P L EY1 N Z
+complaint K AH0 M P L EY1 N T
+complaints K AH0 M P L EY1 N T S
+complement K AA1 M P L AH0 M AH0 N T
+complementary K AA2 M P L AH0 M EH1 N T R IY0
+complemented K AA1 M P L AH0 M EH2 N T IH0 D
+complements K AA1 M P L AH0 M AH0 N T S
+complete K AH0 M P L IY1 T
+completed K AH0 M P L IY1 T AH0 D
+completely K AH0 M P L IY1 T L IY0
+completeness K AH0 M P L IY1 T N AH0 S
+completes K AH0 M P L IY1 T S
+completing K AH0 M P L IY1 T IH0 NG
+completion K AH0 M P L IY1 SH AH0 N
+complexes K AA1 M P L EH0 K S AH0 Z
+complexion K AH0 M P L EH1 K SH AH0 N
+complexities K AH0 M P L EH1 K S IH0 T IY0 Z
+complexity K AH0 M P L EH1 K S AH0 T IY0
+compliance K AH0 M P L AY1 AH0 N S
+compliant K AH0 M P L AY1 AH0 N T
+complicate K AA1 M P L AH0 K EY2 T
+complicated K AA1 M P L AH0 K EY2 T AH0 D
+complicating K AA1 M P L AH0 K EY2 T IH0 NG
+complication K AA2 M P L AH0 K EY1 SH AH0 N
+complications K AA2 M P L AH0 K EY1 SH AH0 N Z
+complicit K AH0 M P L IH1 S AH0 T
+complicity K AH0 M P L IH1 S AH0 T IY0
+complied K AH0 M P L AY1 D
+complies K AH0 M P L AY1 Z
+compliment K AA1 M P L AH0 M EH0 N T
+complimentary K AA2 M P L AH0 M EH1 N T ER0 IY0
+complimented K AA1 M P L AH0 M EH2 N T IH0 D
+compliments K AA1 M P L AH0 M EH0 N T S
+comply K AH0 M P L AY1
+complying K AH0 M P L AY1 IH0 NG
+component K AH0 M P OW1 N AH0 N T
+components K AH0 M P OW1 N AH0 N T S
+compose K AH0 M P OW1 Z
+composed K AH0 M P OW1 Z D
+composer K AH0 M P OW1 Z ER0
+composers K AH0 M P OW1 Z ER0 Z
+composing K AH0 M P OW1 Z IH0 NG
+composite K AH0 M P AA1 Z AH0 T
+composites K AH0 M P AA1 Z AH0 T S
+composition K AA2 M P AH0 Z IH1 SH AH0 N
+compositions K AA2 M P AH0 Z IH1 SH AH0 N Z
+composure K AH0 M P OW1 ZH ER0
+compounded K AH0 M P AW1 N D AH0 D
+compounding K AH0 M P AW1 N D IH0 NG
+comprehend K AA2 M P R IY0 HH EH1 N D
+comprehension K AA2 M P R IY0 HH EH1 N SH AH0 N
+comprehensive K AA2 M P R IY0 HH EH1 N S IH0 V
+comprehensively K AA2 M P R IH0 HH EH1 N S IH0 V L IY0
+compressed K AH0 M P R EH1 S T
+compression K AH0 M P R EH1 SH AH0 N
+compressor K AH0 M P R EH1 S ER0
+comprise K AH0 M P R AY1 Z
+comprised K AH0 M P R AY1 Z D
+comprises K AH0 M P R AY1 Z AH0 Z
+comprising K AH0 M P R AY1 Z IH0 NG
+comptroller K AH0 M T R OW1 L ER0
+compulsion K AH0 M P AH1 L SH AH0 N
+compulsive K AH0 M P AH1 L S IH0 V
+compulsory K AH0 M P AH1 L S ER0 IY0
+computation K AA2 M P Y AH0 T EY1 SH AH0 N
+computational K AA2 M P Y UW0 T EY1 SH AH0 N AH0 L
+compute K AH0 M P Y UW1 T
+computed K AH0 M P Y UW1 T AH0 D
+computer K AH0 M P Y UW1 T ER0
+computerized K AH0 M P Y UW1 T ER0 AY2 Z D
+computers K AH0 M P Y UW1 T ER0 Z
+computing K AH0 M P Y UW1 T IH0 NG
+comrade K AA1 M R AE2 D
+comrades K AA1 M R AE2 D Z
+conan K OW1 N AH0 N
+conceal K AH0 N S IY1 L
+concealed K AH0 N S IY1 L D
+concealing K AH0 N S IY1 L IH0 NG
+concealment K AH0 N S IY1 L M AH0 N T
+concede K AH0 N S IY1 D
+conceded K AH0 N S IY1 D IH0 D
+conceding K AH0 N S IY1 D IH0 NG
+conceivable K AH0 N S IY1 V AH0 B AH0 L
+conceivably K AH0 N S IY1 V AH0 B L IY0
+conceive K AH0 N S IY1 V
+conceived K AH0 N S IY1 V D
+concentrate K AA1 N S AH0 N T R EY2 T
+concentrated K AA1 N S AH0 N T R EY2 T IH0 D
+concentrates K AA1 N S AH0 N T R EY2 T S
+concentrating K AA1 N S AH0 N T R EY2 T IH0 NG
+concentration K AA2 N S AH0 N T R EY1 SH AH0 N
+concentrations K AA2 N S AH0 N T R EY1 SH AH0 N Z
+concentric K AH0 N S EH1 N T R IH0 K
+conception K AH0 N S EH1 P SH AH0 N
+conceptual K AH0 N S EH1 P CH UW0 AH0 L
+conceptually K AH0 N S EH1 P CH UW0 AH0 L IY0
+concern K AH0 N S ER1 N
+concerned K AH0 N S ER1 N D
+concerning K AH0 N S ER1 N IH0 NG
+concerns K AH0 N S ER1 N Z
+concerted K AH0 N S ER1 T AH0 D
+concerto K AH0 N CH EH1 R T OW0
+concession K AH0 N S EH1 SH AH0 N
+concessions K AH0 N S EH1 SH AH0 N Z
+concierge K AA2 N S IY0 EH1 R ZH
+concise K AH0 N S AY1 S
+conclude K AH0 N K L UW1 D
+concluded K AH0 N K L UW1 D AH0 D
+concludes K AH0 N K L UW1 D Z
+concluding K AH0 N K L UW1 D IH0 NG
+conclusion K AH0 N K L UW1 ZH AH0 N
+conclusions K AH0 N K L UW1 ZH AH0 N Z
+conclusive K AH0 N K L UW1 S IH0 V
+conclusively K AH0 N K L UW1 S IH0 V L IY0
+concur K AH0 N K ER1
+concurrent K AH0 N K ER1 AH0 N T
+concurrently K AH0 N K ER1 AH0 N T L IY0
+concussion K AH0 N K AH1 SH AH0 N
+concussions K AH0 N K AH1 SH AH0 N Z
+condemn K AH0 N D EH1 M
+condemnation K AA2 N D AH0 M N EY1 SH AH0 N
+condemned K AH0 N D EH1 M D
+condemning K AH0 N D EH1 M IH0 NG
+condemns K AH0 N D EH1 M Z
+condensation K AA2 N D AH0 N S EY1 SH AH0 N
+condensed K AH0 N D EH1 N S T
+condescending K AA2 N D IH0 S EH1 N D IH0 NG
+condition K AH0 N D IH1 SH AH0 N
+conditional K AH0 N D IH1 SH AH0 N AH0 L
+conditioned K AH0 N D IH1 SH AH0 N D
+conditioner K AH0 N D IH1 SH AH0 N ER0
+conditioning K AH0 N D IH1 SH AH0 N IH0 NG
+conditions K AH0 N D IH1 SH AH0 N Z
+condolences K AH0 N D OW1 L AH0 N S AH0 Z
+condominium K AA2 N D AH0 M IH1 N IY0 AH0 M
+condominiums K AA2 N D AH0 M IH1 N IY0 AH0 M Z
+condone K AH0 N D OW1 N
+condos K AA1 N D OW0 Z
+conducive K AH0 N D UW1 S IH0 V
+conducted K AH0 N D AH1 K T AH0 D
+conducting K AH0 N D AH1 K T IH0 NG
+conduction K AH0 N D AH1 K SH AH0 N
+conductive K AH0 N D AH1 K T IH0 V
+conductivity K AA2 N D AH2 K T IH1 V AH0 T IY0
+conductor K AH0 N D AH1 K T ER0
+conductors K AH0 N D AH1 K T ER0 Z
+conducts K AH0 N D AH1 K T S
+coney K OW1 N IY0
+confectionery K AH0 N F EH1 K SH AH0 N EH2 R IY0
+confederacy K AH0 N F EH1 D ER0 AH0 S IY0
+confederate K AH0 N F EH1 D ER0 AH0 T
+confederates K AH0 N F EH1 D ER0 AH0 T S
+confederation K AH0 N F EH2 D ER0 EY1 SH AH0 N
+confer K AH0 N F ER1
+conference K AA1 N F ER0 AH0 N S
+conferences K AA1 N F ER0 AH0 N S AH0 Z
+conferred K AH0 N F ER1 D
+confess K AH0 N F EH1 S
+confessed K AH0 N F EH1 S T
+confesses K AH0 N F EH1 S IH0 Z
+confessing K AH0 N F EH1 S IH0 NG
+confession K AH0 N F EH1 SH AH0 N
+confessional K AH0 N F EH1 SH AH0 N AH0 L
+confessions K AH0 N F EH1 SH AH0 N Z
+confetti K AH0 N F EH1 T IY0
+confidant K AA1 N F AH0 D AA2 N T
+confided K AH0 N F AY1 D IH0 D
+confidence K AA1 N F AH0 D AH0 N S
+confident K AA1 N F AH0 D AH0 N T
+confidential K AA2 N F AH0 D EH1 N SH AH0 L
+confidentiality K AA2 N F AH0 D EH2 N SH IY0 AE1 L AH0 T IY0
+confidently K AA1 N F AH0 D AH0 N T L IY0
+config K AA1 N F IH0 G
+configuration K AH0 N F IH2 G Y ER0 EY1 SH AH0 N
+configurations K AH0 N F IH2 G Y ER0 EY1 SH AH0 N Z
+configure K AH0 N F IH1 G Y ER0
+configured K AH0 N F IH1 G Y ER0 D
+confine K AH0 N F AY1 N
+confined K AH0 N F AY1 N D
+confinement K AH0 N F AY1 N M AH0 N T
+confines K AA1 N F AY2 N Z
+confirm K AH0 N F ER1 M
+confirmed K AH0 N F ER1 M D
+confirming K AH0 N F ER1 M IH0 NG
+confirms K AH0 N F ER1 M Z
+confiscate K AA1 N F AH0 S K EY2 T
+confiscated K AA1 N F AH0 S K EY2 T AH0 D
+confiscation K AA2 N F AH0 S K EY1 SH AH0 N
+conflicted K AH0 N F L IH1 K T IH0 D
+conflicting K AH0 N F L IH1 K T IH0 NG
+confluence K AA1 N F L UW0 AH0 N S
+conform K AH0 N F AO1 R M
+conforming K AH0 N F AO1 R M IH0 NG
+conformity K AH0 N F AO1 R M AH0 T IY0
+confront K AH0 N F R AH1 N T
+confrontation K AA2 N F R AH0 N T EY1 SH AH0 N
+confrontational K AA2 N F R AH0 N T EY1 SH AH0 N AH0 L
+confrontations K AA2 N F R AH0 N T EY1 SH AH0 N Z
+confronted K AH0 N F R AH1 N T AH0 D
+confronting K AH0 N F R AH1 N T IH0 NG
+confronts K AH0 N F R AH1 N T S
+confucius K AH0 N F Y UW1 SH AH0 S
+confuse K AH0 N F Y UW1 Z
+confused K AH0 N F Y UW1 Z D
+confuses K AH0 N F Y UW1 Z IH0 Z
+confusing K AH0 N F Y UW1 Z IH0 NG
+confusion K AH0 N F Y UW1 ZH AH0 N
+cong K AO1 NG
+congenital K AH0 N JH EH1 N AH0 T AH0 L
+congested K AH0 N JH EH1 S T AH0 D
+congestion K AH0 N JH EH1 S CH AH0 N
+conglomerate K AH0 N G L AA1 M ER0 AH0 T
+congolese K AA2 N G AH0 L IY1 Z
+congrats K AH0 N G R AE1 T S
+congratulate K AH0 N G R AE1 CH AH0 L EY2 T
+congratulated K AH0 N G R AE1 CH AH0 L EY2 T IH0 D
+congratulating K AH0 N G R AE1 CH AH0 L EY2 T IH0 NG
+congratulations K AH0 N G R AE2 CH AH0 L EY1 SH AH0 N Z
+congregate K AA1 NG G R AH0 G EY2 T
+congregation K AA2 NG G R AH0 G EY1 SH AH0 N
+congregational K AA2 NG G R AH0 G EY1 SH AH0 N AH0 L
+congregations K AA2 NG G R AH0 G EY1 SH AH0 N Z
+congress K AA1 NG G R AH0 S
+congresses K AA1 NG G R AH0 S IH0 Z
+congressional K AH0 N G R EH1 SH AH0 N AH0 L
+congressman K AA1 NG G R AH0 S M AH0 N
+congressmen K AA1 NG G R AH0 S M IH0 N
+congresswoman K AA1 NG G R AH0 S W UH2 M AH0 N
+conjecture K AH0 N JH EH1 K CH ER0
+conjunction K AH0 N JH AH1 NG K SH AH0 N
+conjure K AA1 N JH ER0
+connect K AH0 N EH1 K T
+connected K AH0 N EH1 K T IH0 D
+connecticut K AH0 N EH1 T AH0 K AH0 T
+connecting K AH0 N EH1 K T IH0 NG
+connection K AH0 N EH1 K SH AH0 N
+connections K AH0 N EH1 K SH AH0 N Z
+connective K AH0 N EH1 K T IH0 V
+connectivity K AH0 N EH0 K T IH1 V IH0 T IY0
+connector K AH0 N EH1 K T ER0
+connectors K AH0 N EH1 K T ER0 Z
+connects K AH0 N EH1 K T S
+connelly K AA1 N AH0 L IY0
+connie K AO1 N IY0
+connolly K AO1 N AH0 L IY0
+connotation K AA2 N AH0 T EY1 SH AH0 N
+connotations K AA2 N AH0 T EY1 SH AH0 N Z
+conquer K AA1 NG K ER0
+conquered K AA1 NG K ER0 D
+conquering K AA1 NG K ER0 IH0 NG
+conqueror K AA1 NG K ER0 ER0
+conquest K AA1 NG K W EH0 S T
+conroy K AO1 N R OY0
+conscience K AA1 N SH AH0 N S
+conscientious K AA2 N SH IY0 EH1 N SH AH0 S
+consciousness K AA1 N SH AH0 S N AH0 S
+conscription K AH0 N S K R IH1 P SH AH0 N
+consecrated K AA1 N S AH0 K R EY2 T IH0 D
+consecutive K AH0 N S EH1 K Y AH0 T IH0 V
+consecutively K AH0 N S EH1 K Y AH0 T IH0 V L IY0
+consensual K AH0 N S EH1 N S UW0 AH0 L
+consensus K AH0 N S EH1 N S AH0 S
+consent K AH0 N S EH1 N T
+consented K AH0 N S EH1 N T IH0 D
+consenting K AH0 N S EH1 N T IH0 NG
+consequence K AA1 N S AH0 K W AH0 N S
+consequences K AA1 N S AH0 K W EH2 N S AH0 Z
+consequent K AA1 N S AH0 K W AH0 N T
+consequential K AA2 N S AH0 K W EH1 N SH AH0 L
+consequently K AA1 N S AH0 K W AH0 N T L IY0
+conservancy K AH0 N S ER1 V AH0 N S IY0
+conservatism K AH0 N S ER1 V AH0 T IH2 Z AH0 M
+conservative K AH0 N S ER1 V AH0 T IH0 V
+conservatives K AH0 N S ER1 V AH0 T IH0 V Z
+conservatory K AH0 N S ER1 V AH0 T AO0 R IY0
+conserve K AH0 N S ER1 V
+conserved K AH0 N S ER1 V D
+conserving K AH0 N S ER1 V IH0 NG
+consider K AH0 N S IH1 D ER0
+considerable K AH0 N S IH1 D ER0 AH0 B AH0 L
+considerably K AH0 N S IH1 D ER0 AH0 B L IY0
+considerate K AH0 N S IH1 D ER0 AH0 T
+consideration K AH0 N S IH2 D ER0 EY1 SH AH0 N
+considerations K AH0 N S IH2 D ER0 EY1 SH AH0 N Z
+considered K AH0 N S IH1 D ER0 D
+considering K AH0 N S IH1 D ER0 IH0 NG
+considers K AH0 N S IH1 D ER0 Z
+consignment K AH0 N S AY1 N M AH0 N T
+consist K AH0 N S IH1 S T
+consisted K AH0 N S IH1 S T AH0 D
+consistency K AH0 N S IH1 S T AH0 N S IY0
+consistent K AH0 N S IH1 S T AH0 N T
+consistently K AH0 N S IH1 S T AH0 N T L IY0
+consisting K AH0 N S IH1 S T IH0 NG
+consists K AH0 N S IH1 S T S
+consolation K AA2 N S AH0 L EY1 SH AH0 N
+consoles K AH0 N S OW1 L Z
+consolidate K AH0 N S AA1 L IH0 D EY2 T
+consolidated K AH0 N S AA1 L AH0 D EY2 T AH0 D
+consolidating K AH0 N S AA1 L AH0 D EY2 T IH0 NG
+consolidation K AH0 N S AA2 L AH0 D EY1 SH AH0 N
+consonant K AA1 N S AH0 N AH0 N T
+consonants K AA1 N S AH0 N AH0 N T S
+consort K AH0 N S AO1 R T
+consortium K AH0 N S AO1 R SH IY0 AH0 M
+conspicuous K AH0 N S P IH1 K Y UW0 AH0 S
+conspiracies K AH0 N S P IH1 R AH0 S IY0 Z
+conspiracy K AH0 N S P IH1 R AH0 S IY0
+conspirators K AH0 N S P IH1 R AH0 T ER0 Z
+conspired K AH0 N S P AY1 ER0 D
+conspiring K AH0 N S P AY1 R IH0 NG
+const K AA1 N S T
+constabulary K AH0 N S T AE1 B Y AH0 L EH2 R IY0
+constance K AA1 N S T AH0 N S
+constant K AA1 N S T AH0 N T
+constantine K AA1 N S T AH0 N T IY2 N
+constantinople K AA2 N S T AE0 N T AH0 N OW1 P AH0 L
+constantly K AA1 N S T AH0 N T L IY0
+constants K AA1 N S T AH0 N T S
+constellation K AA2 N S T AH0 L EY1 SH AH0 N
+constellations K AA2 N S T AH0 L EY1 SH AH0 N Z
+constipation K AA2 N S T AH0 P EY1 SH AH0 N
+constituencies K AH0 N S T IH1 CH UW0 AH0 N S IY0 Z
+constituency K AH0 N S T IH1 CH UW0 AH0 N S IY0
+constituent K AH0 N S T IH1 CH UW0 AH0 N T
+constituents K AH0 N S T IH1 CH UW0 AH0 N T S
+constitute K AA1 N S T AH0 T UW2 T
+constituted K AA1 N S T AH0 T UW2 T AH0 D
+constitutes K AA1 N S T AH0 T UW2 T S
+constituting K AA1 N S T AH0 T UW2 T IH0 NG
+constitution K AA2 N S T AH0 T UW1 SH AH0 N
+constitutional K AA2 N S T AH0 T UW1 SH AH0 N AH0 L
+constitutionality K AA2 N S T IH0 T UW2 SH AH0 N AE1 L IH0 T IY0
+constitutionally K AA2 N S T AH0 T UW1 SH AH0 N AH0 L IY0
+constitutions K AA2 N S T IH0 T UW1 SH AH0 N Z
+constrained K AH0 N S T R EY1 N D
+constraint K AH0 N S T R EY1 N T
+constraints K AH0 N S T R EY1 N T S
+constructed K AH0 N S T R AH1 K T AH0 D
+constructing K AH0 N S T R AH1 K T IH0 NG
+construction K AH0 N S T R AH1 K SH AH0 N
+constructions K AH0 N S T R AH1 K SH AH0 N Z
+constructive K AH0 N S T R AH1 K T IH0 V
+constructor K AH0 N S T R AH1 K T ER0
+construed K AH0 N S T R UW1 D
+consular K AA1 N S AH0 L ER0
+consulate K AA1 N S AH0 L AH0 T
+consult K AH0 N S AH1 L T
+consultancy K AH0 N S AH1 L T AH0 N S IY0
+consultant K AH0 N S AH1 L T AH0 N T
+consultants K AH0 N S AH1 L T AH0 N T S
+consultations K AA2 N S AH0 L T EY1 SH AH0 N Z
+consultative K AH0 N S AH1 L T AH0 T IH0 V
+consulted K AH0 N S AH1 L T AH0 D
+consulting K AH0 N S AH1 L T IH0 NG
+consume K AH0 N S UW1 M
+consumed K AH0 N S UW1 M D
+consumer K AH0 N S UW1 M ER0
+consumerism K AH0 N S UW1 M ER0 IH2 Z AH0 M
+consumers K AH0 N S UW1 M ER0 Z
+consumes K AH0 N S UW1 M Z
+consuming K AH0 N S UW1 M IH0 NG
+consumption K AH0 N S AH1 M P SH AH0 N
+contagion K AH0 N T EY1 JH AH0 N
+contagious K AH0 N T EY1 JH AH0 S
+contain K AH0 N T EY1 N
+contained K AH0 N T EY1 N D
+container K AH0 N T EY1 N ER0
+containers K AH0 N T EY1 N ER0 Z
+containing K AH0 N T EY1 N IH0 NG
+containment K AH0 N T EY1 N M AH0 N T
+contains K AH0 N T EY1 N Z
+contaminants K AH0 N T AE1 M AH0 N AH0 N T S
+contaminated K AH0 N T AE1 M AH0 N EY2 T IH0 D
+contamination K AH0 N T AE2 M AH0 N EY1 SH AH0 N
+conte K AO1 N T
+contemplate K AA1 N T AH0 M P L EY2 T
+contemplated K AA1 N T AH0 M P L EY2 T IH0 D
+contemplating K AA1 N T AH0 M P L EY2 T IH0 NG
+contemplation K AA2 N T AH0 M P L EY1 SH AH0 N
+contemporaries K AH0 N T EH1 M P ER0 EH2 R IY0 Z
+contemporary K AH0 N T EH1 M P ER0 EH2 R IY0
+contempt K AH0 N T EH1 M P T
+contend K AH0 N T EH1 N D
+contended K AH0 N T EH1 N D IH0 D
+contender K AH0 N T EH1 N D ER0
+contenders K AH0 N T EH1 N D ER0 Z
+contending K AH0 N T EH1 N D IH0 NG
+contends K AH0 N T EH1 N D Z
+contented K AH0 N T EH1 N T AH0 D
+contention K AH0 N T EH1 N SH AH0 N
+contentious K AH0 N T EH1 N SH AH0 S
+contentment K AH0 N T EH1 N T M AH0 N T
+contestant K AH0 N T EH1 S T AH0 N T
+contestants K AH0 N T EH1 S T AH0 N T S
+contested K AH0 N T EH1 S T AH0 D
+contesting K AH0 N T EH1 S T IH0 NG
+contextual K AA2 N T EH1 K S CH UW2 AH0 L
+contiguous K AH0 N T IH1 G Y UW0 AH0 S
+continent K AA1 N T AH0 N AH0 N T
+continental K AA2 N T AH0 N EH1 N T AH0 L
+continents K AA1 N T AH0 N AH0 N T S
+contingency K AH0 N T IH1 N JH AH0 N S IY0
+contingent K AH0 N T IH1 N JH AH0 N T
+continual K AH0 N T IH1 N Y UW0 AH0 L
+continually K AH0 N T IH1 N Y UW0 AH0 L IY0
+continuation K AH0 N T IH2 N Y UW0 EY1 SH AH0 N
+continue K AH0 N T IH1 N Y UW0
+continued K AH0 N T IH1 N Y UW0 D
+continues K AH0 N T IH1 N Y UW0 Z
+continuing K AH0 N T IH1 N Y UW0 IH0 NG
+continuity K AA2 N T AH0 N UW1 AH0 T IY0
+continuous K AH0 N T IH1 N Y UW0 AH0 S
+continuously K AH0 N T IH1 N Y UW0 AH0 S L IY0
+continuum K AH0 N T IH1 N Y UW0 AH0 M
+contour K AA1 N T UH2 R
+contours K AA1 N T UH2 R Z
+contraband K AA1 N T R AH0 B AE2 N D
+contraception K AA2 N T R AH0 S EH1 P SH AH0 N
+contraceptive K AA2 N T R AH0 S EH1 P T IH0 V
+contraceptives K AA2 N T R AH0 S EH1 P T IH0 V Z
+contracted K AA1 N T R AE0 K T AH0 D
+contraction K AH0 N T R AE1 K SH AH0 N
+contractions K AH0 N T R AE1 K SH AH0 N Z
+contractual K AH0 N T R AE1 K CH UW0 AH0 L
+contradict K AA2 N T R AH0 D IH1 K T
+contradicted K AA2 N T R AH0 D IH1 K T AH0 D
+contradicting K AA2 N T R AH0 D IH1 K T IH0 NG
+contradiction K AA2 N T R AH0 D IH1 K SH AH0 N
+contradictions K AA2 N T R AH0 D IH1 K SH AH0 N Z
+contradictory K AA2 N T R AH0 D IH1 K T ER0 IY0
+contradicts K AA2 N T R AH0 D IH1 K T S
+contrasted K AH0 N T R AE1 S T AH0 D
+contrasting K AH0 N T R AE1 S T IH0 NG
+contribute K AH0 N T R IH1 B Y UW0 T
+contributed K AH0 N T R IH1 B Y UW0 T IH0 D
+contributes K AH0 N T R IH1 B Y UW0 T S
+contributing K AH0 N T R IH1 B Y UW0 T IH0 NG
+contribution K AA2 N T R AH0 B Y UW1 SH AH0 N
+contributions K AA2 N T R AH0 B Y UW1 SH AH0 N Z
+contributor K AH0 N T R IH1 B Y AH0 T ER0
+contributors K AH0 N T R IH1 B Y AH0 T ER0 Z
+contrived K AH0 N T R AY1 V D
+control K AH0 N T R OW1 L
+controllable K AH0 N T R OW1 L AH0 B AH0 L
+controlled K AH0 N T R OW1 L D
+controller K AH0 N T R OW1 L ER0
+controllers K AH0 N T R OW1 L ER0 Z
+controlling K AH0 N T R OW1 L IH0 NG
+controls K AH0 N T R OW1 L Z
+controversial K AA2 N T R AH0 V ER1 SH AH0 L
+controversies K AA1 N T R AH0 V ER2 S IY0 Z
+conundrum K AH0 N AH1 N D R AH0 M
+convection K AH0 N V EH1 K SH AH0 N
+convene K AH0 N V IY1 N
+convened K AH0 N V IY1 N D
+convenience K AH0 N V IY1 N Y AH0 N S
+convenient K AH0 N V IY1 N Y AH0 N T
+conveniently K AH0 N V IY1 N Y AH0 N T L IY0
+convention K AH0 N V EH1 N SH AH0 N
+conventional K AH0 N V EH1 N SH AH0 N AH0 L
+conventionally K AH0 N V EH1 N SH AH0 N AH0 L IY0
+conventions K AH0 N V EH1 N SH AH0 N Z
+converge K AH0 N V ER1 JH
+convergence K AH0 N V ER1 JH AH0 N S
+conversational K AA2 N V ER0 S EY1 SH AH0 N AH0 L
+conversations K AA2 N V ER0 S EY1 SH AH0 N Z
+conversing K AH0 N V ER1 S IH0 NG
+conversion K AH0 N V ER1 ZH AH0 N
+conversions K AH0 N V ER1 ZH AH0 N Z
+converted K AH0 N V ER1 T IH0 D
+converter K AH0 N V ER1 T ER0
+converters K AH0 N V ER1 T ER0 Z
+convertible K AH0 N V ER1 T AH0 B AH0 L
+converting K AH0 N V ER1 T IH0 NG
+convey K AH0 N V EY1
+conveyed K AH0 N V EY1 D
+conveying K AH0 N V EY1 IH0 NG
+conveyor K AH0 N V EY1 ER0
+conveys K AH0 N V EY1 Z
+convicted K AH0 N V IH1 K T AH0 D
+conviction K AH0 N V IH1 K SH AH0 N
+convictions K AH0 N V IH1 K SH AH0 N Z
+convince K AH0 N V IH1 N S
+convinced K AH0 N V IH1 N S T
+convinces K AH0 N V IH1 N S IH0 Z
+convincing K AH0 N V IH1 N S IH0 NG
+convincingly K AH0 N V IH1 N S IH0 NG L IY0
+convoluted K AA1 N V AH0 L UW2 T AH0 D
+convoys K AA1 N V OY2 Z
+cookies K UH1 K IY0 Z
+coolant K UW1 L AH0 N T
+coolest K UW1 L AH0 S T
+cooperate K OW0 AA1 P ER0 EY2 T
+cooperated K OW0 AA1 P ER0 EY2 T AH0 D
+cooperating K OW0 AA1 P ER0 EY2 T IH0 NG
+cooperation K OW0 AA2 P ER0 EY1 SH AH0 N
+cooperative K OW0 AA1 P ER0 EY2 T IH0 V
+cooperatives K OW0 AA1 P R AH0 T IH0 V Z
+coordinate K OW0 AO1 R D AH0 N AH0 T
+coordinated K OW0 AO1 R D AH0 N EY0 T IH0 D
+coordinates K OW0 AO1 R D AH0 N AH0 T S
+coordinating K OW0 AO1 R D AH0 N EY2 T IH0 NG
+coordination K OW0 AO2 R D AH0 N EY1 SH AH0 N
+coordinator K OW0 AO1 R D AH0 N EY2 T ER0
+coordinators K OW0 AO1 R D AH0 N EY2 T ER0 Z
+copa K OW1 P AH0
+copeland K OW1 P L AH0 N D
+copenhagen K OW1 P AH0 N HH EY2 G AH0 N
+copied K AA1 P IY0 D
+copies K AA1 P IY0 Z
+copious K OW1 P IY0 AH0 S
+copycat K AA1 P IY0 K AE2 T
+copyright K AA1 P IY0 R AY2 T
+copyrighted K AA1 P IY0 R AY2 T IH0 D
+copyrights K AA1 P IY0 R AY2 T S
+corbett K AO1 R B IH0 T
+corcoran K AO1 R K ER0 AH0 N
+cordial K AO1 R JH AH0 L
+coriander K AO2 R IY0 AE1 N D ER0
+corinne K ER0 IY1 N
+corinth K AO1 R AH0 N TH
+corinthians K ER0 IH1 N TH IY0 AH0 N Z
+cornelius K AO0 R N IY1 L Y AH0 S
+cornell K AO0 R N EH1 L
+cornered K AO1 R N ER0 D
+corolla K ER0 AA1 L AH0
+corona K ER0 OW1 N AH0
+coroner K AO1 R AH0 N ER0
+coroner's K AO1 R AH0 N ER0 Z
+corporal K AO1 R P ER0 AH0 L
+corporate K AO1 R P ER0 AH0 T
+corporation K AO2 R P ER0 EY1 SH AH0 N
+corporation's K AO2 R P ER0 EY1 SH AH0 N Z
+corporations K AO2 R P ER0 EY1 SH AH0 N Z
+corps K AO1 R
+corral K ER0 AE1 L
+correct K ER0 EH1 K T
+corrected K ER0 EH1 K T AH0 D
+correcting K ER0 EH1 K T IH0 NG
+correction K ER0 EH1 K SH AH0 N
+correctional K ER0 EH1 K SH AH0 N AH0 L
+corrections K ER0 EH1 K SH AH0 N Z
+corrective K ER0 EH1 K T IH0 V
+correctly K ER0 EH1 K T L IY0
+correctness K ER0 EH1 K T N AH0 S
+corrects K ER0 EH1 K T S
+correlate K AO1 R AH0 L EY2 T
+correlated K AO1 R AH0 L EY2 T AH0 D
+correlates K AO1 R AH0 L AH0 T S
+correlation K AO2 R AH0 L EY1 SH AH0 N
+correlations K AO2 R AH0 L EY1 SH AH0 N Z
+correspond K AO2 R AH0 S P AA1 N D
+corresponded K AO2 R AH0 S P AA1 N D IH0 D
+correspondence K AO2 R AH0 S P AA1 N D AH0 N S
+correspondent K AO2 R AH0 S P AA1 N D AH0 N T
+correspondents K AO2 R AH0 S P AA1 N D AH0 N T S
+corresponding K AO2 R AH0 S P AA1 N D IH0 NG
+corresponds K AO2 R AH0 S P AA1 N D Z
+corridor K AO1 R AH0 D ER0
+corridors K AO1 R IH0 D ER0 Z
+corroborate K ER0 AA1 B ER0 EY2 T
+corroborated K ER0 AA1 B ER0 EY2 T IH0 D
+corrosion K ER0 OW1 ZH AH0 N
+corrosive K ER0 OW1 S IH0 V
+corrugated K AO1 R AH0 G EY2 T IH0 D
+corrupt K ER0 AH1 P T
+corrupted K ER0 AH1 P T IH0 D
+corruption K ER0 AH1 P SH AH0 N
+cortez K AO0 R T EH1 Z
+cortical K AO1 R T AH0 K AH0 L
+cortisol K AO1 R T IH0 S AO2 L
+corvette K AO0 R V EH1 T
+cos K AO1 S
+cosby K AO1 Z B IY0
+cosmetics K AA0 Z M EH1 T IH0 K S
+cosmo K AO1 Z M OW0
+cosmology K AO0 Z M AO1 L AH0 JH IY0
+cosmopolitan K AA2 Z M AH0 P AA1 L AH0 T AH0 N
+cosmos K AA1 Z M OW0 S
+cost K AA1 S T
+costa K AO1 S T AA0
+costco K AO1 S T K OW0
+costello K AO2 S T EH1 L OW0
+costing K AO1 S T IH0 NG
+cosy K OW1 Z IY0
+cottages K AA1 T IH0 JH IH0 Z
+cougar K UW1 G ER0
+cougars K UW1 G ER0 Z
+cough K AA1 F
+coughed K AO1 F T
+coughing K AA1 F IH0 NG
+coughs K AO1 F S
+could K UH1 D
+could've K UH1 D AH0 V
+couldn't K UH1 D AH0 N T
+coulter K OW1 L T ER0
+council K AW1 N S AH0 L
+council's K AW1 N S AH0 L Z
+councilman K AW1 N S AH0 L M AH0 N
+councils K AW1 N S AH0 L Z
+counseling K AW1 N S AH0 L IH0 NG
+counsellor K AW1 N S AH0 L ER0
+counselor K AW1 N S AH0 L ER0
+counselors K AW1 N S AH0 L ER0 Z
+countdown K AW1 N T D AW2 N
+countered K AW1 N T ER0 D
+counterfeit K AW1 N T ER0 F IH2 T
+countering K AW1 N T ER0 IH0 NG
+counterproductive K AW1 N T ER0 P R AH0 D AH2 K T IH0 V
+countess K AW1 N T AH0 S
+counties K AW1 N T IY0 Z
+countless K AW1 N T L AH0 S
+countries K AH1 N T R IY0 Z
+country K AH1 N T R IY0
+country's K AH1 N T R IY0 Z
+countrymen K AH1 N T R IY0 M IH0 N
+countryside K AH1 N T R IY0 S AY2 D
+county's K AW1 N T IY0 Z
+coup K UW1
+coupling K AH1 P L IH0 NG
+coupon K UW1 P AO2 N
+coupons K UW1 P AO2 N Z
+courage K ER1 AH0 JH
+courageous K ER0 EY1 JH AH0 S
+courier K ER1 IY0 ER0
+courteous K ER1 T IY0 AH0 S
+courtesy K ER1 T AH0 S IY0
+courthouse K AO1 R T HH AW2 S
+courtship K AO1 R CH IH2 P
+courtyard K AO1 R T Y AA2 R D
+cousin K AH1 Z AH0 N
+cousin's K AH1 Z AH0 N Z
+cousins K AH1 Z AH0 N Z
+couture K UW0 T UH1 R
+cove K OW1 V
+covenant K AH1 V AH0 N AH0 N T
+covenants K AH1 V AH0 N AH0 N T S
+covent K AH1 V AH0 N T
+coventry K AH1 V AH0 N T R IY0
+covered K AH1 V ER0 D
+covering K AH1 V ER0 IH0 NG
+coverings K AH1 V ER0 IH0 NG Z
+covert K OW1 V ER0 T
+coveted K AH1 V AH0 T IH0 D
+cow K AW1
+cowan K AW1 AH0 N
+coward K AW1 ER0 D
+cowardice K AW1 ER0 D AH0 S
+cowardly K AW1 ER0 D L IY0
+cowards K AW1 ER0 D Z
+cowboy K AW1 B OY2
+cowboys K AW1 B OY2 Z
+cowell K AA1 W EH0 L
+coworker K OW1 W ER1 K ER0
+coworkers K OW1 W ER1 K ER0 Z
+cows K AW1 Z
+coyote K AY0 OW1 T IY0
+coyotes K AY0 OW1 T IY0 S
+cozy K OW1 Z IY0
+cps S IY1 P IY2 EH1 S
+cpu S IY2 P IY2 Y UW1
+crackdown K R AE1 K D AW2 N
+cradle K R EY1 D AH0 L
+craftsman K R AE1 F T S M AH0 N
+craftsmanship K R AE1 F T S M AH0 N SH IH2 P
+craftsmen K R AE1 F T S M EH0 N
+craigslist K R EY1 G Z L IH2 S T
+cranberry K R AE1 N B EH2 R IY0
+cranial K R EY1 N Y AH0 L
+crawford K R AO1 F ER0 D
+crawled K R AO1 L D
+crawling K R AO1 L IH0 NG
+crayon K R EY1 AA2 N
+craziest K R EY1 Z IY0 AH0 S T
+craziness K R EY1 Z IY0 N AH0 S
+crease K R IY1 S
+create K R IY0 EY1 T
+created K R IY0 EY1 T AH0 D
+creates K R IY0 EY1 T S
+creating K R IY0 EY1 T IH0 NG
+creation K R IY0 EY1 SH AH0 N
+creations K R IY0 EY1 SH AH0 N Z
+creative K R IY0 EY1 T IH0 V
+creatively K R IY0 EY1 T IH0 V L IY0
+creativity K R IY2 EY0 T IH1 V AH0 T IY0
+creator K R IY0 EY1 T ER0
+creators K R IY0 EY1 T ER0 Z
+credence K R IY1 D AH0 N S
+credentials K R AH0 D EH1 N SH AH0 L Z
+credibility K R EH2 D AH0 B IH1 L IH0 T IY0
+credible K R EH1 D AH0 B AH0 L
+cremated K R IY1 M EY0 T IH0 D
+cremation K R IY0 M EY1 SH AH0 N
+crescent K R EH1 S AH0 N T
+cretaceous K R IH0 T EY1 SH IH0 S
+crewe K R UW1
+crickets K R IH1 K AH0 T S
+crimea K R AY0 M IY1 AH0
+crimean K R IH0 M IY1 N
+criminal K R IH1 M AH0 N AH0 L
+criminality K R IH2 M AH0 N AE1 L IH0 T IY0
+criminally K R IH1 M AH0 N AH0 L IY0
+criminals K R IH1 M AH0 N AH0 L Z
+criminology K R IH2 M IH0 N AA1 L AH0 JH IY0
+crimson K R IH1 M Z AH0 N
+cringe K R IH1 N JH
+crises K R AY1 S IY0 Z
+crisis K R AY1 S AH0 S
+cristiano K R IY0 S T IY0 AA1 N OW0
+cristina K R IH0 S T IY1 N AH0
+criteria K R AY0 T IH1 R IY0 AH0
+criterion K R AY0 T IH1 R IY0 AH0 N
+critic K R IH1 T IH0 K
+criticisms K R IH1 T IH0 S IH2 Z AH0 M Z
+criticized K R IH1 T AH0 S AY2 Z D
+critics K R IH1 T IH0 K S
+critique K R AH0 T IY1 K
+critiques K R IH0 T IY1 K S
+crm S IY1 AA1 R EH1 M
+croatia K R OW0 EY1 SH AH0
+croatian K R OW0 EY1 SH AH0 N
+crochet K R OW0 SH EY1
+crockett K R AA1 K IH0 T
+crocodile K R AA1 K AH0 D AY2 L
+crocodiles K R AA1 K AH0 D AY2 L Z
+croix K R OY1
+cromwell K R AA1 M W AH0 L
+cron K R AA1 N
+cronies K R OW1 N IY0 Z
+crooked K R UH1 K AH0 D
+crosby K R AO1 Z B IY0
+crossbow K R AO1 S B OW2
+crossed K R AO1 S T
+crosses K R AO1 S IH0 Z
+crossfire K R AO1 S F AY0 R
+crossing K R AO1 S IH0 NG
+crossings K R AO1 S IH0 NG Z
+crossover K R AO1 S OW2 V ER0
+crossroads K R AO1 S R OW2 D Z
+crossword K R AO1 S W ER2 D
+crowd K R AW1 D
+crowded K R AW1 D AH0 D
+crowding K R AW1 D IH0 NG
+crowds K R AW1 D Z
+crowley K R AW1 L IY0
+crown K R AW1 N
+crowned K R AW1 N D
+crowning K R AW1 N IH0 NG
+crowns K R AW1 N Z
+crucible K R UW1 S AH0 B AH0 L
+crucified K R UW1 S AH0 F AY2 D
+crucifix K R UW1 S AH0 F IH2 K S
+crucifixion K R UW2 S IH0 F IH1 K SH AH0 N
+cruelly K R UW1 L IY0
+cruelty K R UW1 L T IY0
+cruise K R UW1 Z
+cruiser K R UW1 Z ER0
+cruisers K R UW1 Z ER0 Z
+cruises K R UW1 Z IH0 Z
+cruising K R UW1 Z IH0 NG
+crumbs K R AH1 M Z
+crusade K R UW0 S EY1 D
+crusader K R UW0 S EY1 D ER0
+crusaders K R UW0 S EY1 D ER0 Z
+crusades K R UW0 S EY1 D Z
+cruz K R UW1 Z
+crypto K R IH1 P T OW0
+crystalline K R IH1 S T AH0 L AY2 N
+csi S IY1 EH2 S AY1
+ct K AO1 R T
+cuban K Y UW1 B AH0 N
+cubans K Y UW1 B AH0 N Z
+cuddling K AH1 D L IH0 NG
+cuisine K W IH0 Z IY1 N
+culminated K AH1 L M AH0 N EY2 T IH0 D
+culminating K AH1 L M AH0 N EY2 T IH0 NG
+culmination K AH2 L M AH0 N EY1 SH AH0 N
+cultivate K AH1 L T AH0 V EY2 T
+cultivated K AH1 L T AH0 V EY2 T IH0 D
+cumberland K AH1 M B ER0 L AH0 N D
+cumin K Y UW1 M AH0 N
+cumulative K Y UW1 M Y AH0 L AH0 T IH0 V
+cuomo K W OW1 M OW0
+cupboard K AH1 B ER0 D
+curate K Y UH1 R AH0 T
+curated K Y UH0 R EY1 T IH0 D
+curator K Y UH0 R EY1 T ER0
+curators K Y UH1 R AH0 T ER0 Z
+curfew K ER1 F Y UW0
+curiosity K Y UH2 R IY0 AA1 S AH0 T IY0
+curious K Y UH1 R IY0 AH0 S
+curiously K Y UH1 R IY0 AH0 S L IY0
+curled K ER1 L D
+curling K ER1 L IH0 NG
+curran K ER1 AH0 N
+currencies K ER1 AH0 N S IY0 Z
+currency K ER1 AH0 N S IY0
+current K ER1 AH0 N T
+currently K ER1 AH0 N T L IY0
+currents K ER1 AH0 N T S
+curricula K ER0 IH1 K Y AH0 L AA2
+curricular K ER0 IH1 K Y AH0 L ER2
+curriculum K ER0 IH1 K Y AH0 L AH0 M
+currie K ER1 IY0
+curry K AH1 R IY0
+cursory K ER1 S ER0 IY0
+curtail K ER0 T EY1 L
+curtailed K ER0 T EY1 L D
+curtain K ER1 T AH0 N
+curtains K ER1 T AH0 N Z
+curvature K ER1 V AH0 CH ER0
+cushing K UH1 SH IH0 NG
+cushion K UH1 SH AH0 N
+cushions K UH1 SH AH0 N Z
+custard K AH1 S T ER0 D
+custodial K AH0 S T OW1 D IY0 AH0 L
+custodian K AH0 S T OW1 D IY0 AH0 N
+custody K AH1 S T AH0 D IY0
+customer K AH1 S T AH0 M ER0
+customer's K AH1 S T AH0 M ER0 Z
+customers K AH1 S T AH0 M ER0 Z
+customizable K AH1 S T AH0 M AY2 Z AH0 B AH0 L
+cutest K Y UW1 T IH0 S T
+cutler K AH1 T L ER0
+cutoff K AH1 T AO2 F
+cv S IY2 V IY1
+cyanide S AY1 AH0 N AY2 D
+cyberspace S AY1 B ER0 S P EY2 S
+cycle S AY1 K AH0 L
+cycles S AY1 K AH0 L Z
+cyclic S AY1 K L IH0 K
+cycling S AY1 K AH0 L IH0 NG
+cyclist S AY1 K AH0 L IH0 S T
+cyclists S AY1 K AH0 L IH0 S T S
+cyclone S IH0 K L OW1 N
+cyclones S IH0 K L OW1 N Z
+cyclops S AY1 K L AO2 P S
+cylinders S IH1 L AH0 N D ER0 Z
+cylindrical S AH0 L IH1 N D R IH0 K AH0 L
+cynthia S IH1 N TH IY0 AH0
+cypress S AY1 P R AH0 S
+cyprus S AY1 P R AH0 S
+cyril S IH1 R AH0 L
+czar Z AA1 R
+czech CH EH1 K
+czechoslovakia CH EH2 K AH0 S L OW0 V AA1 K IY0 AH0
