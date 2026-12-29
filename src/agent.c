@@ -127,3 +127,23 @@ static int read_head(Reader *r) { /* HTTP status, or 0 */
     return status;
 }
 
+int engine_alive(const EngineConfig *e, char *name, size_t cap) {
+    snprintf(name, cap, "%s", "");
+    int fd = dial(e, 1500);
+    if (fd < 0) return 0;
+    Reader r = { .fd = fd, .ms = 4000 };
+    int ok = send_request(fd, e, "GET", "/v1/models", NULL) && read_head(&r) == 200;
+    if (ok) {
+        Buf all = { 0 }, l = { 0 };
+        while (read_line(&r, 1, &l) && all.n < 65536) buf_add(&all, l.s, l.n);
+        Json *j = all.s ? json_parse(all.s) : NULL, *d = json_get(j, "data");
+        if (d && d->child) snprintf(name, cap, "%s", json_str(d->child, "id", ""));
+        json_free(j); buf_free(&all); buf_free(&l);
+    }
+    close(fd);
+    return ok;
+}
+
+/* ---- request building ---- */
+static size_t weight(const Json *m) { Buf b = { 0 }; json_write(&b, m); size_t n = b.n; buf_free(&b); return n; }
+
