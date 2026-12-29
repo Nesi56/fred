@@ -266,7 +266,29 @@ static void get_files(Req *r) {
     free(pn); free(root);
 }
 
-/* ---- a turn, streamed as server-sent events ---- */
+/* ---- tasks: replies in the making. Each runs in the background, so the
+ * browser can look at other chats and come back, or close and open again ---- */
+typedef struct Run {
+    char id[17], chat_id[17];
+    char *title, *root, *before;  /* before: the chat as it was, for a browser that shows the rest from log */
+    Buf log;                      /* every event so far */
+    Json *in, *chat;
+    Flag stop;
+    int quick, waiting, done, readers;
+    double tokens;                /* length of the chat */
+    char ask_id[33];              /* a question for the user is open */
+    int ask_answer;               /* 0 waiting, 1 allow, 2 refuse */
+    struct Run *next;
+} Run;
+static Run *runs;                 /* oldest first */
+static Run *holder;               /* the engine writes one reply at a time: whose it is now */
+static pthread_mutex_t run_lock = PTHREAD_MUTEX_INITIALIZER; /* for all of the above */
+static pthread_cond_t run_cond = PTHREAD_COND_INITIALIZER;
+static pthread_attr_t thread_attr;
+#define KEEP_RUNS 4               /* finished ones, for a browser that is just catching up */
+#define SHARE_BELOW 50000         /* tokens; a longer chat keeps the engine, because reading it again takes long */
+
+static void run_free(Run *r) { free(r->title); free(r->root); free(r->before); buf_free(&r->log); json_free(r->in); json_free(r->chat); free(r); }
 static int gone(int fd) {
     char c;
     ssize_t n = recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
