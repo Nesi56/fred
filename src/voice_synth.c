@@ -237,3 +237,46 @@ static void set_durations(Seg *s, int n, double speed) {
     }
 }
 
+static void set_context(Seg *s, int n) {
+    for (int i = 0; i < n; i++) {
+        const Def *d = s[i].d;
+        Seg *prev = i ? &s[i - 1] : NULL, *next = i + 1 < n ? &s[i + 1] : NULL;
+        for (int k = 0; k < 3; k++) { s[i].f[k] = d->f[k]; s[i].g[k] = d->g[k]; }
+        if (d->place == VEL) { /* tongue body follows the vowel */
+            const Def *v = next && openish(next->d) ? next->d : prev && openish(prev->d) ? prev->d : NULL;
+            if (v) {
+                double f2 = v == (prev ? prev->d : NULL) && v->g[1] > 0 ? v->g[1] : v->f[1];
+                f2 = f2 * 0.85 + 420;
+                s[i].f[1] = (float)(f2 < 1100 ? 1100 : f2 > 2350 ? 2350 : f2);
+                s[i].f[2] = s[i].f[1] + 420 > 2300 ? s[i].f[1] + 420 : 2300;
+            }
+        }
+        if (!strcmp(d->name, "L") && prev && openish(prev->d) && !(next && openish(next->d))) {
+            s[i].f[0] = 430; s[i].f[1] = 830; s[i].f[2] = 2650; /* dark L */
+        }
+        if (!strcmp(d->name, "UW") && prev && (prev->d->place == ALV || prev->d->place == PAL)) {
+            s[i].f[1] = 1500; s[i].g[1] = 1080; /* "new", "to" sit further forward */
+        }
+    }
+    for (int i = n - 1; i >= 0; i--) if ((s[i].d->kind & ASPIR) && i + 1 < n)
+        for (int k = 0; k < 3; k++) s[i].f[k] = s[i + 1].f[k];
+
+    for (int i = 0; i < n; i++) if (s[i].d->kind & STOP) {
+        const Def *d = s[i].d;
+        Seg *next = i + 1 < n ? &s[i + 1] : NULL;
+        int voiced = d->kind & VOICED;
+        if (!strcmp(d->name, "DX")) { s[i].closure = s[i].ms * 0.8; s[i].burst = s[i].ms * 0.2; continue; }
+        if (d->kind & FRIC) { s[i].closure = s[i].ms * 0.36; s[i].burst = s[i].ms - s[i].closure; continue; }
+        s[i].burst = voiced ? 9 : d->place == VEL ? 22 : d->place == ALV ? 17 : 11;
+        s[i].closure = s[i].ms * 0.8;
+        if (next && (next->d->kind & (STOP | FRIC)) && !next->word_start) s[i].burst *= 0.6;
+        s[i].ms = s[i].closure + s[i].burst;
+        if (!voiced && next && (next->d->kind & (VOWEL | GLIDE))) {
+            int after_s = i > 0 && !strcmp(s[i - 1].d->name, "S") && !s[i].word_start;
+            double a = after_s ? 6 : (next->stress || s[i].word_start) ? 42 : 24;
+            if (next->d->kind & GLIDE) a += after_s ? 0 : 12;
+            next->asp = a; next->ms += a * 0.6;
+        } else if (!voiced && !next) s[i].ms += 32; /* breath after a final stop */
+    }
+}
+
