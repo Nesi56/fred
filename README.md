@@ -31,14 +31,25 @@ If your PC becomes slow, close other programs or use the smaller model with `MOD
 
 ## Long chats
 
-Fred can use a context of 1,048,576 tokens, the most this model was made for. Each reply shows how much is used. At about nine tenths, he writes a summary of the older part and goes on from that and the newest messages. The whole chat stays on your screen and on disk, and you can open the summary in it.
+Fred can use a context of 1,048,576 tokens, the most this model was made for. The button at the top right shows how much the open chat uses. Press it to choose a shorter context, from 8,192 tokens up, at any time. At about nine tenths, he writes a summary of the older part and goes on from that and the newest messages. The whole chat stays on your screen and on disk, and you can open the summary in it.
 
 - **Disk:** the open chat takes about 13 KB a token, so a million needs about 20 GB free. With less, Fred uses the largest context that fits.
 - **Memory:** up to 1 GB more at a million tokens.
 - **Speed:** the longer the chat, the slower. On a four-core cloud machine, without the drafter, Fred wrote 7.3 tokens a second at 16,000 tokens, 5.7 at 262,000 and 4.0 at a million. He read new text at about 50 a second, so 300,000 tokens took 1 hour 46 minutes. He only has to read them once.
 - **Reading again:** Fred normally reads only what is new, also after a restart or another chat. He reads a chat from the start when you change mode or "Think first", after he has summed it up, and when its saved copy had to go. Copies are kept while there is disk space, for chats of up to 390,000 tokens.
 
-For quicker long chats, choose a shorter context with `FRED_CTX=131072 ./scripts/run-on-pc.sh`, or in `~/.config/fred/env` on the Pi.
+To limit how much disk space Fred plans for, start him with `FRED_CTX=131072 ./scripts/run-on-pc.sh`, or set it in `~/.config/fred/env` on the Pi. You can then choose anything up to that.
+
+## Chats from other assistants
+
+Press Import above the list of chats and choose an export: the zip, or the files in it. Then pick the chats you want. Nothing leaves your computer, and adding the same export again skips the chats you already have.
+
+Fred reads the exports of ChatGPT, Gemini (Google Takeout, My Activity), Grok, DeepSeek, Google AI Studio, Open WebUI and LM Studio, most other JSON lists of messages, and text or Markdown in which turns start with a name such as "You:" and "Assistant:". "Where to get one" in the window says where to find them.
+
+- Text, code and reasoning come along. Pictures and most attached files do not: you see a note where they were.
+- Where a chat has several versions, you get the one that was shown last.
+- Gemini's export does not always say which questions belong together. Fred then groups those less than half an hour apart.
+- You can go on with an imported chat. Fred reads all of it first, which takes a while for a long one.
 
 ## Uncensored
 
@@ -155,4 +166,4 @@ Restart the engine with a different `FRED_LORA` between runs. Add `--think --tok
 
 ## Develop
 
-`make` builds, `make test` tests. The training tests need `numpy`.
+`make` builds, `make test` tests. The training tests need `numpy`, and the tests of the chat import need `node`.
