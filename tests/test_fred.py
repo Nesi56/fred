@@ -118,3 +118,26 @@ class TestChat(Server):
         self.req("PUT", "/api/file", pdf, project="Home", path="q.pdf")
         self.assertIn(b"Quarterly marzipan report", self.req("GET", "/api/file", project="Home", path="q.pdf")[1])
         self.req("DELETE", "/api/file", project="Home", path="q.pdf")
+    def test_stop_and_busy(self):
+        Engine.slow = True
+        res = {}
+        t = threading.Thread(target=lambda: res.update(ev=self.send("long", stop_after=12))); t0 = time.time(); t.start(); time.sleep(0.3)
+        self.assertEqual(self.send("second")[0], 409)
+        t.join()
+        self.assertLess(time.time() - t0, 6)
+        self.assertEqual(res["ev"][-1][0], "done")
+
+class TestAgent(Server):
+    def test_edit_needs_permission(self):
+        f = self.home / "a.py"; f.write_text("x = 1\ny = 2\n"); f.chmod(0o755)
+        edit = [("edit_file", {"path": "a.py", "old": "x = 1", "new": "x = 5"})]
+        Engine.script = [edit, "ok"]
+        ev = self.send("change x", allow=False, mode="code")
+        self.assertEqual(f.read_text(), "x = 1\ny = 2\n")
+        self.assertIn("refused", Engine.seen[1]["messages"][-1]["content"])
+        Engine.script = [edit, "done"]
+        self.send("change x", allow=True, mode="code")
+        self.assertEqual((f.read_text(), f.stat().st_mode & 0o777), ("x = 5\ny = 2\n", 0o755))
+        Engine.script = [[("edit_file", {"path": "a.py", "old": "y = 2", "new": "y = 3"})], "done"]
+        ev = self.send("change y", mode="code", auto_edit=True)
+        self.assertNotIn("approve", [t for t, _ in ev]); self.assertIn("y = 3", f.read_text())
