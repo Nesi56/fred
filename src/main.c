@@ -496,7 +496,44 @@ static void handle_send(Req *r) {
     run_stream(r->fd, run, 0);
     return;
 end:
+    if (run) {
+        run_done(run);
+        pthread_mutex_lock(&run_lock); run->readers--; pthread_mutex_unlock(&run_lock);
+    }
     json_free(in); json_free(chat); free(root);
+}
+static void handle_run(Req *r) { /* joins a task that is under way */
+    char *id = param(r, "id");
+    pthread_mutex_lock(&run_lock);
+    Run *x = runs;
+    while (x && strcmp(x->id, id)) x = x->next;
+    if (x && !x->log.n) x = NULL;
+    if (x) x->readers++;
+    pthread_mutex_unlock(&run_lock);
+    free(id);
+    if (x) run_stream(r->fd, x, 1); else fail(r->fd, 404, "That is no longer running.");
+}
+static void handle_stop(Req *r) { /* one task, or all if none is named */
+    Json *in = json_parse(r->body);
+    const char *id = json_str(in, "run", "");
+    pthread_mutex_lock(&run_lock);
+    for (Run *x = runs; x; x = x->next) if (!*id || !strcmp(x->id, id)) x->stop = 1;
+    pthread_cond_broadcast(&run_cond);
+    pthread_mutex_unlock(&run_lock);
+    json_free(in);
+    done(r->fd);
+}
+static void handle_approve(Req *r) {
+    Json *in = json_parse(r->body);
+    const char *id = json_str(in, "id", "");
+    int match = 0;
+    pthread_mutex_lock(&run_lock);
+    for (Run *x = runs; x; x = x->next) if (*id && !strcmp(x->ask_id, id) && !x->ask_answer) { x->ask_answer = json_true(in, "allow") ? 1 : 2; match = 1; }
+    pthread_cond_broadcast(&run_cond);
+    pthread_mutex_unlock(&run_lock);
+    if (match) done(r->fd); else fail(r->fd, 409, "That request is no longer waiting.");
+    json_free(in);
+}
 }
 
 /* A chat from another assistant, already read by the browser (ui/import.js). */
