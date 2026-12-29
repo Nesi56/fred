@@ -3,6 +3,8 @@
 
   lora_tarkh.py convert ADAPTER_DIR -o fred-lora.gguf
       a trained PEFT/Unsloth adapter
+  lora_tarkh.py import LLAMA_CPP_LORA.gguf -o free-lora.gguf
+      a LoRA published for llama.cpp
   lora_tarkh.py extract BASE_DIR CHANGED_DIR -o free-lora.gguf
       the difference between two full models, for example an abliterated one and its original
   lora_tarkh.py merge A.gguf B.gguf[=0.8] -o both.gguf
@@ -96,6 +98,31 @@ def write_gguf(path, pairs):
     head = b"GGUF" + struct.pack("<IQQ", 3, 2 * len(pairs), 3) + kv + info
     Path(path).write_bytes(head + b"\0" * (-len(head) % 32) + data)
     print(f"Wrote {path}: {len(pairs)} projections, highest rank {max(a.shape[0] for a, _ in pairs.values())}, {Path(path).stat().st_size / 1e6:.1f} MB")
+
+def open_gguf(path):
+    """Metadata, and every tensor as a float32 array shaped slowest dimension first."""
+    f = Path(path).read_bytes(); p = 8; plain = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
+    if f[:4] != b"GGUF": sys.exit(f"{path} is not a GGUF file.")
+    def take(fmt):
+        nonlocal p; v = struct.unpack_from("<" + fmt, f, p); p += struct.calcsize("<" + fmt); return v
+    def text():
+        nonlocal p; n = take("Q")[0]; p += n; return f[p - n:p].decode()
+    def value(t):
+        if t == 8: return text()
+        if t == 9: a, n = take("IQ"); return [value(a) for _ in range(n)]
+        return take(plain[t])[0]
+    nt, nk = take("QQ"); kv, infos, got = {}, [], {}
+    for _ in range(nk): k = text(); kv[k] = value(take("I")[0])
+    for _ in range(nt): n = text(); ne = take(f"{take('I')[0]}Q"); infos.append((n, ne, *take("IQ")))
+    al = kv.get("general.alignment", 32); base = p + (-p % al)
+    for n, ne, t, off in infos:
+        size = int(np.prod(ne)); raw = lambda bytes_: f[base + off:base + off + bytes_]
+        if t == 8: x = un_q8(raw(size // 32 * 34), ne[::-1])
+        elif t == 30: x = (np.frombuffer(raw(size * 2), "<u2").astype(np.uint32) << 16).view(np.float32).reshape(ne[::-1])
+        elif t in (0, 1): x = np.frombuffer(raw(size * (4 if t == 0 else 2)), "<f4" if t == 0 else "<f2").astype(np.float32).reshape(ne[::-1])
+        else: sys.exit(f"{path}: {n} uses a number format this script does not read ({t}).")
+        got[n] = (x, t)
+    return kv, got
 
 def read_gguf(path):
     f = Path(path).read_bytes(); p = 0
