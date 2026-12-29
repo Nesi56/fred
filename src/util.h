@@ -50,6 +50,7 @@ Json *json_obj(void);
 Json *json_arr(void);
 void json_set(Json *o, const char *key, Json *v); /* takes v, replaces */
 void json_set_str(Json *o, const char *key, const char *s);
+void json_set_num(Json *o, const char *key, double n);
 void json_push(Json *a, Json *v);
 Json *json_new_str(const char *s);
 Json *json_copy(const Json *j);

@@ -13,15 +13,19 @@ def port():
 
 class Engine(http.server.BaseHTTPRequestHandler):
     """Replays scripted replies in the engine's streaming format."""
-    script, seen, slow, vision = [], [], False, True
+    script, seen, slow, vision, ctx, count = [], [], False, True, 32768, None
     def log_message(self, *a): pass
     def do_GET(self):
-        b = json.dumps({"data": [{"id": "test-model", "supports_vision": Engine.vision}]}).encode()
+        b = json.dumps({"data": [{"id": "test-model", "supports_vision": Engine.vision, "max_ctx": Engine.ctx}]}).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
         Engine.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
         if Engine.script[:1] == ["REFUSE"]:
             Engine.script.pop(0); b = b'{"error":{"message":"stbi decode failed"}}'
+            self.send_response(400); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+        size = Engine.count(Engine.seen[-1]) if Engine.count else 0
+        if size > Engine.ctx: # as Tarkh v2.4.3 says it
+            b = json.dumps({"error": {"message": f"Prompt ({size} tokens) exceeds the available context size ({Engine.ctx} tokens)"}}).encode()
             self.send_response(400); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
         def ev(d): self.wfile.write(b"data: " + json.dumps(d).encode() + b"\n\n"); self.wfile.flush()
@@ -41,7 +45,7 @@ class Engine(http.server.BaseHTTPRequestHandler):
                     delta({"tool_calls": [{"index": i, "id": f"c{i}", "type": "function", "function": {"name": name, "arguments": ""}}]})
                     for k in range(0, len(a), 9): delta({"tool_calls": [{"index": i, "function": {"arguments": a[k:k + 9]}}]})
                 delta({}, "tool_calls")
-            ev({"choices": [], "timings": {"predicted_per_second": 9.5}})
+            ev({"choices": [], "timings": {"predicted_per_second": 9.5}, **({"usage": {"prompt_tokens": size, "completion_tokens": 5}} if size else {})})
             self.wfile.write(b"data: [DONE]\n\n")
         except (BrokenPipeError, ConnectionResetError): pass
 
@@ -66,7 +70,7 @@ class Server(unittest.TestCase):
         cls.proc.terminate(); cls.proc.wait(); cls.proc.stdout.close(); cls.engine.shutdown(); cls.engine.server_close()
         cls.err.seek(0); err = cls.err.read(); cls.err.close(); shutil.rmtree(cls.dir)
         assert alive and not err, "server crashed or complained: " + err
-    def setUp(self): Engine.script, Engine.seen, Engine.slow, Engine.vision = [], [], False, True
+    def setUp(self): Engine.script, Engine.seen, Engine.slow, Engine.vision, Engine.ctx, Engine.count = [], [], False, True, 32768, None
     def req(self, method, url, body=None, headers=None, raw=False, **query):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         if query: url += "?" + urllib.parse.urlencode(query)
@@ -207,12 +211,65 @@ class TestAgent(Server):
         self.send("read", mode="code")
         a, b = [m["content"] for m in Engine.seen[1]["messages"] if m["role"] == "tool"]
         self.assertIn("read again with start=", a); self.assertLess(len(a), 7500); self.assertTrue(b.startswith("2990\tline 2990 é"))
-    def test_long_chats_are_trimmed_to_fit(self):
-        chat = ""
-        for i in range(8):
-            ev = self.send(f"{i} " + "x" * 30000, mode="code", chat=chat); chat = ev[0][1]["id"]
-        m = Engine.seen[-1]["messages"]
-        self.assertLess(sum(len(x["content"]) for x in m), 100000); self.assertEqual([m[0]["role"], m[1]["role"]], ["system", "user"]); self.assertTrue(m[-1]["content"].startswith("7 "))
+
+def dense(request): return sum(len(m["content"] if isinstance(m["content"], str) else json.dumps(m["content"])) + len(json.dumps(m.get("tool_calls", ""))) for m in request["messages"]) # one token a byte: worse than any guess
+
+class TestCompact(Server):
+    """A chat that reaches the end of the context is summed up, not cut off or refused."""
+    def summaries(self): return [r for r in Engine.seen if "write a summary that will replace everything above" in str(r["messages"][-1]["content"])]
+    def test_long_chat_is_summed_up(self):
+        chat, note = "", "SUMMARY: the user counts and likes marmalade."
+        Engine.script = ["ok"] * 2 + [note, "fine"]
+        for i in range(3):
+            ev = self.send(f"{i} " + "x" * 30000, chat=chat); chat = ev[0][1]["id"]
+        self.assertEqual([k for k, d in ev if k in ("compacting", "compacted")], ["compacting", "compacted"]); self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "fine")
+        self.assertEqual(len(self.summaries()), 1); self.assertEqual(self.summaries()[0]["tools"] if "tools" in self.summaries()[0] else None, Engine.seen[0].get("tools"))
+        self.assertEqual(self.summaries()[0]["messages"][:-1], Engine.seen[1]["messages"] + [{"role": "assistant", "content": "ok"}]) # the same start, so the engine need not read it again
+        last = Engine.seen[-1]["messages"]
+        self.assertEqual([m["role"] for m in last], ["system", "user"]); self.assertIn(note, last[0]["content"]); self.assertTrue(last[1]["content"].startswith("2 "))
+        saved = self.req("GET", "/api/chat", id=chat)[1]["messages"]
+        self.assertEqual(len(saved), 6); self.assertTrue(saved[0]["content"].startswith("0 ")); self.assertEqual(saved[4]["summary"], note)
+        Engine.script = ["yes"]; self.send("more", chat=chat); last = Engine.seen[-1]["messages"]
+        self.assertIn(note, last[0]["content"]); self.assertEqual([m["content"][:4] for m in last[1:]], ["2 xx", "fine", "more"])
+    def test_the_engines_own_count_decides(self):
+        Engine.count = lambda r: 100 * len(r["messages"]); Engine.ctx = 1048576
+        ev = self.send("y" * 200000); chat = ev[0][1]["id"]
+        self.assertEqual([d for k, d in ev if k == "context"], [{"used": 205, "of": 1048576}]); self.assertNotIn("compacting", [k for k, d in ev])
+        self.assertNotIn("compacting", [k for k, d in self.send("z" * 200000, chat=chat)])
+    def test_wrong_guess_recovers(self):
+        Engine.count, chat = dense, ""
+        for i in range(12):
+            ev = self.send(f"{i} " + "7" * 6000, chat=chat); chat = ev[0][1]["id"]
+            self.assertNotIn("error", [k for k, d in ev], ev); self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "ok")
+        self.assertTrue(self.summaries())
+    def test_smaller_context_than_before(self):
+        chat = ""; Engine.ctx = 1048576; Engine.count = dense
+        for i in range(10): chat = self.send(f"{i} " + "w " * 10000, chat=chat)[0][1]["id"]
+        Engine.ctx, Engine.seen = 32768, []
+        ev = self.send("and now?", chat=chat)
+        self.assertNotIn("error", [k for k, d in ev], ev); self.assertGreater(len(self.summaries()), 1); self.assertEqual(Engine.seen[-1]["messages"][-1]["content"], "and now?")
+    def test_in_the_middle_of_a_task(self):
+        (self.home / "big.txt").write_text("".join(f"line {i} of a long file\n" for i in range(9000)))
+        Engine.count = dense; step = [0]
+        def play(r):
+            if "write a summary" in str(r["messages"][-1]["content"]): Engine.script = ["Read some of big.txt."]
+            elif step[0] < 12: Engine.script = [[("read_file", {"path": "big.txt", "start": 1 + 200 * step[0]})]]; step[0] += 1
+            else: Engine.script = ["All read."]
+            return dense(r)
+        Engine.count = play
+        ev = self.send("Read all of the big file", mode="code")
+        self.assertNotIn("error", [k for k, d in ev], ev[-3:]); self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "All read."); self.assertTrue(self.summaries())
+        for r in Engine.seen: # every result follows its call, and the question is never lost
+            m = [x for x in r["messages"] if x["role"] != "system"]
+            self.assertEqual(m[0]["role"], "user"); self.assertIn("Read all of the big file", m[0]["content"])
+            for a, b in zip(m, m[1:]): self.assertTrue(b["role"] != "tool" or a.get("tool_calls") or a["role"] == "tool")
+    def test_too_long_to_read_at_all(self):
+        ev = self.send("q" * 300000)
+        self.assertIn("longer than Fred can read", [d for k, d in ev if k == "error"][0]["text"])
+    def test_useless_summary_does_not_end_the_chat(self):
+        Engine.script = ["ok", "ok", "", "", " ", "", "still here"]; chat = ""
+        for i in range(3): ev = self.send(f"{i} " + "x" * 30000, chat=chat); chat = ev[0][1]["id"]
+        self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "still here"); self.assertIn("could not be summed up", Engine.seen[-1]["messages"][0]["content"])
 
 class TestVision(Server):
     def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
@@ -276,7 +333,7 @@ class TestSafety(Server):
                     b"POST /api/send HTTP/1.1\r\nHost: localhost\r\nX-Fred: 1\r\nContent-Length: 9\r\n\r\n[[[[[[[[["):
             with socket.create_connection(("127.0.0.1", self.port), 5) as s: s.sendall(raw); self.assertRegex(s.recv(100), rb"HTTP/1.1 4\d\d")
         self.assertEqual(self.req("POST", "/api/send", "[" * 100000)[0], 400)
-        self.assertEqual(self.req("GET", "/api/status")[1], {"engine": True, "vision": True, "model": "test-model"})
+        self.assertEqual(self.req("GET", "/api/status")[1], {"engine": True, "vision": True, "model": "test-model", "context": 32768})
     def test_speak(self):
         s, b, r = self.req("POST", "/api/speak", {"text": "# Hi\n```\nsecret code\n```\nDone."}, raw=True)
         w = wave.open(io.BytesIO(b)); self.assertEqual((s, w.getframerate(), w.getnchannels()), (200, 22050, 1)); self.assertLess(w.getnframes() / 22050, 2.5)
