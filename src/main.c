@@ -480,3 +480,24 @@ static void *client(void *arg) {
 
 /* ---- start ---- */
 static char *env(const char *k, const char *fb) { const char *v = getenv(k); return xstrdup(v && *v ? v : fb); }
+static char *load_token(void) {
+    char *v = env("FRED_KEY", "");
+    if (*v) return v;
+    free(v);
+    Buf f = { 0 };
+    buf_fmt(&f, "%s/key", cfg.data);
+    char *t = file_read(f.s, 256, NULL);
+    if (t) t[strcspn(t, "\r\n")] = 0;
+    if (!t || strlen(t) < 16) {
+        char k[33];
+        random_hex(k, 16);
+        free(t); t = xstrdup(k);
+        mode_t old = umask(077);
+        FILE *o = fopen(f.s, "w");
+        umask(old);
+        if (!o || fprintf(o, "%s\n", k) < 0 || fclose(o)) { perror(f.s); exit(1); }
+    }
+    buf_free(&f);
+    return t;
+}
+
