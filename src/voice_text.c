@@ -190,3 +190,44 @@ static int ctx(const char *w, int i, const char *pat, int dir, int len) {
     return 1;
 }
 
+static void by_rule(const char *word, Str *out) {
+    char w[96];
+    int n = 0;
+    w[n++] = '_';
+    for (const char *p = word; *p && n < 94; p++) if (isalpha((unsigned char)*p)) w[n++] = (char)toupper((unsigned char)*p);
+    w[n++] = '_'; w[n] = 0;
+    Str raw = { 0 };
+    for (int i = 1; i < n - 1;) {
+        int hit = 0;
+        for (int r = 0; r < NRULES && !hit; r++) {
+            const Rule *q = &RULES[r];
+            size_t ml = strlen(q->m);
+            if (q->m[0] != w[i] || strncmp(w + i, q->m, ml)) continue;
+            if (!ctx(w, i - 1, q->l, -1, n) || !ctx(w, i + (int)ml, q->r, 1, n)) continue;
+            if (*q->p) { add(&raw, q->p); add(&raw, " "); }
+            i += (int)ml; hit = 1;
+        }
+        if (!hit) i++;
+    }
+    /* Rules mark every full vowel as stressed: keep one, usually the first,
+     * or the syllable before endings such as -tion and -ic. */
+    if (!raw.s) return;
+    int vowels = 0, full = 0, at[32], keep = -1;
+    for (size_t k = 0; k < raw.n; k++) if (isdigit((unsigned char)raw.s[k])) {
+        if (raw.s[k] == '1' && full < 32) at[full++] = vowels;
+        vowels++;
+    }
+    if (full) keep = at[0];
+    size_t wl = strlen(word);
+    const char *t = wl > 4 ? word + wl - 4 : "";
+    if (vowels > 2 && (!strcmp(t, "tion") || !strcmp(t, "sion") || (wl > 2 && !strcmp(word + wl - 2, "ic")))) keep = vowels - 2;
+    int v = 0;
+    for (size_t k = 0; k < raw.n; k++) if (isdigit((unsigned char)raw.s[k])) {
+        if (v == keep) raw.s[k] = '1';
+        else if (raw.s[k] == '1') raw.s[k] = '0';
+        v++;
+    }
+    add(out, raw.s);
+    free(raw.s);
+}
+
