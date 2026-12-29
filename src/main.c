@@ -474,24 +474,27 @@ static void handle_send(Req *r) {
         json_set(chat, "messages", json_arr());
     }
     Json *msgs = json_get(chat, "messages");
-    if (!msgs || msgs->type != J_ARR) { msgs = json_arr(); json_set(chat, "messages", msgs); }
-    Buf h = { 0 };
-    buf_fmt(&h, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n%s\r\n", SAFE);
-    put(r->fd, h.s, h.n);
-    buf_free(&h);
-    Json *o = json_obj();
-    json_set_str(o, "id", json_str(chat, "id", "")); json_set_str(o, "title", json_str(chat, "title", ""));
-    on_event(&r->fd, "chat", o);
-    const char *effort = json_str(in, "think", "");
-    int think = !strcmp(effort, "long") ? 2 : !strcmp(effort, "short") ? 1 : 0;
-    Turn t = { .engine = &cfg.engine, .root = root, .code = !strcmp(json_str(in, "mode", "chat"), "code"), .think = think,
-               .auto_edit = json_true(in, "auto_edit"), .stop = &stop_flag, .user = &r->fd, .event = on_event, .approve = on_approve };
-    turn_run(&t, msgs, text, json_get(in, "pictures"));
-    int saved = chat_save(chat, time(NULL));
-    pthread_mutex_unlock(&turn_lock);
-    if (!saved) { json_set_str(o, "text", "This chat could not be saved. Is the disk full?"); on_event(&r->fd, "error", o); }
-    on_event(&r->fd, "done", o);
-    json_free(o);
+    if (!msgs || msgs->type != J_ARR) json_set(chat, "messages", json_arr());
+    if (fresh) chat_save(chat, time(NULL)); /* in the list from the start */
+    Buf before = { 0 };
+    json_write(&before, chat);
+    Json *o = json_obj(), *u = json_obj(), *p = json_get(in, "pictures");
+    json_set_str(o, "id", run->chat_id); json_set_str(o, "run", run->id); json_set_str(o, "title", json_str(chat, "title", ""));
+    json_set_str(u, "text", text); json_set(u, "pictures", p && p->type == J_ARR ? json_copy(p) : json_arr());
+    pthread_mutex_lock(&run_lock);
+    run->title = xstrdup(json_str(chat, "title", ""));
+    run->before = buf_take(&before);
+    run->quick = strcmp(json_str(in, "mode", "chat"), "code") != 0;
+    run->root = root; root = NULL;
+    run->in = in; in = NULL;
+    run->chat = chat; chat = NULL;
+    run_log(run, "chat", o); run_log(run, "user", u);
+    pthread_mutex_unlock(&run_lock);
+    json_free(o); json_free(u);
+    pthread_t t;
+    if (pthread_create(&t, &thread_attr, run_thread, run)) { fail(r->fd, 500, "Too much is going on. Try again in a moment."); goto end; }
+    run_stream(r->fd, run, 0);
+    return;
 end:
     json_free(in); json_free(chat); free(root);
 }
