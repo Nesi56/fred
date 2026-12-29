@@ -182,3 +182,24 @@ static double pull(const Def *c, int k) {
     if (c->place == PAL) return 0.35;
     return k == 1 ? 0.42 : 0.55;
 }
+static double vowel_move(const Def *c) { /* ms spent moving on the vowel side */
+    if (c->kind & GLIDE) return 78;
+    if (c->place == VEL) return 58;
+    if (c->place == LAB) return 42;
+    return 50;
+}
+static int openish(const Def *d) { return (d->kind & VOWEL) != 0; }
+
+static double edge(const Seg *a, const Seg *b, int k) { /* formant value at a|b */
+    double x = a->g[k] > 0 ? a->g[k] : a->f[k], y = b->f[k];
+    if (openish(a->d) && !openish(b->d)) return y + pull(b->d, k) * (x - y);
+    if (openish(b->d) && !openish(a->d)) return x + pull(a->d, k) * (y - x);
+    return 0.5 * (x + y);
+}
+static void moves(const Seg *a, const Seg *b, double *ta, double *tb) {
+    if (openish(a->d) && openish(b->d)) { *ta = *tb = 45; return; }
+    if (openish(a->d)) { *ta = vowel_move(b->d); *tb = (b->d->kind & GLIDE) ? 35 : 22; return; }
+    if (openish(b->d)) { *tb = vowel_move(a->d); *ta = (a->d->kind & GLIDE) ? 30 : 18; return; }
+    *ta = *tb = 22;
+}
+
