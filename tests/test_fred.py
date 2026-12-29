@@ -217,6 +217,37 @@ def dense(request): return sum(len(m["content"] if isinstance(m["content"], str)
 class TestCompact(Server):
     """A chat that reaches the end of the context is summed up, not cut off or refused."""
     def summaries(self): return [r for r in Engine.seen if "write a summary that will replace everything above" in str(r["messages"][-1]["content"])]
+    def test_long_chat_is_summed_up(self):
+        chat, note = "", "SUMMARY: the user counts and likes marmalade."
+        Engine.script = ["ok"] * 2 + [note, "fine"]
+        for i in range(3):
+            ev = self.send(f"{i} " + "x" * 30000, chat=chat); chat = ev[0][1]["id"]
+        self.assertEqual([k for k, d in ev if k in ("compacting", "compacted")], ["compacting", "compacted"]); self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "fine")
+        self.assertEqual(len(self.summaries()), 1); self.assertEqual(self.summaries()[0]["tools"] if "tools" in self.summaries()[0] else None, Engine.seen[0].get("tools"))
+        self.assertEqual(self.summaries()[0]["messages"][:-1], Engine.seen[1]["messages"] + [{"role": "assistant", "content": "ok"}]) # the same start, so the engine need not read it again
+        last = Engine.seen[-1]["messages"]
+        self.assertEqual([m["role"] for m in last], ["system", "user"]); self.assertIn(note, last[0]["content"]); self.assertTrue(last[1]["content"].startswith("2 "))
+        saved = self.req("GET", "/api/chat", id=chat)[1]["messages"]
+        self.assertEqual(len(saved), 6); self.assertTrue(saved[0]["content"].startswith("0 ")); self.assertEqual(saved[4]["summary"], note)
+        Engine.script = ["yes"]; self.send("more", chat=chat); last = Engine.seen[-1]["messages"]
+        self.assertIn(note, last[0]["content"]); self.assertEqual([m["content"][:4] for m in last[1:]], ["2 xx", "fine", "more"])
+    def test_the_engines_own_count_decides(self):
+        Engine.count = lambda r: 100 * len(r["messages"]); Engine.ctx = 1048576
+        ev = self.send("y" * 200000); chat = ev[0][1]["id"]
+        self.assertEqual([d for k, d in ev if k == "context"], [{"used": 205, "of": 1048576}]); self.assertNotIn("compacting", [k for k, d in ev])
+        self.assertNotIn("compacting", [k for k, d in self.send("z" * 200000, chat=chat)])
+    def test_wrong_guess_recovers(self):
+        Engine.count, chat = dense, ""
+        for i in range(12):
+            ev = self.send(f"{i} " + "7" * 6000, chat=chat); chat = ev[0][1]["id"]
+            self.assertNotIn("error", [k for k, d in ev], ev); self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "ok")
+        self.assertTrue(self.summaries())
+    def test_smaller_context_than_before(self):
+        chat = ""; Engine.ctx = 1048576; Engine.count = dense
+        for i in range(10): chat = self.send(f"{i} " + "w " * 10000, chat=chat)[0][1]["id"]
+        Engine.ctx, Engine.seen = 32768, []
+        ev = self.send("and now?", chat=chat)
+        self.assertNotIn("error", [k for k, d in ev], ev); self.assertGreater(len(self.summaries()), 1); self.assertEqual(Engine.seen[-1]["messages"][-1]["content"], "and now?")
 
 class TestVision(Server):
     def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
