@@ -64,3 +64,35 @@ static void push_word(PhoneList *l, const char *ph, int content) {
     }
 }
 
+/* ---- lexicon ---- */
+static int lex_find(const char *word, char *out, size_t cap) {
+    const char *lo = lexicon_start, *hi = lexicon_end;
+    size_t wl = strlen(word);
+    while (lo < hi) {
+        const char *m = lo + (hi - lo) / 2;
+        while (m > lo && m[-1] != '\n') m--;
+        const char *e = memchr(m, '\n', (size_t)(hi - m));
+        if (!e) e = hi;
+        const char *sp = memchr(m, ' ', (size_t)(e - m));
+        size_t kl = (size_t)((sp ? sp : e) - m);
+        int c = strncmp(word, m, kl < wl ? kl : wl);
+        if (!c) c = wl < kl ? -1 : wl > kl;
+        if (!c && sp) {
+            size_t n = (size_t)(e - sp - 1);
+            if (n >= cap) n = cap - 1;
+            memcpy(out, sp + 1, n); out[n] = 0;
+            return 1;
+        }
+        if (c < 0) hi = m; else lo = e < hi ? e + 1 : hi;
+    }
+    return 0;
+}
+
+/* ---- letter-to-sound rules ----
+ * Same idea as the 1976 Naval Research Laboratory rules: match a letter group
+ * between a left and right context. In contexts:
+ *   #  one or more vowels      :  zero or more consonants   ^  one consonant
+ *   +  E, I or Y               %  a suffix (E ER ES ED ING ELY)
+ *   &  a hissing sound (S C G Z X J CH SH)   .  a voiced consonant
+ *   _  word edge */
+typedef struct { const char *l, *m, *r, *p; } Rule;
