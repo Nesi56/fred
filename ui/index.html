@@ -20,3 +20,29 @@
     <div class="row"><select id="project"></select><button id="new-project">New</button></div>
   </section>
   <section class="grow">
+    <div class="row head"><h2>Files</h2><button id="add-files">Add files</button><button id="add-folder">Add folder</button></div>
+    <ul id="files"></ul>
+    <input type="file" id="pick-files" multiple hidden>
+    <input type="file" id="pick-folder" webkitdirectory hidden>
+  </section>
+  <section class="grow">
+    <div class="row head"><h2>Chats</h2><button id="new-chat">New chat</button></div>
+    <ul id="chats"></ul>
+  </section>
+</aside>
+<main>
+  <div id="log" tabindex="-1">
+    <div id="hello">
+      <canvas id="face" width="96" height="96" role="img" aria-label="Fred's face"></canvas>
+      <h1>Hello, I am Fred.</h1>
+      <p>Ask me something, or add files on the left and ask about them. Switch to Code and I can edit and run things in the project folder. I ask first.</p>
+      <button id="say-hello">Hear my voice</button>
+    </div>
+  </div>
+  <form id="composer">
+    <textarea id="text" rows="2" placeholder="Message Fred" aria-label="Message Fred"></textarea>
+    <div class="row">
+      <fieldset class="switch"><legend class="hide">Mode</legend>
+        <label><input type="radio" name="mode" value="chat" checked><span>Chat</span></label>
+        <label><input type="radio" name="mode" value="code"><span>Code</span></label>
+      </fieldset>
