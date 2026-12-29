@@ -38,3 +38,48 @@ function drawFace(open = 0, blink = false) {
 drawFace();
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => { if (!speaker.source) { drawFace(0, true); setTimeout(() => speaker.source || drawFace(), 130); } }, 4200);
 
+/* ---- speech: sentences are spoken as soon as they are complete ---- */
+const speaker = {
+  ctx: null, queue: [], source: null, run: 0, buf: "", fence: false,
+  start() { this.stop(); this.ctx ??= new AudioContext(); this.ctx.resume(); },
+  stop() { this.run++; this.queue = []; this.buf = ""; this.fence = false; if (this.source) { this.source.onended = null; try { this.source.stop(); } catch { } } this.source = null; drawFace(); },
+  feed(t, end) {
+    this.buf += t;
+    for (;;) {
+      if (this.fence) {
+        const m = /(^|\n)[ \t]*```[^\n]*(\n|$)/.exec(this.buf);
+        if (!m || (!end && m[2] === "")) { if (end) this.buf = ""; return; }
+        this.buf = this.buf.slice(m.index + m[0].length); this.fence = false; continue;
+      }
+      const f = /(^|\n)[ \t]*```[^\n]*\n/.exec(this.buf);
+      const s = /(?<!(?:^|\n)[ \t]*\d{1,3})[.!?:][)"'*_]*\s|\n/.exec(this.buf);
+      if (f && (!s || f.index <= s.index + s[0].length)) { this.say(this.buf.slice(0, f.index)); this.buf = this.buf.slice(f.index + f[0].length); this.fence = true; continue; }
+      if (s) { const n = s.index + s[0].length; if (/^[ \t]*`{1,3}$/.test(this.buf.slice(0, n).trim())) return; this.say(this.buf.slice(0, n)); this.buf = this.buf.slice(n); continue; }
+      if (end) { this.say(this.buf); this.buf = ""; }
+      return;
+    }
+  },
+  say(text) {
+    if (!/[\p{L}\p{N}]/u.test(text)) return;
+    const run = this.run;
+    const wav = post("/api/speak", { text, ...voice }).then(r => r.arrayBuffer()).then(b => this.ctx.decodeAudioData(b));
+    wav.catch(() => { });
+    this.queue.push(wav);
+    if (this.queue.length === 1 && !this.source) this.next(run);
+  },
+  async next(run) {
+    if (run !== this.run) return;
+    if (!this.queue.length) { this.source = null; drawFace(); return; }
+    let b;
+    try { b = await this.queue[0]; } catch { if (run === this.run) { this.queue.shift(); this.next(run); } return; }
+    if (run !== this.run) return;
+    this.queue.shift();
+    const s = this.source = this.ctx.createBufferSource(), a = this.ctx.createAnalyser(), d = new Uint8Array(256);
+    a.fftSize = 256; s.buffer = b; s.connect(a); a.connect(this.ctx.destination);
+    s.onended = () => this.next(run);
+    s.start();
+    const move = () => { if (this.source !== s) return; a.getByteTimeDomainData(d); let p = 0; for (const v of d) p = Math.max(p, Math.abs(v - 128)); drawFace(Math.min(1, p / 60)); requestAnimationFrame(move); };
+    move();
+  },
+};
+
