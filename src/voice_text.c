@@ -542,3 +542,42 @@ char *voice_phonemes(const char *text) {
     return b.s;
 }
 
+char *voice_plain(const char *m) {
+    Str b = { 0 };
+    add(&b, "");
+    int bol = 1;
+    while (*m) {
+        if (bol) {
+            const char *q = m;
+            while (*q == ' ' || *q == '\t') q++;
+            if (!strncmp(q, "```", 3)) { /* skip the block */
+                const char *e = strstr(q + 3, "\n```");
+                if (!e) break;
+                m = e + 4;
+                while (*m && *m != '\n') m++;
+                add(&b, ".\n");
+                if (*m) m++;
+                continue;
+            }
+            if (*q == '#') { while (*q == '#' || *q == ' ') q++; m = q; }
+            else if (*q == '>' || ((*q == '-' || *q == '*' || *q == '+') && q[1] == ' ')) m = q + 1;
+            else if (*q == '|') { /* table row: cells become a list; rule rows vanish */
+                size_t span = strspn(q, "|-: \t");
+                if (q[span] == '\n' || !q[span]) { m = q + span; if (*m) m++; continue; }
+            }
+            bol = 0;
+            continue;
+        }
+        if (*m == '\n') { add(&b, "\n"); bol = 1; m++; continue; }
+        if (*m == '`' || (*m == '*' && (m[1] == '*' || !isspace((unsigned char)m[1])))) { m++; continue; }
+        if (*m == '|') { add(&b, ", "); m++; continue; }
+        if (*m == '[') { /* [text](url) keeps the text */
+            const char *e = strstr(m, "](");
+            const char *nl = strchr(m, '\n');
+            const char *c = e ? strchr(e, ')') : NULL;
+            if (c && (!nl || c < nl)) { add_n(&b, m + 1, (size_t)(e - m - 1)); m = c + 1; continue; }
+        }
+        add_n(&b, m++, 1);
+    }
+    return b.s;
+}
