@@ -417,3 +417,52 @@ static void attach(Turn *t, const char *text, Buf *extra, Json *sources) {
     if (!used) project_search(t->root, text, 3, 900, extra, sources);
 }
 
+int turn_run(Turn *t, Json *messages, const char *text) {
+    Json *u = json_obj(), *sources = json_arr();
+    Buf extra = { 0 }, full = { 0 };
+    int n = 0;
+    FileInfo *f = project_files(t->root, &n);
+    files_free(f, n);
+    json_set_str(u, "role", "user");
+    if (!t->code && n) attach(t, text, &extra, sources);
+    buf_str(&full, text);
+    if (extra.n) {
+        buf_fmt(&full, "\n\n---\nFrom the user's files:\n\n%s", extra.s);
+        json_set_str(u, "display", text);
+        json_set(u, "sources", json_copy(sources));
+        Json *o = json_obj();
+        json_set(o, "files", json_copy(sources));
+        t->event(t->user, "sources", o);
+        json_free(o);
+    }
+    json_set_str(u, "content", full.s);
+    json_push(messages, u);
+    json_free(sources); buf_free(&extra); buf_free(&full);
+
+    for (int step = 0; step < MAX_STEPS; step++) {
+        Json *m = ask(t, messages, t->code || n);
+        if (!m) return 0;
+        json_push(messages, m);
+        Json *calls = json_get(m, "tool_calls");
+        if (!calls) return 1;
+        for (Json *c = calls->child; c; c = c->next) {
+            Json *f = json_get(c, "function"), *ev = json_obj(), *r = json_obj();
+            const char *name = json_str(f, "name", ""), *args = json_str(f, "arguments", "{}");
+            Buf out = { 0 };
+            json_set_str(ev, "name", name); json_set_str(ev, "arguments", args);
+            t->event(t->user, "tool", ev);
+            if (t->stop && *t->stop) buf_str(&out, "Stopped by the user."); /* every call needs an answer */
+            else run_tool(t, name, args, &out);
+            json_set_str(ev, "result", out.s ? out.s : "");
+            t->event(t->user, "result", ev);
+            json_set_str(r, "role", "tool");
+            json_set_str(r, "tool_call_id", json_str(c, "id", ""));
+            json_set_str(r, "content", out.s ? out.s : "");
+            json_push(messages, r);
+            json_free(ev); buf_free(&out);
+        }
+        if (t->stop && *t->stop) return 0;
+    }
+    note(t, "error", "text", "Fred stopped after 40 steps. Say \"continue\" to keep going.");
+    return 0;
+}
