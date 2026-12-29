@@ -95,7 +95,7 @@ python3 evals/run.py --name free
 python3 evals/run.py --compare base free
 ```
 
-Restart the engine with a different `FRED_LORA` between runs. Check the speed as well: drafting was tuned for the original model and may help less after training.
+Restart the engine with a different `FRED_LORA` between runs. Add `--think --tokens 2500` to let the model reason first, which is slower. The set is small, so a difference of one or two answers means little; add your own questions to `evals/tasks.jsonl`. Check the speed as well: drafting was tuned for the original model and may help less after training.
 
 ## Develop
 
