@@ -19,7 +19,9 @@
 #define MAX_STEPS 40
 #define TOOL_CHARS 7000
 #define PICTURES 4         /* sent at a time; the patched engine remembers as many */
-#define PICTURE_CHARS 1900 /* about what one adds to the prompt */
+#define PICTURE_TOKENS 760 /* about what one adds to the prompt */
+#define BASE_TOKENS 1500   /* Fred's own instructions and tools */
+#define KEEP_TOKENS 4000   /* newest messages kept word for word when compacting */
 
 static const char CHAT_PROMPT[] =
     "You are Fred, a sharp, friendly assistant running entirely on the user's own computer, offline. "
@@ -131,8 +133,9 @@ static int read_head(Reader *r) { /* HTTP status, or 0 */
     return status;
 }
 
-int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision) {
+int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision, int *ctx) {
     *vision = 0;
+    *ctx = e->ctx ? e->ctx : 32768;
     snprintf(name, cap, "%s", "");
     int fd = dial(e, 1500);
     if (fd < 0) return 0;
@@ -142,7 +145,12 @@ int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision) {
         Buf all = { 0 }, l = { 0 };
         while (read_line(&r, 1, &l) && all.n < 65536) buf_add(&all, l.s, l.n);
         Json *j = all.s ? json_parse(all.s) : NULL, *d = json_get(j, "data");
-        if (d && d->child) { snprintf(name, cap, "%s", json_str(d->child, "id", "")); *vision = json_true(d->child, "supports_vision"); }
+        if (d && d->child) {
+            snprintf(name, cap, "%s", json_str(d->child, "id", ""));
+            *vision = json_true(d->child, "supports_vision");
+            int has = (int)json_num(d->child, "max_ctx", 0); /* it may have less than it was asked for */
+            if (has >= 1024 && (!e->ctx || has < e->ctx)) *ctx = has;
+        }
         json_free(j); buf_free(&all); buf_free(&l);
     }
     close(fd);
@@ -151,7 +159,31 @@ int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision) {
 
 /* ---- request building ---- */
 static int pictures_in(const Json *m) { int n = 0; Json *a = json_get(m, "images"); for (Json *p = a ? a->child : NULL; p; p = p->next) n++; return n; }
-static size_t weight(const Json *m) { Buf b = { 0 }; json_write(&b, m); size_t n = b.n + (size_t)pictures_in(m) * PICTURE_CHARS; buf_free(&b); return n; }
+
+/* ---- fitting the context ----
+ * The engine reports how many tokens each request took, and the reply keeps
+ * that number. Only what came later is guessed, on the high side. */
+static double guess(const Json *m) {
+    Buf b = { 0 };
+    Json *c = json_get(m, "tool_calls");
+    if (c) json_write(&b, c);
+    double n = (double)(b.n + strlen(json_str(m, "content", ""))) / 2.5 + 8 + pictures_in(m) * PICTURE_TOKENS;
+    buf_free(&b);
+    return n;
+}
+/* Where the model's view of the chat begins: at the last message that carries
+ * a summary of everything before it. */
+static Json *view(const Json *messages) {
+    Json *from = messages->child;
+    for (Json *m = from; m; m = m->next) if (json_get(m, "summary")) from = m;
+    return from;
+}
+/* Tokens needed for the messages from there, up to and including last (NULL: all). */
+static double used(const Json *from, const Json *last) {
+    double n = BASE_TOKENS + (double)(strlen(json_str(from, "summary", "")) + strlen(json_str(from, "asked", ""))) / 2.5;
+    for (const Json *m = from; m; m = m->next) { double k = json_num(m, "tokens", 0); n = k > 0 ? k : n + guess(m); if (m == last) break; }
+    return n;
+}
 
 /* The content of a message with pictures. Only the newest few are sent; the
  * model can open an older one again with read_file. */
