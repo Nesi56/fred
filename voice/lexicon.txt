@@ -6404,3 +6404,1639 @@ eyesight AY1 S AY2 T
 eyewitness AY1 W IH1 T N AH0 S
 eyre EH1 R
 ezekiel EH1 Z IH0 K IY2 L
+fabian F EY1 B IY0 AH0 N
+fabio F AA1 B IY0 OW0
+fabulous F AE1 B Y AH0 L AH0 S
+facade F AH0 S AA1 D
+facebook F EY1 S B UH2 K
+facebook's F EY1 S B UH2 K S
+faceless F EY1 S L AH0 S
+facelift F EY1 S L IH2 F T
+facet F AE1 S AH0 T
+faceted F AE1 S AH0 T IH0 D
+facets F AE1 S AH0 T S
+facilitate F AH0 S IH1 L AH0 T EY2 T
+facilitated F AH0 S IH1 L AH0 T EY2 T IH0 D
+facilitates F AH0 S IH1 L AH0 T EY2 T S
+facilitating F AH0 S IH1 L AH0 T EY2 T IH0 NG
+facilitation F AH0 S IH2 L AH0 T EY1 SH AH0 N
+facilities F AH0 S IH1 L AH0 T IY0 Z
+facility F AH0 S IH1 L IH0 T IY0
+facsimile F AE0 K S IH1 M AH0 L IY0
+facto F AE1 K T OW0
+factored F AE1 K T ER0 D
+factories F AE1 K T ER0 IY0 Z
+factoring F AE1 K T ER0 IH0 NG
+factory F AE1 K T ER0 IY0
+faculties F AE1 K AH0 L T IY0 Z
+faculty F AE1 K AH0 L T IY0
+faggot F AE1 G AH0 T
+fahrenheit F EH1 R AH0 N HH AY2 T
+failure F EY1 L Y ER0
+failures F EY1 L Y ER0 Z
+fairbanks F EH1 R B AH0 NG K S
+fairest F EH1 R IH0 S T
+fairies F EH1 R IY0 Z
+fairness F EH1 R N AH0 S
+fairytale F EH1 R IY0 T EY2 L
+falco F AE1 L K OW0
+falcon F AE1 L K AH0 N
+falcons F AE1 L K AH0 N Z
+falklands F AO1 K L AH0 N D Z
+fallacy F AE1 L AH0 S IY0
+fallen F AA1 L AH0 N
+falling F AA1 L IH0 NG
+fallon F AE1 L AH0 N
+falsehood F AE1 L S HH UH2 D
+falsified F AO1 L S AH0 F AY2 D
+familial F AH0 M IH1 L Y AH0 L
+familiar F AH0 M IH1 L Y ER0
+familiarity F AH0 M IH2 L Y EH1 R AH0 T IY0
+families F AE1 M AH0 L IY0 Z
+family F AE1 M AH0 L IY0
+family's F AE1 M AH0 L IY0 Z
+famine F AE1 M AH0 N
+fanatic F AH0 N AE1 T IH0 K
+fanatical F AH0 N AE1 T IH0 K AH0 L
+fanatics F AH0 N AE1 T IH0 K S
+fancied F AE1 N S IY0 D
+fancies F AE1 N S IY0 Z
+fantasia F AE0 N T EY1 ZH AH0
+fantasies F AE1 N T AH0 S IY0 Z
+fantastically F AE0 N T AE1 S T IH0 K L IY0
+fantasy F AE1 N T AH0 S IY0
+fao F AW1
+faraday F AE1 R AH0 D EY2
+farah F EH1 R AH0
+faraway F AA1 R AH0 W EY1
+farewell F EH2 R W EH1 L
+farmhouse F AA1 R M HH AW2 S
+farr F AA1 R
+farrell F EH1 R IH0 L
+farrow F EH1 R OW2
+farthest F AA1 R DH AH0 S T
+fascinated F AE1 S AH0 N EY2 T AH0 D
+fascinating F AE1 S AH0 N EY2 T IH0 NG
+fascination F AE2 S AH0 N EY1 SH AH0 N
+fascism F AE1 SH IH2 Z AH0 M
+fascist F AE1 SH IH0 S T
+fascists F AE1 SH IH0 S T S
+fashion F AE1 SH AH0 N
+fashionable F AE1 SH AH0 N AH0 B AH0 L
+fashioned F AE1 SH AH0 N D
+fashions F AE1 SH AH0 N Z
+faso F AA1 S OW0
+fasten F AE1 S AH0 N
+fastened F AE1 S AH0 N D
+fastest F AE1 S T AH0 S T
+fatalities F AH0 T AE1 L IH0 T IY0 Z
+fatality F AH0 T AE1 L IH0 T IY0
+fateful F EY1 T F AH0 L
+father F AA1 DH ER0
+father's F AA1 DH ER0 Z
+fatherland F AA1 DH ER0 L AE2 N D
+fathers F AA1 DH ER0 Z
+fathom F AE1 DH AH0 M
+fatigue F AH0 T IY1 G
+fatigued F AH0 T IY1 G D
+faulkner F AO1 K N ER0
+faust F AW1 S T
+favorable F EY1 V ER0 AH0 B AH0 L
+favorably F EY1 V ER0 AH0 B L IY0
+favored F EY1 V ER0 D
+favoring F EY1 V ER0 IH0 NG
+favorite F EY1 V ER0 IH0 T
+favorites F EY1 V ER0 IH0 T S
+favour F EY1 V ER0
+favourite F EY1 V ER0 IH0 T
+favours F EY1 V ER0 Z
+fawcett F AO1 S IH0 T
+fayette F EY1 EH1 T
+fayetteville F EY1 EH2 T V IH2 L
+fbi EH1 F B IY1 AY1
+fbi's EH1 F B IY1 AY1 Z
+fcc EH2 F S IY2 S IY1
+fda EH2 F D IY2 EY1
+fe F EY1
+fearless F IH1 R L AH0 S
+feasibility F IY2 Z AH0 B IH1 L AH0 T IY0
+feasible F IY1 Z AH0 B AH0 L
+feather F EH1 DH ER0
+feathered F EH1 DH ER0 D
+feathers F EH1 DH ER0 Z
+feb F EH1 B Y AH0 W EH2 R IY0
+fecal F IY1 K AH0 L
+feces F IY1 S IY2 Z
+federalism F EH1 D ER0 AH0 L IH2 Z AH0 M
+federalist F EH1 D ER0 AH0 L IH0 S T
+federer F EH1 D ER0 ER0
+federico F EH0 D ER0 IY1 K OW0
+fedex F EH1 D EH1 K S
+fedora F IH0 D AO1 R AH0
+feinstein F AY1 N S T AY2 N
+feisty F AY1 S T IY0
+feldman F EH1 L D M AH0 N
+felicia F AH0 L IY1 SH AH0
+felicity F IH0 L IH1 S AH0 T IY0
+feline F IY1 L AY2 N
+felipe F AH0 L IY1 P
+felix F IY1 L IH0 K S
+fellas F EH1 L AH0 S
+felonies F EH1 L AH0 N IY0 Z
+fema F IY1 M AH0
+female F IY1 M EY2 L
+females F IY1 M EY2 L Z
+feminine F EH1 M AH0 N AH0 N
+femininity F EH2 M AH0 N IH1 N AH0 T IY0
+feminist F EH1 M AH0 N IH0 S T
+feminists F EH1 M AH0 N IH0 S T S
+femur F IY1 M ER0
+ferguson F ER1 G AH0 S AH0 N
+fermentation F ER2 M AH0 N T EY1 SH AH0 N
+fermented F ER0 M EH1 N T AH0 D
+fernandez F ER0 N AE1 N D EH0 Z
+fernando F ER0 N AE1 N D OW0
+ferocious F ER0 OW1 SH AH0 S
+ferrari F ER0 AA1 R IY0
+ferrell F EH1 R IH0 L
+ferrer F EH1 R ER0
+ferret F EH1 R AH0 T
+ferries F EH1 R IY0 Z
+ferris F EH1 R IH0 S
+ferry F EH1 R IY0
+fertile F ER1 T AH0 L
+fertility F ER0 T IH1 L AH0 T IY0
+fertilization F ER2 T AH0 L IH0 Z EY1 SH AH0 N
+fertilized F ER1 T AH0 L AY2 Z D
+fertilizer F ER1 T AH0 L AY2 Z ER0
+fertilizers F ER1 T AH0 L AY2 Z ER0 Z
+fervent F ER1 V AH0 N T
+festivities F EH0 S T IH1 V AH0 T IY0 Z
+fetal F IY1 T AH0 L
+fetus F IY1 T AH0 S
+fever F IY1 V ER0
+fewer F Y UW1 ER0
+fewest F Y UW1 AH0 S T
+fey F EY1
+fi F AY1
+fiance F IY0 AA1 N S EY2
+fiancee F IY0 AE1 N S IY0
+fiasco F IY0 AE1 S K OW0
+fiat F AY1 AE0 T
+fiberglass F AY1 B ER0 G L AE2 S
+fibre F AY1 B ER0
+fibres F AY1 B ER0 Z
+fibrosis F AY0 B R OW1 S AH0 S
+fibrous F AY1 B R AH0 S
+fictitious F IH0 K T IH1 SH AH0 S
+fiddling F IH1 D L IH0 NG
+fidel F IH0 D EH1 L
+fidelity F AH0 D EH1 L AH0 T IY0
+fiduciary F AH0 D UW1 SH IY0 EH2 R IY0
+fiend F IY1 N D
+fierce F IH1 R S
+fiercely F IH1 R S L IY0
+fiery F AY1 ER0 IY0
+fiesta F IY0 EH1 S T AH0
+fifa F IH1 F AA0
+fifteen F IH0 F T IY1 N
+fifteenth F IH0 F T IY1 N TH
+fifties F IH1 F T IY0 Z
+figurative F IH1 G Y ER0 AH0 T IH0 V
+figuratively F IH0 G Y UH1 R AH0 T IH0 V L IY0
+figure F IH1 G Y ER0
+figured F IH1 G Y ER0 D
+figures F IH1 G Y ER0 Z
+figurines F IH2 G Y ER0 IY1 N Z
+figuring F IH1 G Y ER0 IH0 NG
+fiji F IY1 JH IY0
+filament F IH1 L AH0 M AH0 N T
+filaments F IH1 L AH0 M AH0 N T S
+filipino F IH2 L AH0 P IY1 N OW0
+filipinos F IH2 L AH0 P IY1 N OW0 Z
+fillet F AH0 L EY1
+filtered F IH1 L T ER0 D
+filtering F IH1 L T ER0 IH0 NG
+final F AY1 N AH0 L
+finale F AH0 N AE1 L IY0
+finalist F AY1 N AH0 L IH0 S T
+finalists F AY1 N AH0 L IH0 S T S
+finalized F AY1 N AH0 L AY2 Z D
+finally F AY1 N AH0 L IY0
+finals F AY1 N AH0 L Z
+finance F AH0 N AE1 N S
+financed F IH0 N AE1 N S T
+finances F IH0 N AE1 N S IH0 Z
+financial F AH0 N AE1 N SH AH0 L
+financially F AH0 N AE1 N SH AH0 L IY0
+financials F AY2 N AE1 N SH AH0 L Z
+financier F IH2 N AH0 N S IH1 R
+financing F AH0 N AE1 N S IH0 NG
+finder F AY1 N D ER0
+finding F AY1 N D IH0 NG
+findings F AY1 N D IH0 NG Z
+findlay F IH1 N D L IY0
+finds F AY1 N D Z
+finely F AY1 N L IY0
+finesse F IH0 N EH1 S
+finest F AY1 N AH0 S T
+fingered F IH1 NG G ER0 D
+fingering F IH1 NG G ER0 IH0 NG
+finish F IH1 N IH0 SH
+finite F AY1 N AY2 T
+fiona F IY0 OW1 N AH0
+firearm F AY1 ER0 AA2 R M
+firearms F AY1 ER0 AA2 R M Z
+fireball F AY1 ER0 B AO2 L
+fired F AY1 ER0 D
+firefighter F AY1 R F AY2 T ER0
+firefighters F AY1 ER0 F AY2 T ER0 Z
+firefighting F AY1 R F AY2 T IH0 NG
+firefly F AY1 ER0 F L AY2
+firefox F AY1 ER0 F AO2 K S
+fireman F AY1 R M AH0 N
+firemen F AY1 R M AH0 N
+fireplace F AY1 ER0 P L EY2 S
+fireplaces F AY1 ER0 P L EY2 S AH0 Z
+firepower F AY1 R P AW2 ER0
+firestorm F AY1 R S T AO2 R M
+firewall F AY1 R W AA0 L
+firewood F AY1 ER0 W UH2 D
+firework F AY1 R W ER2 K
+fireworks F AY1 R W ER2 K S
+firmware F ER1 M W EH2 R
+firsthand F ER0 S T HH AE1 N D
+fischer F IH1 SH ER0
+fisheries F IH1 SH ER0 IY0 Z
+fishermen F IH1 SH ER0 M IH0 N
+fitness F IH1 T N AH0 S
+fitted F IH1 T AH0 D
+fittest F IH1 T AH0 S T
+fitz F IH1 T S
+fitzgerald F IH0 T S JH EH1 R AH0 L D
+fitzpatrick F IH2 T S P AE1 T R IH0 K
+fitzroy F IH1 T S R OY2
+fixed F IH1 K S T
+fixer F IH1 K S ER0
+fixes F IH1 K S IH0 Z
+fixing F IH1 K S IH0 NG
+flagrant F L EY1 G R AH0 N T
+flamboyant F L AE0 M B OY1 AH0 N T
+flamenco F L AH0 M EH1 NG K OW2
+flamingo F L AH0 M IH1 NG G OW0
+flanagan F L AE1 N AH0 G AH0 N
+flange F L AE1 N JH
+flattened F L AE1 T AH0 N D
+flattered F L AE1 T ER0 D
+flattering F L AE1 T ER0 IH0 NG
+flavored F L EY1 V ER0 D
+flawless F L AO1 L AH0 S
+flawlessly F L AO1 L AH0 S L IY0
+fledgling F L EH1 JH L IH0 NG
+fleming F L EH1 M IH0 NG
+fleur F L ER1
+flexibility F L EH2 K S AH0 B IH1 L AH0 T IY0
+flexible F L EH1 K S AH0 B AH0 L
+flexing F L EH1 K S IH0 NG
+flickering F L IH1 K ER0 IH0 NG
+flickr F L IH1 K ER0
+flier F L AY1 ER0
+fliers F L AY1 ER0 Z
+flimsy F L IH1 M Z IY0
+flo F L OW1
+flood F L AH1 D
+flooded F L AH1 D AH0 D
+flooding F L AH1 D IH0 NG
+floods F L AH1 D Z
+florence F L AO1 R AH0 N S
+florentine F L AO1 R AH0 N T IY2 N
+flores F L AO1 R EH2 Z
+florida's F L AO1 R IH0 D AH0 Z
+floss F L AA1 S
+flotation F L OW0 T EY1 SH AH0 N
+flour F L AW1 ER0
+flourish F L ER1 IH0 SH
+flourished F L ER1 IH0 SH T
+flourishing F L ER1 IH0 SH IH0 NG
+flower F L AW1 ER0
+flowering F L AW1 ER0 IH0 NG
+flowers F L AW1 ER0 Z
+fluctuate F L AH1 K CH AH0 W EY2 T
+fluctuating F L AH1 K CH AH0 W EY2 T IH0 NG
+fluctuations F L AH2 K CH UW0 EY1 SH AH0 N Z
+fluency F L UW1 AH0 N S IY0
+fluent F L UW1 AH0 N T
+fluorescence F L UH2 R EH1 S AH0 N S
+fluorescent F L UH2 R EH1 S AH0 N T
+fluoride F L UH1 R AY2 D
+flurry F L ER1 IY0
+flustered F L AH1 S T ER0 D
+fluttering F L AH1 T ER0 IH0 NG
+fm EH1 F EH1 M
+fob F AO1 B
+focal F OW1 K AH0 L
+focus F OW1 K AH0 S
+focused F OW1 K AH0 S T
+focuses F OW1 K AH0 S IH0 Z
+focusing F OW1 K AH0 S IH0 NG
+focussed F OW1 K AH0 S T
+foley F OW1 L IY0
+foliage F OW1 L IH0 JH
+folio F OW1 L IY2 OW0
+folk F OW1 K
+folklore F OW1 K L AO2 R
+folks F OW1 K S
+folsom F OW1 L S AH0 M
+fond F AA1 N D
+fonda F AA1 N D AH0
+fondly F AA1 N D L IY0
+fondness F AA1 N D N AH0 S
+font F AA1 N T
+fontaine F AO0 N T EY1 N
+fontana F AO0 N T AE1 N AH0
+fonts F AA1 N T S
+food F UW1 D
+foodie F UW1 D IY0
+foods F UW1 D Z
+foolishness F UW1 L IH0 SH N AH0 S
+foot F UH1 T
+footage F UH1 T IH0 JH
+football F UH1 T B AO2 L
+footed F UH1 T IH0 D
+footer F UH1 T ER0
+foothills F UH1 T HH IH2 L Z
+foothold F UH1 T HH OW2 L D
+footing F UH1 T IH0 NG
+footnote F UH1 T N OW2 T
+footnotes F UH1 T N OW2 T S
+footpath F UH1 T P AE2 TH
+footprint F UH1 T P R IH2 N T
+footprints F UH1 T P R IH2 N T S
+footsteps F UH1 T S T EH2 P S
+footwear F UH1 T W EH2 R
+footwork F UH1 T W ER2 K
+for F AO1 R
+foraging F AO1 R IH0 JH IH0 NG
+forbade F ER0 B EY1 D
+forbid F ER0 B IH1 D
+forbidding F ER0 B IH1 D IH0 NG
+forbids F ER0 B IH1 D Z
+forcibly F AO1 R S AH0 B L IY0
+fordham F AO1 R D AH0 M
+forearm F AO0 R AA1 R M
+forecast F AO1 R K AE2 S T
+forecasting F AO1 R K AE2 S T IH0 NG
+forecasts F AO0 R K AE1 S T S
+foreclosure F AO0 R K L OW1 ZH ER0
+forefathers F AO1 R F AA2 DH ER0 Z
+forefront F AO1 R F R AH2 N T
+foregoing F AO0 R G OW1 IH0 NG
+foreground F AO1 R G R AW2 N D
+forehead F AO1 R HH EH0 D
+foreign F AO1 R AH0 N
+foreigner F AO1 R AH0 N ER0
+foreigners F AO1 R AH0 N ER0 Z
+foreman F AO1 R M AH0 N
+foremost F AO1 R M OW2 S T
+forensics F ER0 EH1 N S IH0 K S
+foreplay F AO1 R P L EY2
+forerunner F AO1 R AH2 N ER0
+foresee F AO0 R S IY1
+foreseeable F AO0 R S IY1 AH0 B AH0 L
+foreseen F AO2 R S IY1 N
+foresight F AO1 R S AY2 T
+forest F AO1 R AH0 S T
+forested F AO1 R AH0 S T AH0 D
+forester F AO1 R AH0 S T ER0
+forestry F AO1 R AH0 S T R IY0
+forests F AO1 R AH0 S T S
+forever F ER0 EH1 V ER0
+forfeit F AO1 R F IH0 T
+forfeited F AO1 R F IH0 T IH0 D
+forfeiture F AO1 R F AH0 CH ER0
+forgave F ER0 G EY1 V
+forget F ER0 G EH1 T
+forgets F ER0 G EH1 T S
+forgetting F ER0 G EH1 T IH0 NG
+forgive F ER0 G IH1 V
+forgiven F ER0 G IH1 V AH0 N
+forgiveness F ER0 G IH1 V N AH0 S
+forgives F ER0 G IH1 V Z
+forgiving F ER0 G IH1 V IH0 NG
+forgo F AO0 R G OW1
+forgot F ER0 G AA1 T
+forgotten F ER0 G AA1 T AH0 N
+formaldehyde F AO0 R M AE1 L D AH0 HH AY2 D
+formalities F AO0 R M AE1 L AH0 T IY0 Z
+formality F AO0 R M AE1 L AH0 T IY0
+formations F AO0 R M EY1 SH AH0 N Z
+formative F AO1 R M AH0 T IH0 V
+formidable F AO1 R M AH0 D AH0 B AH0 L
+formula F AO1 R M Y AH0 L AH0
+formulas F AO1 R M Y AH0 L AH0 Z
+formulate F AO1 R M Y AH0 L EY2 T
+formulated F AO1 R M Y AH0 L EY2 T AH0 D
+formulating F AO1 R M Y AH0 L EY2 T IH0 NG
+formulations F AO2 R M Y UW0 L EY1 SH AH0 N Z
+forrest F AO1 R AH0 S T
+forrester F AO1 R AH0 S T ER0
+forsaken F AO0 R S EY1 K AH0 N
+forsyth F AO1 R S AY2 TH
+forthcoming F AO1 R TH K AH1 M IH0 NG
+forties F AO1 R T IY0 Z
+fortifications F AO2 R T AH0 F AH0 K EY1 SH AH0 N Z
+fortified F AO1 R T AH0 F AY2 D
+fortress F AO1 R T R AH0 S
+fortunate F AO1 R CH AH0 N AH0 T
+fortunately F AO1 R CH AH0 N AH0 T L IY0
+fortune F AO1 R CH AH0 N
+fortunes F AO1 R CH AH0 N Z
+forward F AO1 R W ER0 D
+forwarded F AO1 R W ER0 D IH0 D
+forwarding F AO1 R W ER0 D IH0 NG
+forwards F AO1 R W ER0 D Z
+fossil F AA1 S AH0 L
+fossils F AA1 S AH0 L Z
+fostered F AA1 S T ER0 D
+fostering F AA1 S T ER0 IH0 NG
+foundation's F AW0 N D EY1 SH AH0 N Z
+foundational F AW0 N D EY1 SH AH0 N AH0 L
+foundations F AW0 N D EY1 SH AH0 N Z
+fountain F AW1 N T AH0 N
+fountains F AW1 N T AH0 N Z
+fourier F UH1 R IY0 EY0
+fourteen F AO1 R T IY1 N
+fourteenth F AO1 R T IY1 N TH
+fowl F AW1 L
+fowler F AW1 L ER0
+fox's F AA1 K S AH0 Z
+foxes F AA1 K S AH0 Z
+foxx F AA1 K S
+fragile F R AE1 JH AH0 L
+fragility F R AH0 JH IH1 L AH0 T IY0
+fragment F R AE1 G M AH0 N T
+fragmentation F R AE2 G M AH0 N T EY1 SH AH0 N
+fragmented F R AE1 G M AH0 N T IH0 D
+fragments F R AE1 G M AH0 N T S
+fragrance F R EY1 G R AH0 N S
+fragrant F R EY1 G R AH0 N T
+framework F R EY1 M W ER2 K
+frameworks F R EY1 M W ER2 K S
+franc F R AE1 NG K
+frances F R AE1 N S IH0 S
+francesca F R AE0 N CH EH1 S K AH0
+francesco F R AE0 N CH EH1 S K OW0
+franciscan F R AE0 N S IH1 S K AH0 N
+francisco F R AE0 N S IH1 S K OW0
+francisco's F R AE0 N S IH1 S K OW0 Z
+franck F R AE1 NG K
+franco F R AE1 NG K OW0
+francois F R AA0 N S W AA1
+francs F R AE1 NG K S
+frankenstein F R AE1 NG K AH0 N S T AY2 N
+frantically F R AE1 N T AH0 K AH0 L IY0
+fraser F R EY1 Z ER0
+fraternal F R AH0 T ER1 N AH0 L
+fraternity F R AH0 T ER1 N AH0 T IY0
+frau F R AW1
+fraudulent F R AO1 JH AH0 L AH0 N T
+frazier F R EY1 ZH ER0
+fred F R EH1 D
+frederic F R EH1 D R IH0 K
+frederick F R EH1 D R IH0 K
+freebies F R IY1 B IY0 Z
+freedman F R IY1 D M AH0 N
+freeman F R IY1 M AH0 N
+freer F R IY1 ER0
+freestyle F R IY1 S T AY2 L
+fremont F R IY1 M AA0 N T
+frequencies F R IY1 K W AH0 N S IY0 Z
+frequency F R IY1 K W AH0 N S IY0
+frequent F R IY1 K W AH0 N T
+frequented F R IY1 K W AH0 N T IH0 D
+frequently F R IY1 K W AH0 N T L IY0
+freshman F R EH1 SH M AH0 N
+freshmen F R EH1 SH M IH0 N
+freshness F R EH1 SH N AH0 S
+freshwater F R EH1 SH W AO2 T ER0
+fresno F R EH1 Z N OW0
+freud F R OY1 D
+frey F R EY1
+freya F R EY1 AH0
+friar F R AY1 ER0
+friars F R AY1 ER0 Z
+frida F R IY1 D AH0
+friday F R AY1 D IY0
+friday's F R AY1 D IY0 Z
+fridays F R AY1 D IY0 Z
+friedman F R IY1 D M AH0 N
+friedrich F R IY1 D R IH0 K
+friend F R EH1 N D
+friend's F R EH1 N D Z
+friendliness F R EH1 N D L IY0 N IH0 S
+friendly F R EH1 N D L IY0
+friends F R EH1 N D Z
+friendship F R EH1 N D SH IH0 P
+friendships F R EH1 N D SH IH0 P S
+frigate F R IH1 G AH0 T
+frightened F R AY1 T AH0 N D
+frightening F R AY1 T AH0 N IH0 NG
+frigid F R IH1 JH AH0 D
+fringe F R IH1 N JH
+fringes F R IH1 N JH IH0 Z
+frisco F R IY1 S K OW0
+fritz F R IH1 T S
+frivolous F R IH1 V AH0 L AH0 S
+fro F R OW1
+from F R AH1 M
+frontier F R AH0 N T IH1 R
+frontiers F R AH0 N T IH1 R Z
+frontline F R AH1 N T L AY2 N
+frost F R AO1 S T
+frosted F R AO1 S T AH0 D
+frosting F R AO1 S T IH0 NG
+frosty F R AO1 S T IY0
+frown F R AW1 N
+frowned F R AW1 N D
+fructose F R AH1 K T OW2 S
+fruit F R UW1 T
+fruitful F R UW1 T F AH0 L
+fruitless F R UW1 T L AH0 S
+fruits F R UW1 T S
+fruity F R UW1 T IY0
+frustrated F R AH1 S T R EY2 T AH0 D
+frustrations F R AH0 S T R EY1 SH AH0 N Z
+fs F S
+ftp EH2 F T IY2 P IY1
+fu F UW1
+fueled F Y UW1 AH0 L D
+fueling F Y UW1 L IH0 NG
+fuelled F Y UW1 AH0 L D
+fuels F Y UW1 AH0 L Z
+fuji F UW1 JH IY0
+fukushima F UW0 K UW0 SH IY1 M AH0
+fulfil F UH0 L F IH1 L
+fulfill F UH0 L F IH1 L
+fulfilled F UH0 L F IH1 L D
+fulfilling F UH0 L F IH1 L IH0 NG
+fulfillment F UH0 L F IH1 L M AH0 N T
+fulfills F UH0 L F IH1 L Z
+full F UH1 L
+fullback F UH1 L B AE2 K
+fuller F UH1 L ER0
+fullerton F UH1 L ER0 T AH0 N
+fullest F UH1 L AH0 S T
+fullness F UH1 L N AH0 S
+fully F UH1 L IY0
+fulton F UH1 L T AH0 N
+func F AH1 NG K
+function F AH1 NG K SH AH0 N
+functional F AH1 NG K SH AH0 N AH0 L
+functionality F AH2 NG K SH AH0 N AE1 L IH0 T IY0
+functionally F AH1 NG K SH AH0 N AH0 L IY0
+functioned F AH1 NG K SH AH0 N D
+functioning F AH1 NG K SH AH0 N IH0 NG
+functions F AH1 NG K SH AH0 N Z
+fundamental F AH2 N D AH0 M EH1 N T AH0 L
+fundamentalism F AH2 N D AH0 M EH1 N T AH0 L IH2 Z AH0 M
+fundamentalist F AH2 N D AH0 M EH1 N T AH0 L IH0 S T
+fundamentally F AH2 N D AH0 M EH1 N T AH0 L IY0
+fundamentals F AH2 N D AH0 M EH1 N T AH0 L Z
+fundraising F AH1 N D R EY2 S IH0 NG
+fungi F AH1 N JH AY0
+funniest F AH1 N IY0 AH0 S T
+furious F Y UH1 R IY0 AH0 S
+furiously F Y UH1 R IY0 AH0 S L IY0
+furnace F ER1 N AH0 S
+furnaces F ER1 N AH2 S IH0 Z
+furry F ER1 IY0
+furthest F ER1 TH AH0 S T
+fuselage F Y UW1 S AH0 L AA2 JH
+futile F Y UW1 T AH0 L
+futility F Y UW0 T IH1 L AH0 T IY0
+fyi F AO1 R Y AO1 R IH2 N F ER0 M EY1 SH AH0 N
+g's JH IY1 Z
+ga G AA1
+gaal G AA1 L
+gabon G AH0 B AA1 N
+gabriel G EY1 B R IY0 AH0 L
+gabrielle G AE1 B R IY0 EH0 L
+gadgets G AE1 JH AH0 T S
+gael G EY1 L
+gaelic G EY1 L IH0 K
+gaga G AA1 G AH2
+gaia G AY1 AH0
+gainesville G EY1 N Z V IH2 L
+galactic G AH0 L AE1 K T IH0 K
+galapagos G AH0 L AA1 P AH0 G OW0 Z
+galaxies G AE1 L AH0 K S IY0 Z
+galaxy G AE1 L AH0 K S IY0
+galilee G AE1 L AH0 L IY2
+galileo G AE2 L AH0 L IY1 OW0
+gallagher G AE1 L AH0 G ER0
+gallant G AE1 L AH0 N T
+galleries G AE1 L ER0 IY0 Z
+gallery G AE1 L ER0 IY0
+galley G AE1 L IY0
+gallo G AE1 L OW0
+gallon G AE1 L AH0 N
+gallons G AE1 L AH0 N Z
+gallop G AE1 L AH0 P
+galloping G AE1 L AH0 P IH0 NG
+galloway G AE1 L OW0 W EY2
+gallows G AE1 L OW0 Z
+gallup G AE1 L AH0 P
+galore G AH0 L AO1 R
+gals G AE1 L Z
+galvanized G AE1 L V AH0 N AY2 Z D
+galveston G AE1 L V AH0 S T AH0 N
+galway G AA1 L W EY0
+gambia G AE1 M B IY0 AH0
+gambler G AE1 M B L ER0
+gamblers G AE1 M B L ER0 Z
+gameplay G EY1 M P L EY2
+gandhi G AA1 N D IY0
+ganges G AE1 N JH IY0 Z
+gao G AW1
+garage G ER0 AA1 ZH
+garages G ER0 AA1 ZH IH0 Z
+garcia G AA2 R S IY1 AH0
+gardener G AA1 R D AH0 N ER0
+gardeners G AA1 R D AH0 N ER0 Z
+gardening G AA1 R D AH0 N IH0 NG
+gardens G AA1 R D AH0 N Z
+gardiner G AA1 R D N ER0
+gareth G EH1 R IH0 TH
+garland G AA1 R L AH0 N D
+garment G AA1 R M AH0 N T
+garments G AA1 R M AH0 N T S
+garnered G AA1 R N ER0 D
+garnett G AA1 R N IH0 T
+garrett G AE1 R IH0 T
+garrison G AE1 R IH0 S AH0 N
+gas G AE1 S
+gaseous G AE1 S IY0 AH0 S
+gases G AE1 S AH0 Z
+gasoline G AE1 S AH0 L IY2 N
+gastrointestinal G AE2 S T R OW0 IH0 N T EH1 S T AH0 N AH0 L
+gateway G EY1 T W EY2
+gatorade G AE1 T ER0 EY2 D
+gauge G EY1 JH
+gauges G EY1 JH AH0 Z
+gaussian G AW1 S IY0 AH0 N
+gavin G AE1 V IH0 N
+gaza G AA1 Z AH0
+gazette G AH0 Z EH1 T
+gdp G IY1 D IY1 P IY1
+gear G IH1 R
+gearbox G IH1 R B AA2 K S
+geared G IH1 R D
+gearing G IH1 R IH0 NG
+gears G IH1 R Z
+ged G EH1 D
+geek G IY1 K
+geeks G IY1 K S
+geeky G IY1 K IY0
+geese G IY1 S
+geiger G AY1 G ER0
+gelatin JH EH1 L AH0 T AH0 N
+geller G EH1 L ER0
+gemini JH EH1 M AH0 N AY2
+gendered JH EH1 N D ER0 D
+genealogical JH IY2 N IY0 AA0 L AO1 JH IH0 K AH0 L
+genealogy JH IY2 N IY0 AA1 L AH0 JH IY0
+generalization JH EH2 N ER0 AH0 L IH0 Z EY1 SH AH0 N
+generalizations JH EH2 N ER0 AH0 L AH0 Z EY1 SH AH0 N Z
+generalized JH EH1 N ER0 AH0 L AY2 Z D
+generational JH EH2 N ER0 EY1 SH AH0 N AH0 L
+generations JH EH2 N ER0 EY1 SH AH0 N Z
+generic JH AH0 N EH1 R IH0 K
+generosity JH EH2 N ER0 AA1 S AH0 T IY0
+genesis JH EH1 N AH0 S AH0 S
+genetic JH AH0 N EH1 T IH0 K
+genetically JH AH0 N EH1 T IH0 K L IY0
+genetics JH AH0 N EH1 T IH0 K S
+geneva JH AH0 N IY1 V AH0
+genevieve JH EH1 N AH0 V IY2 V
+genie JH IY1 N IY0
+genital JH EH1 N AH0 T AH0 L
+genitalia JH EH0 N AH0 T AA1 L Y AH0
+genitals JH EH1 N AH0 T AH0 L Z
+genius JH IY1 N Y AH0 S
+geniuses JH IY1 N Y AH0 S IH0 Z
+genoa JH EH1 N OW0 AH0
+genocide JH EH1 N AH0 S AY2 D
+genome JH IY1 N OW2 M
+genomics JH IY2 N OW1 M IH0 K S
+genre ZH AA1 N R AH0
+genres ZH AA1 N R AH0 Z
+gentile JH EH1 N T AY2 L
+gentiles JH EH1 N T AY2 L Z
+gentleman JH EH1 N T AH0 L M AH0 N
+gentleman's JH EH1 N T AH0 L M AH2 N Z
+gentlemen JH EH1 N T AH0 L M IH0 N
+genuine JH EH1 N Y AH0 W AH0 N
+genuinely JH EH1 N Y AH0 W AH0 N L IY0
+genus JH IY1 N AH0 S
+geoff JH EH1 F
+geoffrey JH EH1 F R IY0
+geographic JH IY2 AH0 G R AE1 F IH0 K
+geographical JH IY2 AH0 G R AE1 F IH0 K AH0 L
+geographically JH IY2 AH0 G R AE1 F IH0 K AH0 L IY0
+geography JH IY0 AA1 G R AH0 F IY0
+geologic JH IY2 AH0 L AA1 JH IH0 K
+geological JH IY2 AH0 L AA1 JH IH0 K AH0 L
+geologist JH IY0 AA1 L AH0 JH AH0 S T
+geologists JH IY0 AA1 L AH0 JH IH0 S T S
+geology JH IY0 AA1 L AH0 JH IY0
+geometric JH IY2 AH0 M EH1 T R IH0 K
+geometry JH IY0 AA1 M AH0 T R IY0
+geophysical JH IY2 OW0 F IH1 Z AH0 K AH0 L
+geopolitical JH IY2 OW0 P AH0 L IH1 T IH0 K AH0 L
+georg G EY1 AO0 R G
+george JH AO1 R JH
+george's JH AO1 R JH AH0 Z
+georges JH AO1 R JH AH0 Z
+georgetown JH AO1 R JH T AW2 N
+georgia JH AO1 R JH AH0
+georgia's JH AO1 R JH AH0 Z
+georgian JH AO1 R JH AH0 N
+georgie JH AO1 R JH IY0
+georgina JH AO2 R JH IY1 N AH0
+geothermal JH IY2 OW0 TH ER1 M AH0 L
+gerald JH EH1 R AH0 L D
+geraldine JH EH0 R AH0 L D IY1 N
+gerard JH ER0 AA1 R D
+gerhard G ER1 HH AA2 R D
+geriatric JH EH2 R IY0 AE1 T R IH0 K
+germain JH ER0 M EY1 N
+german JH ER1 M AH0 N
+germanic JH ER0 M AE1 N IH0 K
+germans JH ER1 M AH0 N Z
+germany JH ER1 M AH0 N IY0
+germany's JH ER1 M AH0 N IY0 Z
+gerry JH EH1 R IY0
+gertrude G ER1 T R UW0 D
+gestapo G AH0 S T AA1 P OW0
+gettysburg G EH1 T IY0 Z B ER0 G
+ghana G AE1 N AH0
+ghanaian G AH0 N AY1 AH0 N
+ghostbusters G OW1 S T B AH2 S T ER0 Z
+ghostly G OW1 S T L IY0
+ghosts G OW1 S T S
+giant JH AY1 AH0 N T
+giants JH AY1 AH0 N T S
+gibberish G IH1 B ER0 IH0 SH
+gibbons G IH1 B IH0 N Z
+gibraltar JH IH0 B R AO1 L T ER0
+gifford G IH1 F ER0 D
+gigantic JH AY0 G AE1 N T IH0 K
+gigi JH IY1 JH IY0
+gilded G IH1 L D IH0 D
+giles JH AY1 L Z
+gilles ZH IY1 L
+gillespie G AH0 L EH1 S P IY0
+gillette JH IH0 L EH1 T
+gillian JH IH1 L IY0 AH0 N
+gimme G IH1 M IY0
+gin JH IH1 N
+gina JH IY1 N AH0
+ginger JH IH1 N JH ER0
+gingerbread JH IH1 N JH ER0 B R EH2 D
+ginny JH IH1 N IY0
+gino JH IY1 N OW0
+ginsburg G IH1 N Z B ER0 G
+giorgio JH AO1 R JH IY0 OW0
+giovanni JH IY2 OW0 V AA1 N IY0
+giraffe JH ER0 AE1 F
+girlfriend G ER1 L F R EH2 N D
+girlfriend's G ER1 L F R EH2 N D Z
+girlfriends G ER1 L F R EH2 N D Z
+gist JH IH1 S T
+github G IH1 T HH AH2 B
+giuliani JH UW2 L IY0 AA1 N IY0
+giuseppe JH IH0 S EH1 P IY0
+giveaway G IH1 V AH0 W EY2
+giveaways G IH1 V AH0 W EY2 Z
+glacier G L EY1 SH ER0
+glaciers G L EY1 SH ER0 Z
+gladiator G L AE1 D IY0 EY2 T ER0
+gladiators G L AE1 D IY0 EY2 T ER0 Z
+gladys G L AE1 D IH0 S
+glamorous G L AE1 M ER0 AH0 S
+glamour G L AE1 M ER0
+glaucoma G L AO0 K OW1 M AH0
+glittering G L IH1 T ER0 IH0 NG
+global G L OW1 B AH0 L
+globalization G L OW2 B AH0 L IH0 Z EY1 SH AH0 N
+globally G L OW1 B AH0 L IY0
+gloria G L AO1 R IY0 AH0
+glorified G L AO1 R AH0 F AY2 D
+glorify G L AO1 R AH0 F AY2
+glorious G L AO1 R IY0 AH0 S
+glossary G L AO1 S ER0 IY0
+glossy G L AO1 S IY0
+gloucester G L AA1 S T ER0
+glucose G L UW1 K OW2 S
+gm JH IY2 EH1 M
+gmail JH IY1 M EY2 L
+gmbh G AH0 M
+go G OW1
+goa G OW1 AH0
+goddammit G AA1 D D AE2 M IH0 T
+goddamn G AA1 D D AE2 M
+goddamned G AA1 D D AE2 M D
+goddard G AA1 D ER0 D
+goddess G AA1 D AH0 S
+goddesses G AA1 D AH0 S IH0 Z
+godfather G AA1 D F AA2 DH ER0
+godzilla G AA2 D Z IH1 L AH0
+goethe G OW1 TH
+goff G AO1 F
+gogh G OW1
+goldman G OW1 L D M AH0 N
+goliath G AH0 L AY1 AH0 TH
+gomes G OW1 M EH2 Z
+gomez G OW1 M EH0 Z
+gone G AO1 N
+gonna G AA1 N AH0
+gonzales G AA0 N Z AA1 L AH0 S
+gonzalez G AA0 N Z AA1 L AH0 Z
+gonzalo G AA0 N Z AA1 L OW0
+goodbye G UH2 D B AY1
+goodbyes G UH2 D B AY1 Z
+goodies G UH1 D IY0 Z
+goodman G UH1 D M AH0 N
+goodness G UH1 D N AH0 S
+goodwill G UH1 D W IH1 L
+goodyear G UH1 D Y IH0 R
+googling G UW1 G L IH0 NG
+goose G UW1 S
+gopro G OW1 P R OW2
+gorbachev G AO1 R B AH0 CH EH0 V
+gordon's G AO1 R D AH0 N Z
+gorgeous G AO1 R JH AH0 S
+gorilla G ER0 IH1 L AH0
+gorillas G ER0 IH1 L AH0 Z
+gorman G AO1 R M AH0 N
+gospels G AA1 S P AH0 L Z
+gossip G AA1 S AH0 P
+gotham G AA1 TH AH0 M
+gothenburg G OW1 T AH0 N B ER0 G
+goto G OW1 T UW2
+gough G AO1 F
+gould G UW1 L D
+goulding G UW1 L D IH0 NG
+gourmet G UH1 R M EY2
+gove G OW1 V
+governance G AH1 V ER0 N AH0 N S
+government G AH1 V ER0 M AH0 N T
+government's G AH1 V ER0 M AH0 N T S
+governmental G AH1 V ER0 M EH2 N T AH0 L
+governments G AH1 V ER0 M AH0 N T S
+governorship G AH1 V ER0 N ER0 SH IH2 P
+gower G AW1 ER0
+gown G AW1 N
+gowns G AW1 N Z
+gps G IY1 P IY0 EH1 S
+graceful G R EY1 S F AH0 L
+gracefully G R EY1 S F AH0 L IY0
+gradient G R EY1 D IY0 AH0 N T
+gradients G R EY1 D IY0 AH0 N T S
+gradual G R AE1 JH UW0 AH0 L
+gradually G R AE1 JH UW0 AH0 L IY0
+graduate G R AE1 JH AH0 W AH0 T
+graduated G R AE1 JH UW0 EY2 T IH0 D
+graduates G R AE1 JH AH0 W AH0 T S
+graduating G R AE1 JH AH0 W EY2 T IH0 NG
+graduation G R AE2 JH UW0 EY1 SH AH0 N
+graeme G R EY1 M
+graffiti G R AH0 F IY1 T IY0
+graham G R EY1 AH0 M
+grammatical G R AH0 M AE1 T AH0 K AH0 L
+grammys G R AE1 M IY0 Z
+granada G R AH0 N AA1 D AH0
+grandchildren G R AE1 N CH IH2 L D R AH0 N
+grandeur G R AE0 N D UW1 R
+grandfather G R AE1 N D F AA2 DH ER0
+grandfather's G R AE1 N D F AA2 DH ER0 Z
+grandiose G R AE2 N D IY0 OW1 S
+grandma G R AE1 N D M AA0
+grandma's G R AE1 N D M AA2 Z
+grandpa G R AE1 N D P AA2
+grandparents G R AE1 N D P EH2 R AH0 N T S
+granite G R AE1 N AH0 T
+granola G R AH0 N OW1 L AH0
+grantham G R AE1 N TH AH0 M
+granular G R AE1 N Y AH0 L ER0
+grapefruit G R EY1 P F R UW2 T
+graphically G R AE1 F IH0 K L IY0
+gras G R AE1 S
+grasshopper G R AE1 S HH AA2 P ER0
+grassroots G R AE1 S R UW1 T S
+grateful G R EY1 T F AH0 L
+gratification G R AE2 T AH0 F AH0 K EY1 SH AH0 N
+gratifying G R AE1 T AH0 F AY2 IH0 NG
+gratis G R AE1 T AH0 S
+gratitude G R AE1 T AH0 T UW2 D
+gratuitous G R AH0 T UW1 AH0 T AH0 S
+gravel G R AE1 V AH0 L
+gravely G R EY1 V L IY0
+graveyard G R EY1 V Y AA2 R D
+gravitational G R AE2 V IH0 T EY1 SH AH0 N AH0 L
+grayson G R EY1 S AH0 N
+grease G R IY1 S
+greasy G R IY1 S IY0
+greatest G R EY1 T AH0 S T
+greatness G R EY1 T N AH0 S
+greenhouse G R IY1 N HH AW2 S
+greensboro G R IY1 N Z B ER0 R OW0
+greer G R IH1 R
+gregory G R EH1 G ER0 IY0
+grenada G R IH0 N EY1 D AH0
+grenade G R AH0 N EY1 D
+grenades G R AH0 N EY1 D Z
+greta G R IY1 T AH0
+grey G R EY1
+grey's G R EY1 Z
+greyhound G R EY1 HH AW2 N D
+grievance G R IY1 V AH0 N S
+grievances G R IY1 V AH0 N S AH0 Z
+grinder G R AY1 N D ER0
+grinding G R AY1 N D IH0 NG
+grizzlies G R IH1 Z L IY0 Z
+groceries G R OW1 S ER0 IY0 Z
+grocery G R OW1 S ER0 IY0
+gross G R OW1 S
+grossed G R OW1 S T
+grossing G R OW1 S IH0 NG
+grossly G R OW1 S L IY0
+grossman G R OW1 S M AH0 N
+grosvenor G R OW1 V N ER0
+grotesque G R OW0 T EH1 S K
+groundbreaking G R AW1 N D B R EY2 K IH0 NG
+grouse G R AW1 S
+grove G R OW1 V
+grover G R OW1 V ER0
+groves G R OW1 V Z
+growl G R AW1 L
+growling G R OW1 L IH0 NG
+grueling G R UW1 IH0 L IH0 NG
+gruesome G R UW1 S AH0 M
+grunge G R AH1 N JH
+gu G UW1
+guadalupe G W AA2 D AH0 L UW1 P
+guam G W AA1 M
+guangdong G W AE1 NG D AO1 NG
+guangzhou G W AE1 NG Z UW2
+guantanamo G W AA2 N T AA1 N AH0 M OW2
+guarantee G EH2 R AH0 N T IY1
+guaranteed G EH2 R AH0 N T IY1 D
+guaranteeing G EH2 R AH0 N T IY1 IH0 NG
+guarantees G EH2 R AH0 N T IY1 Z
+guardian G AA1 R D IY0 AH0 N
+guardians G AA1 R D IY0 AH0 N Z
+guardianship G AA1 R D IY0 AH0 N SH IH0 P
+guardiola G AA0 R D IY0 OW1 L AH0
+guatemala G W AA2 T AH0 M AA1 L AH0
+guatemalan G W AA2 T AH0 M AA1 L AH0 N
+gubernatorial G UW0 B ER2 N AH0 T AO1 R IY2 AH0 L
+gucci G UW1 CH IY0
+guernsey G ER1 N Z IY0
+guerra G W EH1 R AH0
+guerrero G ER0 EH1 R OW0
+guerrilla G ER0 IH1 L AH0
+guerrillas G ER0 IH1 L AH0 Z
+guggenheim G UW1 G AH0 N HH AY2 M
+guiana G IY0 AA1 N AH0
+guidance G AY1 D AH0 N S
+guidebook G AY1 D B UH2 K
+guideline G AY1 D L AY2 N
+guidelines G AY1 D L AY2 N Z
+guido G W IY1 D OW0
+guild G IH1 L D
+guilds G IH1 L D Z
+guillaume G IH2 L AW1 M
+guillermo G W IH0 L Y EH1 R M OW0
+guillotine G IH1 L AH0 T IY2 N
+guinea G IH1 N IY0
+guineas G IH1 N IY0 Z
+guinness G IH1 N AH0 S
+guitar G IH0 T AA1 R
+guitarist G IH2 T AA1 R IH0 S T
+guitars G IH0 T AA1 R Z
+gujarat G Y UW2 JH ER0 AE1 T
+gullible G AH1 L AH0 B AH0 L
+gunman G AH1 N M AH0 N
+gunmen G AH1 N M EH2 N
+gunther G AH1 N TH ER0
+gupta G UH1 P T AH0
+guru G UW1 R UW2
+gurus G UW1 R UW2 Z
+gustav G UH1 S T AA0 F
+gustavo G AH0 S T AA1 V OW0
+gusto G AH1 S T OW2
+gutierrez G UW0 T Y EH1 R EH0 Z
+gutted G AH1 T IH0 D
+guyana G AY2 AA1 N AH0
+guzman G AH1 Z M AH0 N
+gymnasium JH IH0 M N EY1 Z IY0 AH0 M
+gymnast JH IH1 M N AH0 S T
+gymnastics JH IH0 M N AE1 S T IH0 K S
+gypsies JH IH1 P S IY0 Z
+gzip JH IY1 Z IH2 P
+ha HH AA1
+haas HH AA1 S
+habit HH AE1 B AH0 T
+habitable HH AE1 B AH0 T AH0 B AH0 L
+habitat HH AE1 B AH0 T AE2 T
+habitation HH AE2 B AH0 T EY1 SH AH0 N
+habitats HH AE1 B AH0 T AE2 T S
+habits HH AE1 B AH0 T S
+habitual HH AH0 B IH1 CH UW0 AH0 L
+hackett HH AE1 K IH0 T
+had HH AE1 D
+hadn't HH AE1 D AH0 N T
+hagen HH EY1 G AH0 N
+haggard HH AE1 G ER0 D
+hah HH AA1
+hahn HH AA1 N
+haiku HH AY1 K UW0
+hairline HH EH1 R L AY2 N
+hairstyle HH EH1 R S T AY2 L
+haitian HH EY1 SH AH0 N
+hajj HH AE1 JH
+half HH AE1 F
+halfback HH AE1 F B AE2 K
+halftime HH AE1 F T AY2 M
+halfway HH AE1 F W EY1
+halle HH AE1 L
+hallelujah HH AE2 L AH0 L UW1 Y AH0
+hallmark HH AA1 L M AA2 R K
+hallowed HH AE1 L OW0 D
+halloween HH AE2 L AH0 W IY1 N
+hallucinations HH AH0 L UW2 S AH0 N EY1 SH AH0 N Z
+hallways HH AO1 L W EY2 Z
+halsey HH AE1 L S IY0
+halved HH AE1 V D
+halves HH AE1 V Z
+hamas HH AA2 M AA1 S
+hamburger HH AE1 M B ER0 G ER0
+hamburgers HH AE1 M B ER0 G ER0 Z
+hamid HH AH0 M IY1 D
+hamilton HH AE1 M AH0 L T AH0 N
+hamilton's HH AE1 M AH0 L T AH0 N Z
+hamish HH AE1 M IH0 SH
+hamlets HH AE1 M L AH0 T S
+hammered HH AE1 M ER0 D
+hammering HH AE1 M ER0 IH0 NG
+hammock HH AE1 M AH0 K
+hammond HH AE1 M AH0 N D
+hampered HH AE1 M P ER0 D
+hampshire HH AE1 M P SH ER0
+hana HH AE1 N AH0
+handedly HH AE1 N D IH0 D L IY0
+handful HH AE1 N D F UH2 L
+handheld HH AE1 N D HH EH1 L D
+handicap HH AE1 N D IY0 K AE2 P
+handicapped HH AE1 N D IY0 K AE2 P T
+handkerchief HH AE1 NG K ER0 CH IH0 F
+handmade HH AE1 N D M EY1 D
+handover HH AE1 N D OW0 V ER0
+handset HH AE1 N D S EH2 T
+handsome HH AE1 N S AH0 M
+hangar HH AE1 NG ER0
+hanged HH AE1 NG D
+hanger HH AE1 NG ER0
+hangers HH AE1 NG ER0 Z
+hanging HH AE1 NG IH0 NG
+hangout HH AE1 NG AW2 T
+hangover HH AE1 NG OW2 V ER0
+hannah HH AE1 N AH0
+hanoi HH AE1 N OY0
+hanover HH AE1 N OW0 V ER0
+hao HH AW1
+happened HH AE1 P AH0 N D
+happening HH AE1 P AH0 N IH0 NG
+happenings HH AE1 P AH0 N IH0 NG Z
+happens HH AE1 P AH0 N Z
+happiest HH AE1 P IY0 AH0 S T
+happily HH AE1 P AH0 L IY0
+happiness HH AE1 P IY0 N AH0 S
+harass HH ER0 AE1 S
+harassed HH ER0 AE1 S T
+harassing HH ER0 AE1 S IH0 NG
+harassment HH ER0 AE1 S M AH0 N T
+harbour HH AA1 R B ER0
+hardcore HH AA1 R D K AO1 R
+hardened HH AA1 R D AH0 N D
+hardening HH AA1 R D AH0 N IH0 NG
+hardest HH AA1 R D AH0 S T
+hardline HH AA1 R D L AY2 N
+hardness HH AA1 R D N AH0 S
+hardware HH AA1 R D W EH2 R
+harem HH EH1 R AH0 M
+hari HH AA1 R IY0
+harlan HH AA1 R L AH0 N
+harlem HH AA1 R L AH0 M
+harman HH AA1 R M AH0 N
+harmless HH AA1 R M L AH0 S
+harmonica HH AA0 R M AA1 N IH0 K AH0
+harmonies HH AA1 R M AH0 N IY0 Z
+harmonious HH AA0 R M OW1 N IY0 AH0 S
+harmony HH AA1 R M AH0 N IY0
+harness HH AA1 R N AH0 S
+harold HH EH1 R AH0 L D
+harriet HH EH1 R IY0 AH0 T
+harrington HH EH1 R IH0 NG T AH0 N
+harris HH EH1 R IH0 S
+harrison HH EH1 R IH0 S AH0 N
+harrowing HH EH1 R OW0 IH0 NG
+harry HH EH1 R IY0
+harry's HH EH1 R IY0 Z
+hartford HH AA1 R T F ER0 D
+hartman HH AA1 R T M AH0 N
+harvard HH AA1 R V ER0 D
+harvest HH AA1 R V AH0 S T
+harvested HH AA1 R V AH0 S T IH0 D
+harvesting HH AA1 R V AH0 S T IH0 NG
+haryana HH EH0 R Y AA1 N AH0
+has HH AE1 Z
+hasan HH EY1 Z AH0 N
+hasbro HH AE1 Z B R OW0
+haskell HH AE1 S K AH0 L
+hasn't HH AE1 Z AH0 N T
+hassan HH AH0 S AA1 N
+haste HH EY1 S T
+hasten HH EY1 S AH0 N
+hastily HH EY1 S T AH0 L IY0
+hastings HH EY1 S T IH0 NG Z
+hasty HH EY1 S T IY0
+hateful HH EY1 T F AH0 L
+hatred HH EY1 T R AH0 D
+hauser HH AW1 Z ER0
+haute HH OW1 T
+havana HH AH0 V AE1 N AH0
+have HH AE1 V
+haven HH EY1 V AH0 N
+haven't HH AE1 V AH0 N T
+havens HH EY1 V AH0 N Z
+havoc HH AE1 V AH0 K
+hawaii HH AH0 W AY1 IY2
+hawaiian HH AH0 W AY1 AH0 N
+hawkeye HH AO1 K AY2
+hayward HH EY1 W ER0 D
+hazard HH AE1 Z ER0 D
+hazardous HH AE1 Z ER0 D AH0 S
+hazards HH AE1 Z ER0 D Z
+hbo EY1 CH B IY0 OW1
+he HH IY1
+he'd HH IY1 D
+he'll HH IY1 L
+he's HH IY1 Z
+headache HH EH1 D EY2 K
+headaches HH EH1 D EY2 K S
+headed HH EH1 D AH0 D
+headless HH EH1 D L AH0 S
+headline HH EH1 D L AY2 N
+headlined HH EH1 D L AY2 N D
+headliner HH EH1 D L AY2 N ER0
+headlines HH EH1 D L AY2 N Z
+headlining HH EH1 D L AY2 N IH0 NG
+headmaster HH EH1 D M AE1 S T ER0
+headquartered HH EH1 D K AO2 R T ER0 D
+headset HH EH1 D S EH2 T
+health HH EH1 L TH
+healthcare HH EH1 L TH K EH2 R
+healthier HH EH1 L TH IY0 ER0
+healthiest HH EH1 L TH IY0 IH0 S T
+healthy HH EH1 L TH IY0
+hear HH IY1 R
+heard HH ER1 D
+hearing HH IY1 R IH0 NG
+hearings HH IY1 R IH0 NG Z
+hears HH IY1 R Z
+hearsay HH IY1 R S EY2
+hearst HH ER1 S T
+heart HH AA1 R T
+heart's HH AA1 R T S
+heartache HH AA1 R T EY2 K
+heartbeat HH AA1 R T B IY2 T
+heartbreak HH AA1 R T B R EY2 K
+heartbreaking HH AA1 R T B R EY2 K IH0 NG
+heartbroken HH AA1 R T B R OW2 K AH0 N
+hearted HH AA1 R T AH0 D
+heartfelt HH AA1 R T F EH2 L T
+hearth HH AA1 R TH
+heartland HH AA1 R T L AE2 N D
+heartless HH AA1 R T L AH0 S
+hearts HH AA1 R T S
+heartwarming HH AA1 R T W AO2 R M IH0 NG
+hearty HH AA1 R T IY0
+heathen HH IY1 DH AH0 N
+heather HH EH1 DH ER0
+heaven HH EH1 V AH0 N
+heaven's HH EH1 V AH0 N Z
+heavenly HH EH1 V AH0 N L IY0
+heavens HH EH1 V AH0 N Z
+heavier HH EH1 V IY0 ER0
+heaviest HH EH1 V IY0 AH0 S T
+heavily HH EH1 V AH0 L IY0
+heavy HH EH1 V IY0
+heavyweight HH EH1 V IY0 W EY2 T
+hebrew HH IY1 B R UW0
+hebrews HH IY1 B R UW0 Z
+hectare HH EH1 K T AA2 R
+hectares HH EH1 K T AA2 R Z
+hedgehog HH EH1 JH HH AA2 G
+hegemony HH IY0 JH EH1 M AH0 N IY0
+heidelberg HH AY1 D AH0 L B ER0 G
+heidi HH AY1 D IY0
+height HH AY1 T
+heightened HH AY1 T AH0 N D
+heights HH AY1 T S
+heineken HH AY1 N AH0 K AH0 N
+heinous HH EY1 N AH0 S
+heinrich HH AY1 N R IH0 K
+heinz HH AY1 N Z
+heir EH1 R
+heiress EH1 R AH0 S
+heirloom EH1 R L UW2 M
+heirs EH1 R Z
+heisman HH AY1 S M AH0 N
+heist HH AY1 S T
+helena HH EH1 L AH0 N AH0
+helene HH AH0 L IY1 N
+helens HH EH1 L AH0 N Z
+helium HH IY1 L IY0 AH0 M
+helix HH IY1 L IH0 K S
+hello HH AH0 L OW1
+helmets HH EH1 L M AH0 T S
+helpless HH EH1 L P L AH0 S
+hemisphere HH EH1 M IH0 S F IH2 R
+hemoglobin HH IY2 M AH0 G L OW1 B AH0 N
+hemorrhage HH EH1 M ER0 IH0 JH
+henceforth HH EH1 N S F AO1 R TH
+hennessy HH EH1 N AH0 S IY0
+henrietta HH EH2 N R IY0 EH1 T AH0
+henry's HH EH1 N R IY0 Z
+hepatic HH AH0 P AE1 T IH0 K
+hepatitis HH EH2 P AH0 T AY1 T AH0 S
+hera HH IH1 R AH0
+herald HH EH1 R AH0 L D
+heralded HH EH1 R AH0 L D IH0 D
+herbs ER1 B Z
+hercules HH ER1 K Y AH0 L IY2 Z
+here's HH IH1 R Z
+hereafter HH IH0 R AE1 F T ER0
+hereby HH IH0 R B AY1
+hereditary HH ER0 EH1 D AH0 T EH2 R IY0
+hereford HH EH1 R AH0 F ER0 D
+herein HH IH0 R IH1 N
+heresy HH EH1 R AH0 S IY0
+heretic HH EH1 R AH0 T IH0 K
+heretics HH EH1 R AH0 T IH0 K S
+herman HH ER1 M AH0 N
+hermann HH ER1 M AH0 N
+hermes HH ER1 M IY0 Z
+hermione HH ER0 M IY0 OW1 N IY0
+hermit HH ER1 M AH0 T
+hermitage HH ER1 M AH0 T AH0 JH
+hernandez HH ER0 N AE1 N D EH0 Z
+hernia HH ER1 N IY0 AH0
+hero HH IH1 R OW0
+hero's HH IH1 R OW0 Z
+herod HH EH1 R AH0 D
+heroes HH IH1 R OW0 Z
+heroic HH IH0 R OW1 IH0 K
+heroin HH EH1 R OW0 AH0 N
+heroine HH EH1 R OW0 AH0 N
+heroines HH EH1 R OW2 AH0 N Z
+heroism HH EH1 R OW0 IH2 Z AH0 M
+herpes HH ER1 P IY0 Z
+herr HH EH1 R
+herrera HH ER0 EH1 R AH0
+herring HH EH1 R IH0 NG
+herself HH ER0 S EH1 L F
+hertz HH EH1 R T S
+herzegovina HH EH2 R T S AH0 G OW0 V IY1 N AH0
+hesitant HH EH1 Z IH0 T AH0 N T
+hesitate HH EH1 Z AH0 T EY2 T
+hesitation HH EH2 Z AH0 T EY1 SH AH0 N
+heterogeneous HH EH2 T ER0 AH0 JH IY1 N Y AH0 S
+heterosexual HH EH2 T ER0 OW0 S EH1 K SH AH0 W AH0 L
+hewlett HH Y UW1 L IH0 T
+hexagonal HH EH0 K S AE1 G AH0 N AH0 L
+hey HH EY1
+heyday HH EY1 D EY2
+heyman HH EY1 M AH0 N
+heywood HH EY1 W UH2 D
+hezbollah HH EH1 Z B AA0 L AH2
+hi HH AY1
+hiatus HH AY0 EY1 T AH0 S
+hibernation HH AY2 B ER0 N EY1 SH AH0 N
+hickory HH IH1 K ER0 IY0
+hideout HH AY1 D AW2 T
+hierarchical HH AY2 R AA1 R K AH0 K AH0 L
+hierarchies HH AY1 R AA2 R K IY0 Z
+hierarchy HH AY1 ER0 AA2 R K IY0
+highest HH AY1 AH0 S T
+highland HH AY1 L AH0 N D
+highlands HH AY1 L AH0 N D Z
+highness HH AY1 N AH0 S
+highs HH AY1 Z
+highschool HH AY1 S K UW2 L
+highways HH AY1 W EY2 Z
+hijack HH AY1 JH AE2 K
+hijacked HH AY1 JH AE2 K T
+hijacking HH AY1 JH AE2 K IH0 NG
+hilarious HH IH0 L EH1 R IY0 AH0 S
+hilariously HH IH0 L EH1 R IY0 AH0 S L IY0
+hilary HH IH1 L ER0 IY0
+hilda HH IH1 L D AH0
+hillary HH IH1 L ER0 IY0
+hillary's HH IH1 L ER0 IY0 Z
+hillsborough HH IH1 L Z B ER0 OW0
+him HH IH1 M
+himalayan HH IH2 M AH0 L EY1 AH0 N
+himalayas HH IH2 M AH0 L AY1 AH0 S
+himself HH IH0 M S EH1 L F
+hindered HH IH1 N D ER0 D
+hindering HH IH1 N D ER0 IH0 NG
+hindrance HH IH1 N D R AH0 N S
+hindsight HH AY1 N D S AY2 T
+hinduism HH IH1 N JH UW0 IH2 Z AH0 M
+hindus HH IH1 N D UW2 Z
+hindustan HH IH1 N D UW0 S T AE2 N
+hinge HH IH1 N JH
+hinged HH IH1 N JH D
+hinges HH IH1 N JH IH0 Z
+hippies HH IH1 P IY0 Z
+hippocampus HH IH2 P OW0 K AE1 M P AH0 S
+hiram HH AY1 R AH0 M
+hired HH AY1 ER0 D
+hiro HH IH1 R OW0
+hiroshi HH IH0 R OW1 SH IY0
+hiroshima HH IH2 R OW0 SH IY1 M AH0
+hirsch HH ER1 SH
+hispanic HH IH0 S P AE1 N IH0 K
+hispanics HH IH0 S P AE1 N IH0 K S
+historian HH IH0 S T AO1 R IY0 AH0 N
+historians HH IH0 S T AO1 R IY0 AH0 N Z
+historical HH IH0 S T AO1 R IH0 K AH0 L
+historically HH IH0 S T AO1 R IH0 K AH0 L IY0
+histories HH IH1 S T ER0 IY0 Z
+history HH IH1 S T ER0 IY0
+hitachi HH IH0 T AA1 CH IY0
+hitherto HH IH1 DH ER2 T UW1
+hitler HH IH1 T L ER0
+hitler's HH IH1 T L ER0 Z
+hiv EY1 CH AY1 V IY1
+hm HH M
+hmm HH M
+hmmm HH M
+ho HH OW1
+hoard HH AO1 R D
+hoarding HH AO1 R D IH0 NG
+hobart HH OW1 B AA2 R T
+hobbies HH AA1 B IY0 Z
+hobo HH OW1 B OW0
+hoboken HH OW1 B OW0 K AH0 N
+hodgson HH AA1 JH S AH0 N
+hof HH AA1 F
+hoffman HH AO1 F M AH0 N
+hogan HH OW1 G AA2 N
+hola HH OW1 L AH0
+holidays HH AA1 L AH0 D EY2 Z
+holiness HH OW1 L IY0 N AH0 S
+holistic HH OW0 L IH1 S T IH0 K
+holland HH AA1 L AH0 N D
+holloway HH AA1 L OW0 W EY2
+hollywood HH AA1 L IY0 W UH2 D
+hollywood's HH AA1 L IY0 W UH2 D Z
+holman HH AA1 L M AH0 N
+holmes HH OW1 M Z
+holocaust HH AA1 L AH0 K AO2 S T
+hologram HH AA1 L AH0 G R AE2 M
+holographic HH AA2 L AH0 G R AE1 F IH0 K
+holster HH OW1 L S T ER0
+holt HH OW1 L T
+holy HH OW1 L IY0
+homage AA1 M AH0 JH
+homecoming HH OW1 M K AH2 M IH0 NG
+homegrown HH OW1 M G R OW1 N
+homeland HH OW1 M L AE2 N D
+homeless HH OW1 M L AH0 S
+homelessness HH OW1 M L AH0 S N AH0 S
+homemade HH OW1 M M EY1 D
+homeowner HH OW1 M OW2 N ER0
+homeowners HH OW1 M OW2 N ER0 Z
+homepage HH OW1 M P EY2 JH
+homesick HH OW1 M S IH2 K
+homestead HH OW1 M S T EH2 D
+hometown HH OW1 M T AW2 N
+homework HH OW1 M W ER2 K
+homicide HH AA1 M AH0 S AY2 D
+homicides HH AA1 M AH0 S AY2 D Z
+homo HH OW1 M OW0
+homogeneous HH OW2 M AH0 JH IY1 N IY0 AH0 S
+homophobia HH OW2 M AH0 F OW1 B IY0 AH0
+homophobic HH OW2 M AH0 F OW1 B IH0 K
+homosexual HH OW2 M OW0 S EH1 K SH AH2 W AH0 L
+homosexuality HH OW2 M OW0 S EH2 K SH UW0 AE1 L AH0 T IY2
+homosexuals HH OW2 M OW0 S EH1 K SH UW2 AH0 L Z
+honda HH AO1 N D AH0
+honduras HH AA0 N D UH1 R AH0 S
+honest AA1 N AH0 S T
+honestly AA1 N AH0 S T L IY0
+honesty AA1 N AH0 S T IY0
+honeycomb HH AH1 N IY0 K OW2 M
+honk HH AA1 NG K
+honolulu HH AA2 N AH0 L UW1 L UW0
+honor AA1 N ER0
+honorable AA1 N ER0 AH0 B AH0 L
+honorary AA1 N ER0 EH2 R IY0
+honored AA1 N ER0 D
+honoring AA1 N ER0 IH0 NG
+honors AA1 N ER0 Z
+honour AA1 N ER0
+honourable AA1 N ER0 AH0 B AH0 L
+honoured AA1 N ER0 D
+hooded HH UH1 D IH0 D
+hooligans HH UW1 L IH0 G AH0 N Z
+hooray HH UH0 R EY1
+hopeful HH OW1 P F AH0 L
+hopefully HH OW1 P F AH0 L IY0
+hopeless HH OW1 P L AH0 S
+hopelessly HH OW1 P L AH0 S L IY0
+hopelessness HH OW1 P L AH0 S N AH0 S
+horace HH AO1 R AH0 S
+horatio HH ER0 EY1 SH OW0
+horizon HH ER0 AY1 Z AH0 N
+horizons HH ER0 AY1 Z AH0 N Z
+horizontal HH AO2 R AH0 Z AA1 N T AH0 L
+horizontally HH AO2 R IH0 Z AA1 N T AH0 L IY0
+hormonal HH AO1 R M OW2 N AH0 L
+hornet HH AO1 R N IH0 T
+hornets HH AO1 R N AH0 T S
+horoscope HH AO1 R AH0 S K OW2 P
+horowitz HH AO1 R OW0 IH0 T S
+horrendous HH AO2 R EH1 N D AH0 S
+horrible HH AO1 R AH0 B AH0 L
+horribly HH AO1 R AH0 B L IY0
+horrid HH AO1 R AH0 D
+horrific HH AO0 R IH1 F IH0 K
+horrified HH AO1 R AH0 F AY2 D
+horrifying HH AO1 R AH0 F AY2 IH0 NG
+horror HH AO1 R ER0
+horrors HH AO1 R ER0 Z
+horse's HH AO1 R S AH0 Z
+horseback HH AO1 R S B AE2 K
+horseman HH AO1 R S M AH0 N
+horsemen HH AO1 R S M AH0 N
+horsepower HH AO1 R S P AW2 ER0
+horseshoe HH AO1 R S SH UW2
+horticultural HH AO2 R T AH0 K AH1 L CH ER0 AH0 L
+hospice HH AA1 S P AH0 S
+hospitable HH AA1 S P IH1 T AH0 B AH0 L
+hospitality HH AA2 S P AH0 T AE1 L AH0 T IY0
+hospitalization HH AA2 S P IH0 T AH0 L AH0 Z EY1 SH AH0 N
+hospitalized HH AA1 S P IH0 T AH0 L AY2 Z D
+hostages HH AA1 S T AH0 JH AH0 Z
+hosted HH OW1 S T IH0 D
+hostels HH AA1 S T AH0 L Z
+hostess HH OW1 S T AH0 S
+hostile HH AA1 S T AH0 L
+hostilities HH AA0 S T IH1 L AH0 T IY0 Z
+hostility HH AA0 S T IH1 L AH0 T IY0
+hosting HH OW1 S T IH0 NG
+hostname HH OW1 S T N EY2 M
+hosts HH OW1 S T S
+hotel HH OW0 T EH1 L
+hotel's HH OW0 T EH1 L Z
+hotels HH OW0 T EH1 L Z
+hotline HH AA1 T L AY2 N
+hottest HH AA1 T AH0 S T
+hou HH UW1
+hourly AW1 R L IY0
+house HH AW1 S
+house's HH AW1 S IH0 Z
+household HH AW1 S HH OW2 L D
+householder HH AW1 S HH OW2 L D ER0
+households HH AW1 S HH OW2 L D Z
+housekeeper HH AW1 S K IY2 P ER0
+housekeeping HH AW1 S K IY2 P IH0 NG
+houses HH AW1 S AH0 Z
+housewife HH AW1 S W AY2 F
+housewives HH AW1 S W AY2 V Z
+housework HH AW1 S W ER2 K
+houston HH Y UW1 S T AH0 N
+houston's HH Y UW1 S T AH0 N Z
+hove HH OW1 V
+hovering HH AH1 V ER0 IH0 NG
+howard HH AW1 ER0 D
+howard's HH AW1 ER0 D Z
+howell HH AW1 AH0 L
+however HH AW2 EH1 V ER0
+howling HH AW1 L IH0 NG
+hp EY1 CH P IY1
+hr EY1 CH AA1 R
+hsbc EY1 CH EH1 S B IY1 S IY1
+hsu SH UW1
+html EY2 CH T IY2 EH2 M EH1 L
+http EY2 CH T IY2 T IY2 P IY1
+hu HH UW1
+hua HH UW1 AH0
+huang HH W AE1 NG
+hubbard HH AH1 B ER0 D
+hubris HH Y UW1 B R AH0 S
+hugh HH Y UW1
+hughes HH Y UW1 Z
+hui HH UW1 IH0
+hula HH UW1 L AH0
+hulu HH UW1 L UW2
+human HH Y UW1 M AH0 N
+humane HH Y UW0 M EY1 N
+humanism HH Y UW1 M AH0 N IH2 Z AH0 M
+humanist HH Y UW1 M AH0 N IH0 S T
+humanitarian HH Y UW2 M AE2 N AH0 T EH1 R IY0 AH0 N
+humanities HH Y UW0 M AE1 N IH0 T IY0 Z
+humanity HH Y UW0 M AE1 N IH0 T IY0
+humanity's HH Y UW0 M AE1 N IH0 T IY0 Z
+humankind HH Y UW1 M AH0 N K AY2 N D
+humanly HH Y UW1 M AH0 N L IY0
+humanoid HH Y UW1 M AH0 N OY2 D
+humans HH Y UW1 M AH0 N Z
+humboldt HH AH1 M B OW2 L T
+humidity HH Y UW0 M IH1 D AH0 T IY0
+humiliate HH Y UW0 M IH1 L IY0 EY2 T
+humiliated HH Y UW0 M IH1 L IY0 EY2 T IH0 D
+humiliating HH Y UW0 M IH1 L IY0 EY2 T IH0 NG
+humiliation HH Y UW0 M IH2 L IY0 EY1 SH AH0 N
+humility HH Y UW0 M IH1 L IH0 T IY0
+hummus HH UH1 M AH0 S
+humorous HH Y UW1 M ER0 AH0 S
+humour HH Y UW1 M ER0
+humphreys HH AH1 M F R IY0 Z
+hundred HH AH1 N D R AH0 D
+hundreds HH AH1 N D R AH0 D Z
+hungarian HH AH0 NG G EH1 R IY0 AH0 N
+hungarians HH AH0 NG G EH1 R IY0 AH0 N Z
+hungary HH AH1 NG G ER0 IY0
+huntsman HH AH1 N T S M AH0 N
+hurled HH ER1 L D
+hurling HH ER1 L IH0 NG
+huron HH Y UW1 R AA2 N
+hurrah HH UH0 R AA1
+hurricane HH ER1 AH0 K EY2 N
+hurricanes HH ER1 AH0 K EY2 N Z
+hurried HH ER1 IY0 D
+hurry HH ER1 IY0
+husband HH AH1 Z B AH0 N D
+husband's HH AH1 Z B AH0 N D Z
+husbandry HH AH1 Z B AH0 N D R IY0
+husbands HH AH1 Z B AH0 N D Z
+hussain HH UW0 S EY1 N
+hussein HH UW0 S EY1 N
+hustle HH AH1 S AH0 L
+hustler HH AH1 S AH0 L ER0
+hutchison HH AH1 CH IH0 S AH0 N
+hwa HH W AA1
+hwang HH W AE1 NG
+hyatt HH AY1 AH0 T
+hybrid HH AY1 B R AH0 D
+hybrids HH AY1 B R AH0 D Z
+hyderabad HH AY0 D EH1 R AH0 B AE2 D
+hydra HH AY1 D R AH0
+hydrate HH AY1 D R EY2 T
+hydrated HH AY1 D R EY2 T AH0 D
+hydration HH AY0 D R EY1 SH AH0 N
+hydraulic HH AY0 D R AO1 L IH0 K
+hydro HH AY1 D R OW2
+hydrocarbon HH AY2 D R OW0 K AA1 R B AH0 N
+hydrocarbons HH AY2 D R OW0 K AA1 R B AH0 N Z
+hydroelectric HH AY2 D R OW0 IH0 L EH1 K T R IH0 K
+hydrogen HH AY1 D R AH0 JH AH0 N
+hye HH AY0
+hygiene HH AY1 JH IY2 N
+hymn HH IH1 M
+hymns HH IH1 M Z
+hyperbole HH AY0 P ER1 B AH0 L IY2
+hyperbolic HH AY2 P ER0 B AA1 L IH0 K
+hypertension HH AY2 P ER0 T EH1 N SH AH0 N
+hypnosis HH IH0 P N OW1 S AH0 S
+hypocrisy HH IH0 P AA1 K R AH0 S IY0
+hypocrite HH IH1 P AH0 K R IH2 T
+hypocrites HH IH1 P AH0 K R IH2 T S
+hypocritical HH IH2 P AH0 K R IH1 T IH0 K AH0 L
+hypothermia HH AY2 P AH0 TH ER1 M IY0 AH0
+hypotheses HH AY0 P AA1 TH AH0 S IY2 Z
+hypothesis HH AY0 P AA1 TH AH0 S AH0 S
+hypothesized HH AY0 P AA1 TH AH0 S AY2 Z D
+hypothetical HH AY2 P AH0 TH EH1 T AH0 K AH0 L
+hypothetically HH AY2 P AH0 TH EH1 T IH0 K L IY0
+hysteria HH IH0 S T EH1 R IY0 AH0
+hysterical HH IH0 S T EH1 R IH0 K AH0 L
+hysterically HH IH2 S T EH1 R IH0 K L IY0
+hyundai HH Y AH1 N D EY2
+hz HH ER1 T Z
