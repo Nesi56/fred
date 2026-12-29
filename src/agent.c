@@ -61,3 +61,21 @@ static int dial(const EngineConfig *e, int ms) {
     freeaddrinfo(r);
     return fd;
 }
+static int send_all(int fd, const char *p, size_t n) {
+    while (n) { ssize_t w = send(fd, p, n, MSG_NOSIGNAL); if (w < 0 && errno == EINTR) continue; if (w <= 0) return 0; p += w; n -= (size_t)w; }
+    return 1;
+}
+static int send_request(int fd, const EngineConfig *e, const char *method, const char *path, const char *body) {
+    Buf b = { 0 };
+    buf_fmt(&b, "%s %s HTTP/1.1\r\nHost: %s:%s\r\nConnection: close\r\n", method, path, e->engine_host, e->engine_port);
+    if (e->engine_key && *e->engine_key) buf_fmt(&b, "Authorization: Bearer %s\r\n", e->engine_key);
+    if (body) buf_fmt(&b, "Content-Type: application/json\r\nContent-Length: %zu\r\n", strlen(body));
+    buf_str(&b, "\r\n");
+    if (body) buf_str(&b, body);
+    int ok = send_all(fd, b.s, b.n);
+    buf_free(&b);
+    return ok;
+}
+
+/* Reads an HTTP response a line at a time, undoing chunked transfer. */
+typedef struct { int fd, chunked, eof; long left; char raw[8192]; size_t at, len; volatile int *stop; int ms; } Reader;
