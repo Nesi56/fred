@@ -290,3 +290,24 @@ void json_write(Buf *b, const Json *j) {
         buf_str(b, j->type == J_OBJ ? "}" : "]");
     }
 }
+Json *json_obj(void) { return jnew(J_OBJ); }
+Json *json_arr(void) { return jnew(J_ARR); }
+Json *json_new_str(const char *s) { Json *j = jnew(J_STR); j->str = xstrdup(s); return j; }
+void json_push(Json *a, Json *v) { Json **t = &a->child; while (*t) t = &(*t)->next; *t = v; }
+void json_set(Json *o, const char *key, Json *v) {
+    for (Json **t = &o->child; *t; t = &(*t)->next) if (!strcmp((*t)->key, key)) { Json *old = *t; *t = old->next; old->next = NULL; json_free(old); break; }
+    free(v->key);
+    v->key = xstrdup(key);
+    json_push(o, v);
+}
+void json_set_str(Json *o, const char *key, const char *s) { json_set(o, key, json_new_str(s)); }
+Json *json_copy(const Json *j) {
+    if (!j) return NULL;
+    Json *c = jnew(j->type);
+    c->num = j->num;
+    if (j->str) c->str = xstrdup(j->str);
+    if (j->key) c->key = xstrdup(j->key);
+    Json **t = &c->child;
+    for (Json *k = j->child; k; k = k->next) { *t = json_copy(k); t = &(*t)->next; }
+    return c;
+}
