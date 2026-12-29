@@ -303,3 +303,22 @@ static int known(const char *w, Str *out) {
     return 0;
 }
 
+static void say_word(PhoneList *l, const char *w) { /* lowercase */
+    Str ph = { 0 };
+    if (!known(w, &ph)) by_rule(w, &ph);
+    if (ph.s) push_word(l, ph.s, !weak(w));
+    free(ph.s);
+}
+static void say_letters(PhoneList *l, const char *w) {
+    for (; *w; w++) if (isalpha((unsigned char)*w)) push_word(l, LETTER[tolower((unsigned char)*w) - 'a'], 1);
+}
+static void clause(PhoneList *l, char end) {
+    if (l->n && !l->v[l->n - 1].name[0]) { /* keep the stronger of two marks */
+        if (end != ',') l->v[l->n - 1].end = end;
+        return;
+    }
+    if (!l->n) return;
+    Phone p = { "", 0, 0, 0, end };
+    push(l, p);
+}
+
