@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <netdb.h>
 #include <poll.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -133,9 +134,10 @@ static int read_head(Reader *r) { /* HTTP status, or 0 */
     return status;
 }
 
-int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision, int *ctx) {
+int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision, int *ctx, int *most) {
     *vision = 0;
-    *ctx = e->ctx ? e->ctx : 32768;
+    *most = e->ctx ? e->ctx : 32768;
+    *ctx = e->want && e->want < *most ? e->want : *most;
     snprintf(name, cap, "%s", "");
     int fd = dial(e, 1500);
     if (fd < 0) return 0;
@@ -149,7 +151,8 @@ int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision, int
             snprintf(name, cap, "%s", json_str(d->child, "id", ""));
             *vision = json_true(d->child, "supports_vision");
             int has = (int)json_num(d->child, "max_ctx", 0); /* it may have less than it was asked for */
-            if (has >= 1024 && (!e->ctx || has < e->ctx)) *ctx = has;
+            if (has >= 1024 && (!e->ctx || has < e->ctx)) *most = has;
+            *ctx = e->want && e->want < *most ? e->want : *most;
         }
         json_free(j); buf_free(&all); buf_free(&l);
     }
@@ -184,11 +187,13 @@ static double used(const Json *from, const Json *last) {
     for (const Json *m = from; m; m = m->next) { double k = json_num(m, "tokens", 0); n = k > 0 ? k : n + guess(m); if (m == last) break; }
     return n;
 }
-static double limit(const Turn *t) { /* compact above this */
-    double a = t->ctx * 0.9, b = t->ctx - t->engine->max_tokens - 1500.0;
+double chat_tokens(const Json *messages) { return messages && messages->child ? used(view(messages), NULL) : 0; }
+double compact_at(int ctx, int max_tokens) {
+    double a = ctx * 0.9, b = ctx - max_tokens - 1500.0;
     if (b < a) a = b;
-    return a > t->ctx * 0.5 ? a : t->ctx * 0.5;
+    return a > ctx * 0.5 ? a : ctx * 0.5;
 }
+static double limit(const Turn *t) { return compact_at(t->ctx, t->engine->max_tokens); }
 
 /* The content of a message with pictures. Only the newest few are sent; the
  * model can open an older one again with read_file. */
@@ -535,7 +540,12 @@ static int compact(Turn *t, Json *messages, int tools) {
     t->event(t->user, "compacting", o);
     json_free(o);
     int n = 0, size = t->ctx / 16 < 700 ? 700 : t->ctx / 16 > 3000 ? 3000 : t->ctx / 16, ok = 0;
-    double room = t->ctx - size - 700, keep = limit(t) / 4 < KEEP_TOKENS ? limit(t) / 4 : KEEP_TOKENS;
+    /* A chat from before a shorter context was chosen: the engine still has it, so it is summed up in one go. */
+    double all = 0;
+    for (const Json *m = from; m; m = m->next) if (json_num(m, "tokens", 0) > all) all = json_num(m, "tokens", 0);
+    all += size + 1400;
+    if (all > t->most) all = t->most;
+    double room = (all > t->ctx ? all : t->ctx) - size - 700, keep = limit(t) / 4 < KEEP_TOKENS ? limit(t) / 4 : KEEP_TOKENS;
     for (Json *m = from; m; m = m->next) n++;
     Json **at = xmalloc(sizeof *at * (size_t)(n + 1));
     n = 0;
@@ -557,7 +567,8 @@ static int compact(Turn *t, Json *messages, int tools) {
             }
         }
         if (cut == n) { note(t, "error", "text", "That step is longer than Fred can read at once. Ask for a smaller piece."); goto end; }
-        Task task = { at[upto - 1], COMPACT, size, (size_t)(room * 2) };
+        /* Shortening a message would make the engine read it all again, so only if it has to be. */
+        Task task = { at[upto - 1], COMPACT, size, used(from, at[upto - 1]) <= room ? SIZE_MAX : (size_t)(room * 2) };
         Json *m = ask(t, messages, tools, 0, &task);
         if (t->stop && *t->stop) { json_free(m); goto end; }
         if (!m && !t->rejected) goto end; /* the engine is gone */
@@ -621,7 +632,7 @@ static int looping(Loop *l, const char *name, const char *args) {
 int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     Loop loop = { 0 };
     char model[8];
-    engine_alive(t->engine, model, sizeof model, &t->vision, &t->ctx);
+    engine_alive(t->engine, model, sizeof model, &t->vision, &t->ctx, &t->most);
     Json *images = json_arr();
     int npic = 0;
     for (const Json *p = pictures && pictures->type == J_ARR ? pictures->child : NULL; p; p = p->next) {
