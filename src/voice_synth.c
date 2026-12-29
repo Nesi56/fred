@@ -144,3 +144,26 @@ static double band_run(Band *q, double x) {
     return y;
 }
 
+typedef struct {
+    Reso r[6], np; Zero nz; Band n1, n2;
+    double phase, tilt, av, ah, af, f0;
+    uint32_t seed;
+    VoiceParams p;
+    int16_t *out; size_t n, cap; int oom;
+} Synth;
+
+static double noise(Synth *s) {
+    s->seed = s->seed * 1664525u + 1013904223u;
+    return (double)(int32_t)s->seed / 2147483648.0;
+}
+static void emit(Synth *s, double x) {
+    if (s->n == s->cap) {
+        size_t cap = s->cap ? s->cap * 2 : 65536;
+        int16_t *o = realloc(s->out, cap * sizeof *o);
+        if (!o) { s->oom = 1; return; }
+        s->out = o; s->cap = cap;
+    }
+    x = tanh(x * 1.15) * 0.92 * s->p.volume;
+    s->out[s->n++] = (int16_t)(x * 32767);
+}
+
