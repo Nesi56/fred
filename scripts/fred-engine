@@ -7,6 +7,9 @@ args=(--serve --host 127.0.0.1 --port "${FRED_ENGINE_PORT:-8080}" -t 4 -c "${FRE
   --model "$share/$model" --ple-file "$share/qwen4_ple.tarkh")
 if [ "${FRED_DRAFT:-1}" = 1 ]; then args+=(--dflash2 "$share/qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack" --draft-conf "${FRED_DRAFT_CONF:-0.5}")
 else args+=(--no-spec); fi  # without this the engine finds the drafter by itself
+# Pictures are shrunk to this many pixels (width x height). Fewer is faster but small print is misread.
+eye=$share/mmproj-Qwen4-35B-A3B-Q8_0.gguf
+if [ "${FRED_VISION:-1}" = 1 ] && [ -f "$eye" ]; then args+=(--mmproj "$eye" --image-max-pixels "${FRED_PICTURE_PIXELS:-589824}"); fi
 kv=original
 if [ -n "${FRED_LORA:-}" ]; then
   [ -f "$share/$FRED_LORA" ] || { echo "FRED_LORA: there is no $share/$FRED_LORA" >&2; exit 1; }
