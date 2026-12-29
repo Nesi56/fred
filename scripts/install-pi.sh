@@ -63,6 +63,8 @@ FRED_MODEL=$WEIGHTS
 FRED_LORA=
 # Speculative drafting: faster on the original model. Try 0 if a LoRA makes replies slower.
 FRED_DRAFT=1
+# How sure the drafter must be before it guesses ahead, 0 to 1. Changes the speed, not the answers.
+FRED_DRAFT_CONF=0.5
 # Tokens of conversation the model can see. Larger uses more memory.
 FRED_CTX=32768
 # 127.0.0.1 is this Pi only. 0.0.0.0 lets other devices on your network in, with a key.

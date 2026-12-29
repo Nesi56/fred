@@ -29,6 +29,18 @@ Then open <http://localhost:8484>. Settings are in `~/.config/fred/env`. Project
 
 To use Fred from another device, set `FRED_HOST=0.0.0.0` and restart. `journalctl --user -u fred` then shows an address with a key in it. The connection is not encrypted, so use it only on a network you trust.
 
+### Speed and thinking
+
+"Think first" is off to begin with, which is quickest and fine for chat and everyday code. Thinking takes about two to four times as long. In our small tests on hard questions, "Briefly" did best on maths, logic and networking (8 of 8, against 5 of 8 without thinking), and "At length" did best on code (7 of 8, against 3 of 8).
+
+Check the speed on your own Pi with `python3 evals/speed.py`. The active cooler matters, because a hot Pi slows down. This holds the processor at full speed until the next restart:
+
+```bash
+echo performance | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
+```
+
+`FRED_DRAFT_CONF` in `~/.config/fred/env` sets how sure the drafter must be before it guesses ahead (0.5 unless you set it). It changes the speed, not the answers. Restart the engine after a change and measure again.
+
 ### What Fred may do
 
 Chat mode can only read the current project. In Code mode every file change is shown to you first, unless you tick "Edit files without asking". Commands always need your approval. File tools stay inside the project folder, but **an approved command can do anything your user account can**, so read it first.
@@ -98,7 +110,7 @@ python3 evals/run.py --name free
 python3 evals/run.py --compare base free
 ```
 
-Restart the engine with a different `FRED_LORA` between runs. Add `--think --tokens 2500` to let the model reason first, which is slower. The set is small, so a difference of one or two answers means little; add your own questions to `evals/tasks.jsonl`. Check the speed as well: drafting was tuned for the original model and may help less after training.
+Restart the engine with a different `FRED_LORA` between runs. Add `--think --tokens 3000` to let the model reason briefly first, or `--think long` for longer. `--tasks evals/hard.jsonl` asks harder questions. The set is small, so a difference of one or two answers means little; add your own questions to `evals/tasks.jsonl`. Check the speed as well: drafting was tuned for the original model and may help less after training.
 
 ## Develop
 
