@@ -87,3 +87,45 @@ int make_dirs(const char *path) {
 
 static long long now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
 
+int run_capture(char *const argv[], const char *dir, int both, int ms, size_t max, volatile int *stop, Buf *out) {
+    int fd[2];
+    if (pipe2(fd, O_CLOEXEC)) return -1;
+    pid_t pid = fork();
+    if (pid < 0) { close(fd[0]); close(fd[1]); return -1; }
+    if (!pid) {
+        setsid();
+        int nul = open("/dev/null", O_RDWR);
+        dup2(nul, 0); dup2(fd[1], 1); dup2(both ? fd[1] : nul, 2);
+        signal(SIGPIPE, SIG_DFL);
+        if (dir && chdir(dir)) _exit(126);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(fd[1]);
+    long long end = now_ms() + ms;
+    int why = 0, st = 0, reaped = 0;
+    for (;;) {
+        struct pollfd p = { fd[0], POLLIN, 0 };
+        int r = poll(&p, 1, 100);
+        if (r > 0) {
+            char t[8192];
+            ssize_t k = read(fd[0], t, sizeof t);
+            if (k <= 0) break;
+            if (out->n < max) buf_add(out, t, out->n + (size_t)k > max ? max - out->n : (size_t)k);
+        } else if (waitpid(pid, &st, WNOHANG) == pid) { reaped = 1; break; } /* a background child still holds the pipe */
+        if (stop && *stop) { why = -3; break; }
+        if (now_ms() > end) { why = -2; break; }
+    }
+    close(fd[0]);
+    while (!reaped && !why) { /* closed its output but may still be running */
+        if (waitpid(pid, &st, WNOHANG) == pid) { reaped = 1; break; }
+        if (stop && *stop) why = -3;
+        else if (now_ms() > end) why = -2;
+        else usleep(10000);
+    }
+    kill(-pid, SIGKILL); /* nothing it started outlives it */
+    if (!reaped) waitpid(pid, &st, 0);
+    if (why) return why;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+}
+
