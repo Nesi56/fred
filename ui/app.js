@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const log = $("log"), hello = $("hello");
 let chat = "", busy = false, files = [];
+const LEAST = 8192; /* the shortest context, in tokens */
 
 async function api(path, opt = {}) {
   let r;
@@ -13,6 +14,9 @@ async function api(path, opt = {}) {
 }
 const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
 const q = o => new URLSearchParams(o).toString();
+
+/* 131072 is 128K, as these sizes are usually written */
+const short = n => n >= LEAST && n % 1024 === 0 ? n >= 1048576 ? `${+(n / 1048576).toFixed(2)}M` : `${n / 1024}K` : n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : `${Math.round(n)}`;
 
 /* ---- settings kept in this browser ---- */
 const VOICE = { rate: 200, pitch: 100, inflection: 0.55 };
@@ -145,6 +149,22 @@ function markdown(root, src) {
   }
 }
 
+/* ---- the context window: how much of a chat Fred can have in mind ---- */
+const room = { size: 0, most: 0, at: 0, used: 0 };
+let choosing = 0; /* a size being chosen, not yet saved */
+const sizes = () => { const s = []; for (let n = LEAST; n < room.most; n *= 2) s.push(n); s.push(room.most); return s; };
+function showContext() {
+  const size = choosing || room.size;
+  $("context-open").textContent = room.size ? `Context ${short(room.used)} of ${short(room.size)}` : "Context";
+  if (!room.most) return;
+  const s = sizes(), at = s.findIndex(n => n >= size), slider = $("context-size");
+  slider.max = s.length - 1; slider.value = at < 0 ? s.length - 1 : at; slider.setAttribute("aria-valuetext", `${size.toLocaleString()} tokens`);
+  if (document.activeElement !== $("context-exact")) $("context-exact").value = size;
+  $("context-exact").max = room.most;
+  const sums = size === room.size ? room.at : Math.round(room.at * size / room.size), gb = size * 13312 / 1e9;
+  $("context-tip").textContent = `Fred sums up the older part of a chat at about ${short(sums)} tokens, roughly ${Math.max(1, Math.round(sums / 500)).toLocaleString()} pages of text. A chat that long takes about ${gb < 1 ? `${Math.round(gb * 1000)} MB` : `${gb.toFixed(1)} GB`} of disk space, and the longer a chat gets, the slower he writes. The most here is ${room.most.toLocaleString()} tokens.`
+    + (room.used > sums ? " This chat is already longer, so he will sum it up when you send your next message." : "");
+}
 /* ---- conversation ---- */
 function add(node) { hello.hidden = true; const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; log.append(node); if (low) log.scrollTop = log.scrollHeight; return node; }
 function follow(fn) { const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; fn(); if (low) log.scrollTop = log.scrollHeight; }
