@@ -322,3 +322,35 @@ static void clause(PhoneList *l, char end) {
     push(l, p);
 }
 
+/* ---- numbers ---- */
+static const char *const ONES[] = { "zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen" };
+static const char *const TENS[] = { "","","twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety" };
+
+static void say_small(PhoneList *l, int n) { /* 0..999 */
+    if (n >= 100) { say_word(l, ONES[n / 100]); say_word(l, "hundred"); n %= 100; if (!n) return; }
+    if (n >= 20) { say_word(l, TENS[n / 10]); n %= 10; if (!n) return; }
+    say_word(l, ONES[n]);
+}
+static void say_digits(PhoneList *l, const char *d) { for (; *d; d++) if (isdigit((unsigned char)*d)) say_word(l, ONES[*d - '0']); }
+static void say_int(PhoneList *l, const char *d) {
+    size_t n = strlen(d);
+    if (n > 15 || (n > 1 && d[0] == '0')) { say_digits(l, d); return; }
+    long long v = atoll(d);
+    if (!v) { say_word(l, "zero"); return; }
+    static const struct { long long u; const char *w; } U[] = { {1000000000000LL,"trillion"},{1000000000LL,"billion"},{1000000LL,"million"},{1000LL,"thousand"} };
+    for (int i = 0; i < 4; i++) if (v >= U[i].u) { say_small(l, (int)(v / U[i].u)); say_word(l, U[i].w); v %= U[i].u; }
+    if (v) say_small(l, (int)v);
+}
+static void say_year(PhoneList *l, int y) {
+    say_small(l, y / 100);
+    if (y % 100 == 0) say_word(l, "hundred");
+    else { if (y % 100 < 10) say_word(l, "o"); say_small(l, y % 100); }
+}
+static void say_ordinal(PhoneList *l, int n) { /* 1..99 */
+    static const char *const O[] = { "zeroth","first","second","third","fourth","fifth","sixth","seventh","eighth","ninth","tenth","eleventh","twelfth","thirteenth","fourteenth","fifteenth","sixteenth","seventeenth","eighteenth","nineteenth" };
+    static const char *const T[] = { "","","twentieth","thirtieth","fortieth","fiftieth","sixtieth","seventieth","eightieth","ninetieth" };
+    if (n < 20) say_word(l, O[n]);
+    else if (n % 10 == 0) say_word(l, T[n / 10]);
+    else { say_word(l, TENS[n / 10]); say_word(l, O[n % 10]); }
+}
+
