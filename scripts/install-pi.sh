@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Sets up Fred on a Raspberry Pi 5 (16 GB) running 64-bit Raspberry Pi OS.
 # The internet is needed for this step only. Run it again at any time to update.
-#   MODEL=L ./scripts/install-pi.sh    use the larger, more accurate weights
+#   MODEL=M ./scripts/install-pi.sh    use smaller weights that need less memory but make more mistakes
 set -euo pipefail
 cd "$(dirname "$0")/.."
-MODEL=${MODEL:-M}
+MODEL=${MODEL:-L}
 TARKH_TAG=v2.4.3
 TARKH_COMMIT=3c9db33
 SHARE=$HOME/.local/share/fred

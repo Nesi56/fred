@@ -17,11 +17,13 @@ Fred runs offline on a Raspberry Pi 5 (16 GB) and has three parts:
 
 ## Install on the Pi
 
-You need 64-bit Raspberry Pi OS, about 16 GB of free space, and the internet for this step only.
+You need 64-bit Raspberry Pi OS, about 20 GB of free space, and the internet for this step only.
 
 ```bash
 ./scripts/install-pi.sh
 ```
+
+This installs the L build of the model (12 GB). `MODEL=M ./scripts/install-pi.sh` installs a smaller one (8.5 GB) that leaves more memory free. In our test of 17 coding, maths and engineering questions, L got 17 right and M got 10.
 
 Then open <http://localhost:8484>. Settings are in `~/.config/fred/env`. Projects and chats are in `~/fred-data`.
 
