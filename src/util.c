@@ -40,3 +40,18 @@ void buf_fmt(Buf *b, const char *fmt, ...) {
 void buf_free(Buf *b) { free(b->s); memset(b, 0, sizeof *b); }
 char *buf_take(Buf *b) { char *s = b->s ? b->s : xstrdup(""); memset(b, 0, sizeof *b); return s; }
 
+char *file_read(const char *path, size_t max, size_t *n) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) return NULL;
+    struct stat st;
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || (unsigned long long)st.st_size > max) { close(fd); return NULL; }
+    Buf b = { 0 };
+    char t[65536];
+    ssize_t r;
+    while ((r = read(fd, t, sizeof t)) > 0 && b.n + (size_t)r <= max) buf_add(&b, t, (size_t)r);
+    close(fd);
+    if (r) { buf_free(&b); return NULL; }
+    if (n) *n = b.n;
+    return buf_take(&b);
+}
+
