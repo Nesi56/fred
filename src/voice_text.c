@@ -35,3 +35,32 @@ static void push(PhoneList *l, Phone p) {
     l->v[l->n++] = p;
 }
 
+/* Space-separated ARPAbet with stress digits, e.g. "F R EH1 D". */
+static void push_word(PhoneList *l, const char *ph, int content) {
+    int first = 1;
+    int from = l->n;
+    while (*ph) {
+        while (*ph == ' ') ph++;
+        if (!*ph) break;
+        Phone p = { "", 0, 0, 0, 0 };
+        int k = 0;
+        while (isupper((unsigned char)*ph)) { if (k < 2) p.name[k++] = *ph; ph++; }
+        if (isdigit((unsigned char)*ph)) p.stress = (unsigned char)(*ph++ - '0');
+        while (*ph && *ph != ' ') ph++;
+        if (!k) continue;
+        p.word_start = (unsigned char)first; p.content = (unsigned char)content; first = 0;
+        if (!strcmp(p.name, "AH") && !p.stress) strcpy(p.name, "AX");
+        push(l, p);
+    }
+    if (!content) for (int i = from; i < l->n; i++) l->v[i].stress = l->v[i].stress ? 2 : 0;
+    /* American flap: water, ladder, city */
+    static const char *V = " IY IH EY EH AE AA AO AH AX OW UH UW ER AY AW OY ";
+    for (int i = from + 1; i + 1 < l->n; i++) {
+        Phone *q = &l->v[i];
+        if (strcmp(q->name, "T") && strcmp(q->name, "D")) continue;
+        char a[5], b[5];
+        snprintf(a, sizeof a, " %s ", l->v[i - 1].name); snprintf(b, sizeof b, " %s ", l->v[i + 1].name);
+        if ((strstr(V, a) || !strcmp(l->v[i - 1].name, "R")) && strstr(V, b) && !l->v[i + 1].stress) strcpy(q->name, "DX");
+    }
+}
+
