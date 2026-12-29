@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Starts the Tarkh engine with Fred's settings, for this machine only.
+set -euo pipefail
+share=${FRED_SHARE:-$HOME/.local/share/fred}
+args=(--serve --host 127.0.0.1 --port "${FRED_ENGINE_PORT:-8080}" -t 4 -c "${FRED_CTX:-32768}"
+  --model "$share/${FRED_MODEL:-Qwen4-35B-A3B-Tarkh-v2-M.tarkh}" --ple-file "$share/qwen4_ple.tarkh")
+if [ "${FRED_DRAFT:-1}" = 1 ]; then args+=(--dflash2 "$share/qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack"); fi
+kv=original
+if [ -n "${FRED_LORA:-}" ]; then
+  [ -f "$share/$FRED_LORA" ] || { echo "FRED_LORA: there is no $share/$FRED_LORA" >&2; exit 1; }
+  args+=(--lora "$share/$FRED_LORA")
+  kv=$(sha256sum "$share/$FRED_LORA" | cut -c1-12)
+fi
+# Saved prompt state only fits the exact weights that made it, so each combination has its own folder.
+cache=$HOME/.cache/fred/kv/${FRED_MODEL:-M}-$kv
+mkdir -p "$cache"
+exec "$share/quanta_core" "${args[@]}" --kv-cache-dir "$cache"
