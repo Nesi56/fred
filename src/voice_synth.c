@@ -203,3 +203,37 @@ static void moves(const Seg *a, const Seg *b, double *ta, double *tb) {
     *ta = *tb = 22;
 }
 
+/* ---- timing ---- */
+static void set_durations(Seg *s, int n, double speed) {
+    int last_vowel = -1;
+    for (int i = 0; i < n; i++) if (s[i].d->kind & VOWEL) last_vowel = i;
+    for (int i = 0; i < n; i++) {
+        const Def *d = s[i].d, *next = i + 1 < n ? s[i + 1].d : NULL;
+        int next_new = i + 1 >= n || s[i + 1].word_start;
+        double k = 1;
+        if (d->kind & VOWEL) {
+            int syl = 0;
+            for (int j = i; j >= 0; j--) { if (s[j].d->kind & VOWEL) syl++; if (s[j].word_start) break; }
+            for (int j = i + 1; j < n && !s[j].word_start; j++) if (s[j].d->kind & VOWEL) syl++;
+            if (syl > 1) k *= 0.88;
+            if (syl > 3) k *= 0.92;
+            if (!s[i].stress) k *= 0.62;
+            else if (s[i].stress == 2) k *= 0.85;
+            if (!s[i].content) k *= 0.75;
+            if (next && !next_new) {
+                if ((next->kind & (STOP | FRIC)) && !(next->kind & VOICED)) k *= 0.78;
+                else if ((next->kind & FRIC) && (next->kind & VOICED)) k *= 1.15;
+                else if (next->kind & NASAL) k *= 0.9;
+            }
+        } else {
+            int prev_c = i > 0 && !s[i].word_start && !(s[i - 1].d->kind & VOWEL);
+            int next_c = next && !next_new && !(next->kind & VOWEL);
+            if (prev_c || next_c) k *= 0.78;
+            if (!s[i].word_start && !s[i].stress) k *= 0.88;
+        }
+        if (last_vowel >= 0 && i >= last_vowel) k *= (d->kind & VOWEL) ? 1.40 : 1.18;
+        double ms = (d->dur - d->min) * k + d->min;
+        s[i].ms = d->min * 0.75 > ms / speed ? d->min * 0.75 : ms / speed;
+    }
+}
+
