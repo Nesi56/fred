@@ -282,3 +282,24 @@ done:;
     return m;
 }
 
+/* ---- tools ---- */
+static void number_lines(const char *text, int start, Buf *out) {
+    int line = 1;
+    if (start < 1) start = 1;
+    const char *p = text;
+    while (*p && line < start) { p = strchr(p, '\n'); if (!p) { buf_fmt(out, "The file has only %d lines.", line); return; } p++; line++; }
+    while (*p) {
+        size_t n = strcspn(p, "\n"), show = n;
+        if (out->n + 80 > TOOL_CHARS) { buf_fmt(out, "... more follows; read again with start=%d\n", line); return; }
+        if (show > TOOL_CHARS - out->n - 60) show = utf8_cut(p, TOOL_CHARS - out->n - 60);
+        buf_fmt(out, "%d\t", line);
+        buf_add(out, p, show);
+        buf_str(out, show < n ? " [line cut]\n" : "\n");
+        p += n; line++;
+        if (*p) p++;
+    }
+    if (!out->n) buf_str(out, "(empty file)");
+}
+
+static int is_edit(const char *n) { return !strcmp(n, "write_file") || !strcmp(n, "edit_file"); }
+
