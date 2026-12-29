@@ -159,3 +159,36 @@ static void put_utf8(Buf *b, unsigned c) {
     else { t[0] = (char)(0xF0 | c >> 18); t[1] = (char)(0x80 | (c >> 12 & 63)); t[2] = (char)(0x80 | (c >> 6 & 63)); t[3] = (char)(0x80 | (c & 63)); n = 4; }
     buf_add(b, t, n);
 }
+static const char *parse_str(const char *s, char **out) {
+    Buf b = { 0 };
+    buf_add(&b, "", 0);
+    for (s++; *s && *s != '"';) {
+        if (*s != '\\') { const char *e = s; while (*e && *e != '"' && *e != '\\') e++; buf_add(&b, s, (size_t)(e - s)); s = e; continue; }
+        s++;
+        switch (*s) {
+        case 'n': buf_str(&b, "\n"); break;
+        case 't': buf_str(&b, "\t"); break;
+        case 'r': buf_str(&b, "\r"); break;
+        case 'b': buf_str(&b, "\b"); break;
+        case 'f': buf_str(&b, "\f"); break;
+        case '"': case '\\': case '/': buf_add(&b, s, 1); break;
+        case 'u': {
+            unsigned u, v;
+            if (!hex4(s + 1, &u)) goto bad;
+            s += 4;
+            if (u >= 0xD800 && u < 0xDC00 && s[1] == '\\' && s[2] == 'u' && hex4(s + 3, &v) && v >= 0xDC00 && v < 0xE000) { u = 0x10000 + ((u - 0xD800) << 10) + (v - 0xDC00); s += 6; }
+            else if (u >= 0xD800 && u < 0xE000) u = 0xFFFD;
+            if (u) put_utf8(&b, u);
+            break;
+        }
+        default: goto bad;
+        }
+        s++;
+    }
+    if (*s != '"') goto bad;
+    *out = buf_take(&b);
+    return s + 1;
+bad:
+    buf_free(&b);
+    return NULL;
+}
