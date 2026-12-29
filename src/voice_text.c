@@ -441,3 +441,28 @@ static void say_token(PhoneList *l, const char *t, size_t n) {
     }
 }
 
+/* Map UTF-8 punctuation and accents onto ASCII. */
+static char *to_ascii(const char *s) {
+    static const struct { const char *u, *a; } MAP[] = {
+        {"\xE2\x80\x99","'"},{"\xE2\x80\x98","'"},{"\xE2\x80\x9C"," "},{"\xE2\x80\x9D"," "},{"\xE2\x80\x94",", "},{"\xE2\x80\x93"," to "},{"\xE2\x80\xA6",". "},
+        {"\xE2\x86\x92"," to "},{"\xE2\x89\xA4"," less than or equal to "},{"\xE2\x89\xA5"," greater than or equal to "},{"\xE2\x89\xA0"," not equal to "},{"\xC3\x97"," times "},
+        {"\xC3\xB7"," divided by "},{"\xC2\xB0"," degrees "},{"\xE2\x82\xAC"," euros "},{"\xC2\xA3"," pounds "},{"\xE2\x80\xA2",", "},{"\xC2\xA0"," "},
+        {"\xC3\xA9","e"},{"\xC3\xA8","e"},{"\xC3\xAA","e"},{"\xC3\xAB","e"},{"\xC3\xA1","a"},{"\xC3\xA0","a"},{"\xC3\xA2","a"},{"\xC3\xA4","a"},{"\xC3\xA5","a"},{"\xC3\xAD","i"},{"\xC3\xAF","i"},
+        {"\xC3\xB3","o"},{"\xC3\xB4","o"},{"\xC3\xB6","o"},{"\xC3\xBA","u"},{"\xC3\xBC","u"},{"\xC3\xB1","n"},{"\xC3\xA7","s"} };
+    Str b = { 0 };
+    add(&b, "");
+    while (*s) {
+        if (!((unsigned char)*s & 0x80)) { add_n(&b, s++, 1); continue; }
+        size_t i, hit = 0;
+        for (i = 0; i < sizeof MAP / sizeof *MAP && !hit; i++) {
+            size_t n = strlen(MAP[i].u);
+            if (!strncmp(s, MAP[i].u, n)) { add(&b, MAP[i].a); hit = n; }
+        }
+        if (hit) { s += hit; continue; }
+        s++;
+        while (((unsigned char)*s & 0xC0) == 0x80) s++;
+        add(&b, " ");
+    }
+    return b.s;
+}
+
