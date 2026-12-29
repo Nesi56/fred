@@ -166,8 +166,14 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
         }
     }
     buf_str(b, "{\"model\":\"fred\",\"stream\":true,\"return_progress\":true,\"stream_options\":{\"include_usage\":true},");
-    buf_fmt(b, "\"max_tokens\":%d,\"temperature\":%s,", t->engine->max_tokens, stuck ? "1.0" : t->code ? "0.6" : "0.7"); /* more variety when it repeats itself */
-    buf_fmt(b, "\"chat_template_kwargs\":{\"enable_thinking\":%s},\"messages\":[{\"role\":\"system\",\"content\":", t->think ? "true" : "false");
+    buf_fmt(b, "\"max_tokens\":%d,", t->engine->max_tokens);
+    if (t->think) buf_str(b, "\"temperature\":1.0,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,"); /* Qwen's advice for reasoning */
+    else buf_fmt(b, "\"temperature\":%s,\"chat_template_kwargs\":{\"enable_thinking\":false},", stuck ? "1.0" : t->code ? "0.6" : "0.7"); /* more variety when it repeats itself */
+    buf_str(b, "\"messages\":[");
+    /* Qwen4 is trained to obey this line, which must come first. Tarkh v2.4.3 leaves it out and
+     * ignores the usual effort setting, so Fred writes it and opens the reasoning himself, below. */
+    if (t->think) buf_fmt(b, "{\"role\":\"system\",\"content\":\"Reasoning effort is set to %s.\"},", t->think > 1 ? "high" : "low");
+    buf_str(b, "{\"role\":\"system\",\"content\":");
     json_quote(b, t->code ? CODE_PROMPT : CHAT_PROMPT);
     buf_str(b, "}");
     static const char *const KEEP[] = { "role", "content", "tool_calls", "tool_call_id" };
@@ -183,7 +189,8 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
         }
         buf_str(b, "}");
     }
-    buf_str(b, "]");
+    if (t->think) buf_fmt(b, ",{\"role\":\"assistant\",\"content\":\"<think>%s\"}],\"continue_final_message\":true", t->skip ? "</think>" : "");
+    else buf_str(b, "]");
     if (tools) buf_str(b, t->code ? ",\"tools\":[" READ_TOOLS "," WRITE_TOOLS "]" : ",\"tools\":[" READ_TOOLS "]");
     buf_str(b, "}");
 }
@@ -471,11 +478,12 @@ int turn_run(Turn *t, Json *messages, const char *text) {
         if (!json_get(m, "tool_calls") && !json_str(m, "content", "")[strspn(json_str(m, "content", ""), " \t\r\n")]) {
             /* Sometimes the model only thinks and then says nothing. Ask again without the thinking. */
             json_free(m);
-            if (++empty < 3) { t->think = 0; continue; }
+            if (++empty < 3) { t->skip = 1; continue; }
             loop_clear(&loop);
             note(t, "error", "text", "The model gave an empty reply. Try asking in another way.");
             return 0;
         }
+        t->skip = 0;
         json_push(messages, m);
         Json *calls = json_get(m, "tool_calls");
         if (!calls) { loop_clear(&loop); return 1; }
