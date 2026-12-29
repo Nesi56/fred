@@ -106,3 +106,41 @@ function codeBox(text, lang) {
   box.append(bar, pre);
   return box;
 }
+function markdown(root, src) {
+  root.replaceChildren();
+  const L = src.replace(/\r/g, "").split("\n");
+  const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+  for (let i = 0; i < L.length;) {
+    let m;
+    if (!L[i].trim()) { i++; continue; }
+    if ((m = /^\s*```\s*([\w+#.-]*)/.exec(L[i]))) { const c = []; for (i++; i < L.length && !/^\s*```\s*$/.test(L[i]); i++) c.push(L[i]); i++; root.append(codeBox(c.join("\n"), m[1])); continue; }
+    if ((m = /^(#{1,6})\s+(.*)$/.exec(L[i]))) { const h = el("h3"); inline(h, m[2]); root.append(h); i++; continue; }
+    if (/^\s*(---+|\*\*\*+)\s*$/.test(L[i])) { root.append(el("hr")); i++; continue; }
+    if (L[i].includes("|") && /^\s*\|?[\s:|-]*-[\s:|-]*$/.test(L[i + 1] || "") && L[i + 1].includes("|")) {
+      const t = el("table"), row = (s, tag) => { const r = el("tr"); for (const c of s.trim().replace(/^\||\|$/g, "").split("|")) { const d = el(tag); inline(d, c.trim()); r.append(d); } t.append(r); };
+      row(L[i], "th");
+      for (i += 2; i < L.length && L[i].includes("|"); i++) row(L[i], "td");
+      root.append(t); continue;
+    }
+    if (item.test(L[i])) {
+      const stack = [];
+      for (; i < L.length && ((m = item.exec(L[i])) || (/^\s{2,}\S/.test(L[i]) && !/^\s*```/.test(L[i]))); i++) {
+        if (!m) { const top = stack[stack.length - 1]; top.list.lastChild.append(" "); inline(top.list.lastChild, L[i].trim()); continue; }
+        const depth = m[1].length;
+        while (stack.length > 1 && depth < stack[stack.length - 1].depth) stack.pop();
+        if (!stack.length || depth > stack[stack.length - 1].depth + 1) {
+          const list = el(/\d/.test(m[2]) ? "ol" : "ul");
+          if (list.tagName === "OL") list.start = parseInt(m[2], 10);
+          (stack.length ? stack[stack.length - 1].list.lastChild : root).append(list);
+          stack.push({ depth, list });
+        }
+        const li = el("li"); inline(li, m[3]); stack[stack.length - 1].list.append(li);
+      }
+      continue;
+    }
+    const p = [];
+    for (; i < L.length && L[i].trim() && !/^\s*(```|#{1,6}\s)/.test(L[i]) && !(p.length && item.test(L[i])); i++) p.push(L[i].replace(/^>\s?/, ""));
+    const e = el("p"); inline(e, p.join("\n")); root.append(e);
+  }
+}
+
