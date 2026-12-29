@@ -394,3 +394,26 @@ end:
     json_free(a); free(full);
 }
 
+/* Files the user mentioned by name go along with the question. */
+static void attach(Turn *t, const char *text, Buf *extra, Json *sources) {
+    int n = 0, used = 0;
+    FileInfo *f = project_files(t->root, &n);
+    for (int i = 0; i < n && used < 2; i++) {
+        const char *base = strrchr(f[i].path, '/');
+        base = base ? base + 1 : f[i].path;
+        const char *at = strlen(base) > 3 ? strcasestr(text, base) : NULL;
+        if (!at || (at > text && (isalnum((unsigned char)at[-1]) || at[-1] == '_')) || isalnum((unsigned char)at[strlen(base)])) continue;
+        char *p = project_path(t->root, f[i].path, 0), *body = p ? file_text(p, NULL) : NULL;
+        if (body) {
+            size_t cut = utf8_cut(body, 6000);
+            buf_fmt(extra, "[%s%s]\n", f[i].path, body[cut] ? ", first part" : "");
+            buf_add(extra, body, cut); buf_str(extra, "\n\n");
+            json_push(sources, json_new_str(f[i].path));
+            used++;
+        }
+        free(p); free(body);
+    }
+    files_free(f, n);
+    if (!used) project_search(t->root, text, 3, 900, extra, sources);
+}
+
