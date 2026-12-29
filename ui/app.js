@@ -388,6 +388,46 @@ function countPicks() {
   $("import-go").textContent = n ? `Import ${n.toLocaleString()} chat${n === 1 ? "" : "s"}` : "Import"; $("import-go").disabled = !n;
   $("import-all").checked = shown.length > 0 && shown.every(i => i.checked); $("import-all").disabled = !shown.length;
 }
+async function readExport(list) {
+  const note = $("import-note"), have = new Set(chats.map(c => c.id));
+  $("import-found").hidden = true; $("import-pick").disabled = true;
+  const r = await Import.open(list, name => note.textContent = `Reading ${name.replace(/^.*\//, "")}…`);
+  $("import-pick").disabled = false; found = r.chats;
+  const old = found.filter(c => have.has(c.id)).length;
+  note.textContent = [found.length ? `${found.length.toLocaleString()} chat${found.length === 1 ? "" : "s"} found${old ? `, ${old.toLocaleString()} already here` : ""}.` : r.problems.length ? "" : "No chats were found in that.", ...r.problems.slice(0, 5)].filter(Boolean).join(" ");
+  $("import-found").hidden = !found.length; $("import-find").value = "";
+  $("import-list").replaceChildren(...found.map((c, i) => {
+    const li = el("li"), label = el("label"), box = el("input"), words = el("span");
+    box.type = "checkbox"; box.value = i; box.disabled = have.has(c.id); box.checked = !box.disabled;
+    words.append(el("span", "name", c.title), el("small", "", [box.disabled ? "Already here" : c.source, `${c.messages.length} messages`, c.updated ? new Date(c.updated * 1000).toLocaleDateString(undefined, { dateStyle: "medium" }) : ""].filter(Boolean).join(" · ")));
+    label.append(box, words); li.append(label); return li;
+  }));
+  $("import-project").replaceChildren(...[...$("project").options].map(o => new Option(o.value, o.value))); $("import-project").value = $("project").value;
+  countPicks();
+}
+$("import-open").onclick = () => { $("import-found").hidden = true; $("import-note").textContent = ""; $("importer").showModal(); };
+$("import-close").onclick = () => $("importer").close();
+$("import-pick").onclick = () => $("pick-import").click();
+$("pick-import").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; if (f.length) await readExport(f); };
+$("import-list").onchange = countPicks;
+$("import-find").oninput = () => { const t = $("import-find").value.trim().toLowerCase(); for (const i of picks()) i.closest("li").hidden = !found[i.value].title.toLowerCase().includes(t); countPicks(); };
+$("import-all").onchange = () => { for (const i of picks()) if (!i.disabled && !i.closest("li").hidden) i.checked = $("import-all").checked; countPicks(); };
+$("import-go").onclick = async () => {
+  const list = ready().map(i => found[i.value]), project = $("import-project").value, bad = [];
+  let n = 0;
+  for (const id of ["import-go", "import-pick", "import-close"]) $(id).disabled = true;
+  for (const c of list) {
+    $("import-note").textContent = `Adding ${(++n).toLocaleString()} of ${list.length.toLocaleString()}…`;
+    try { await post("/api/import", { ...c, project }); } catch (e) { bad.push(`“${c.title}”: ${e.message}`); if (bad.length === 5) break; }
+  }
+  for (const id of ["import-pick", "import-close"]) $(id).disabled = false;
+  await loadChats();
+  if (bad.length) { $("import-found").hidden = true; $("import-note").textContent = `Not added: ${bad.join(" ")}`; return; }
+  $("importer").close();
+  if (list.length === 1) openChat(list[0].id);
+};
+$("find-chat").oninput = showChats;
+
 $("project").onchange = () => { store.set("project", $("project").value); newChat(); loadFiles(); };
 $("new-project").onclick = async () => { const name = prompt("Name for the new project")?.trim(); if (!name) return; try { await post("/api/projects", { name }); await loadProjects(name); newChat(); } catch (e) { alert(e.message); } };
 $("new-chat").onclick = newChat;
