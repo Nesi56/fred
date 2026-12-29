@@ -254,3 +254,52 @@ static void last_phone(const char *ph, char out[4]) {
     out[k] = 0;
 }
 
+/* Look a lowercase word up, trying common endings on known stems. */
+static int known(const char *w, Str *out) {
+    char ph[256], stem[96], lp[4];
+    if (lex_find(w, ph, sizeof ph)) { add(out, ph); return 1; }
+    size_t n = strlen(w);
+    if (n < 4 || n > 90) return 0;
+    strcpy(stem, w);
+    if (!strcmp(w + n - 2, "'s") || (w[n - 1] == 's' && w[n - 2] != 's')) {
+        int ap = w[n - 2] == '\'';
+        stem[n - (ap ? 2 : 1)] = 0;
+        int ok = lex_find(stem, ph, sizeof ph);
+        if (!ok && !ap && w[n - 2] == 'e') { stem[n - 2] = 0; ok = lex_find(stem, ph, sizeof ph); }
+        if (ok) {
+            last_phone(ph, lp); add(out, ph);
+            if (strstr(" S Z SH ZH CH JH ", lp) && *lp) add(out, " IH0 Z");
+            else if (strstr("P T K F TH", lp)) add(out, " S");
+            else add(out, " Z");
+            return 1;
+        }
+        strcpy(stem, w);
+    }
+    static const struct { const char *suf, *ph; } SUF[] = { {"ing"," IH0 NG"}, {"ed",""}, {"er"," ER0"}, {"ers"," ER0 Z"}, {"ly"," L IY0"}, {"able"," AH0 B AH0 L"}, {"less"," L AH0 S"}, {"ness"," N AH0 S"} };
+    for (size_t i = 0; i < sizeof SUF / sizeof *SUF; i++) {
+        size_t sl = strlen(SUF[i].suf);
+        if (n < sl + 3 || strcmp(w + n - sl, SUF[i].suf)) continue;
+        strcpy(stem, w); stem[n - sl] = 0;
+        size_t m = n - sl;
+        int ok = lex_find(stem, ph, sizeof ph);
+        if (!ok) { stem[m] = 'e'; stem[m + 1] = 0; ok = lex_find(stem, ph, sizeof ph); stem[m] = 0; }
+        if (!ok && m > 3 && stem[m - 1] == stem[m - 2]) { stem[m - 1] = 0; ok = lex_find(stem, ph, sizeof ph); }
+        if (!ok) continue;
+        add(out, ph);
+        if (!strcmp(SUF[i].suf, "ed")) {
+            last_phone(ph, lp);
+            if (!strcmp(lp, "T") || !strcmp(lp, "D")) add(out, " IH0 D");
+            else if (*lp && strstr("P K F TH S SH CH", lp)) add(out, " T");
+            else add(out, " D");
+        } else add(out, SUF[i].ph);
+        return 1;
+    }
+    /* run-together names such as "filename" or "webserver" */
+    for (size_t cut = n - 3; cut >= 3; cut--) {
+        char a[256];
+        strcpy(stem, w); stem[cut] = 0;
+        if (lex_find(stem, a, sizeof a) && lex_find(w + cut, ph, sizeof ph)) { add(out, a); add(out, " "); add(out, ph); return 1; }
+    }
+    return 0;
+}
+
