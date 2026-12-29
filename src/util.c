@@ -129,3 +129,33 @@ int run_capture(char *const argv[], const char *dir, int both, int ms, size_t ma
     return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
 }
 
+size_t utf8_cut(const char *s, size_t n) {
+    size_t l = strlen(s);
+    if (l <= n) return l;
+    while (n && ((unsigned char)s[n] & 0xC0) == 0x80) n--;
+    return n;
+}
+
+/* ---- JSON ---- */
+static Json *jnew(JType t) { Json *j = xmalloc(sizeof *j); memset(j, 0, sizeof *j); j->type = t; return j; }
+void json_free(Json *j) {
+    while (j) { Json *n = j->next; json_free(j->child); free(j->str); free(j->key); free(j); j = n; }
+}
+static const char *ws(const char *s) { while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') s++; return s; }
+
+static int hex4(const char *s, unsigned *u) {
+    *u = 0;
+    for (int i = 0; i < 4; i++) {
+        if (!isxdigit((unsigned char)s[i])) return 0;
+        *u = *u * 16 + (unsigned)(isdigit((unsigned char)s[i]) ? s[i] - '0' : tolower((unsigned char)s[i]) - 'a' + 10);
+    }
+    return 1;
+}
+static void put_utf8(Buf *b, unsigned c) {
+    char t[4]; size_t n;
+    if (c < 0x80) { t[0] = (char)c; n = 1; }
+    else if (c < 0x800) { t[0] = (char)(0xC0 | c >> 6); t[1] = (char)(0x80 | (c & 63)); n = 2; }
+    else if (c < 0x10000) { t[0] = (char)(0xE0 | c >> 12); t[1] = (char)(0x80 | (c >> 6 & 63)); t[2] = (char)(0x80 | (c & 63)); n = 3; }
+    else { t[0] = (char)(0xF0 | c >> 18); t[1] = (char)(0x80 | (c >> 12 & 63)); t[2] = (char)(0x80 | (c >> 6 & 63)); t[3] = (char)(0x80 | (c & 63)); n = 4; }
+    buf_add(b, t, n);
+}
