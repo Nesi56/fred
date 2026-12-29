@@ -24,3 +24,42 @@ check_space() {
   if [ "$VISION" = 1 ] && [ ! -f "$SHARE/$EYE" ]; then [ "$(df -BG --output=avail "$SHARE" | tail -1 | tr -dc 0-9)" -ge 1 ] || die "About 1 GB more is needed for pictures."; fi
 }
 
+build_engine() {
+  say "Building the Tarkh engine $TARKH_TAG"
+  if [ ! -d "$SHARE/tarkh" ]; then git clone -q --depth 1 --branch "$TARKH_TAG" https://github.com/RubenTorney/tarkh "$SHARE/tarkh"; fi
+  got=$(git -C "$SHARE/tarkh" rev-parse HEAD)
+  case $got in "$TARKH_COMMIT"*) ;; *) die "Tarkh $TARKH_TAG is not the version Fred was checked with ($got). Stopping.";; esac
+  # A small change to Tarkh, so that it does not work through the same picture again for every reply.
+  if git -C "$SHARE/tarkh" apply --check "$PWD/scripts/tarkh-pictures.patch" 2>/dev/null; then
+    git -C "$SHARE/tarkh" apply "$PWD/scripts/tarkh-pictures.patch"
+    rm -f -- "${SHARE:?}/quanta_core"
+  elif ! git -C "$SHARE/tarkh" apply --reverse --check "$PWD/scripts/tarkh-pictures.patch" 2>/dev/null; then die "The change to Tarkh in scripts/tarkh-pictures.patch does not fit. Delete $SHARE/tarkh and run this again."; fi
+  if [ -x "$SHARE/quanta_core" ]; then return; fi
+  echo "This takes several minutes."
+  if [ "$(uname -m)" = aarch64 ]; then bash "$SHARE/tarkh/bin/build-linux-arm64.sh" "$SHARE/quanta_core"
+  else
+    g++ -std=c++20 -O3 -march=native -ffast-math -fno-math-errno -w -pthread "$SHARE/tarkh/quanta_core/main.cpp" -ldl -o "$SHARE/quanta_core.new"
+    mv "$SHARE/quanta_core.new" "$SHARE/quanta_core"
+  fi
+}
+
+fetch() { # file, address; resumes if interrupted, then checks the published SHA-256
+  local from=${2:-$HF}
+  if [ -f "$SHARE/$1" ]; then return; fi
+  say "Downloading $1"
+  curl -fL --retry 5 -C - -o "$SHARE/$1.part" "$from/$1"
+  sum=$(curl -fsI "$from/$1" | tr -d '\r"' | awk 'tolower($1)=="x-linked-etag:"{print $2}')
+  if [[ $sum =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Checking $1"
+    if ! echo "$sum  $SHARE/$1.part" | sha256sum -c --quiet; then
+      rm -f -- "${SHARE:?}/${1:?}.part"
+      die "$1 was damaged. Run this again."
+    fi
+  else echo "No checksum was published for $1, so it was not checked."; fi
+  mv "$SHARE/$1.part" "$SHARE/$1"
+}
+
+get_model() {
+  fetch "$WEIGHTS"; fetch "$PLE"; fetch "$DRAFT"
+  if [ "$VISION" = 1 ]; then fetch "$EYE" "$EYE_HF"; fi
+}
