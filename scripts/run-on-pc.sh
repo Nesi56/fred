@@ -3,6 +3,7 @@
 # The first run needs the internet and about 20 GB of space. After that it works offline.
 #   MODEL=L ./scripts/run-on-pc.sh    the better model; MODEL=M needs less memory but makes more mistakes
 #   VISION=0 ./scripts/run-on-pc.sh   leave out the 0.6 GB that lets Fred see pictures
+#   FRED_LORA= ./scripts/run-on-pc.sh   use the original model, with its refusals
 # Nothing is started at boot. To remove everything: rm -r ~/.local/share/fred ~/.cache/fred
 # Your chats and projects are in ~/fred-data.
 set -euo pipefail
@@ -42,7 +43,7 @@ make
 build_engine
 get_model
 
-export FRED_MODEL=$WEIGHTS FRED_VISION=$VISION
+export FRED_MODEL=$WEIGHTS FRED_VISION=$VISION FRED_LORA=${FRED_LORA-$UNCENSORED}
 log=$SHARE/engine.log
 engine='' fred=''
 # shellcheck disable=SC2317,SC2329

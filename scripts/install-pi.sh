@@ -30,8 +30,9 @@ if [ ! -f "$CONF" ]; then
   cat > "$CONF" <<EOF
 # Fred's settings. After a change: systemctl --user restart fred-engine fred
 FRED_MODEL=$WEIGHTS
-# Your trained or abliterated change, a file in $SHARE (leave empty for the original model)
-FRED_LORA=
+# A change to the model, a file in $SHARE: this one removes most refusals.
+# Name your own trained file here instead, or leave it empty for the original model.
+FRED_LORA=$UNCENSORED
 # Speculative drafting: faster on the original model. Try 0 if a LoRA makes replies slower.
 FRED_DRAFT=1
 # How sure the drafter must be before it guesses ahead, 0 to 1. Changes the speed, not the answers.

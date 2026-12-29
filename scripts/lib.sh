@@ -9,6 +9,7 @@ WEIGHTS=Qwen4-35B-A3B-Tarkh-v2-$MODEL.tarkh
 PLE=qwen4_ple.tarkh
 EYE=mmproj-Qwen4-35B-A3B-Q8_0.gguf
 EYE_HF=https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main
+UNCENSORED=uncensored-lora.gguf
 DRAFT=qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack
 say() { printf '\n%s\n' "$*"; }
 die() { printf '%s\n' "$*" >&2; exit 1; }
@@ -60,6 +61,7 @@ fetch() { # file, address; resumes if interrupted, then checks the published SHA
 }
 
 get_model() {
+  install -m 644 "models/$UNCENSORED" "$SHARE/$UNCENSORED"
   fetch "$WEIGHTS"; fetch "$PLE"; fetch "$DRAFT"
   if [ "$VISION" = 1 ]; then fetch "$EYE" "$EYE_HF"; fi
 }
