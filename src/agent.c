@@ -496,6 +496,27 @@ static int looping(Loop *l, const char *name, const char *args) {
 
 int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     Loop loop = { 0 };
+    char model[8];
+    engine_alive(t->engine, model, sizeof model, &t->vision);
+    Json *images = json_arr();
+    int npic = 0;
+    for (const Json *p = pictures && pictures->type == J_ARR ? pictures->child : NULL; p; p = p->next) {
+        const char *why = "that path is outside the project folder";
+        char *full = p->str ? project_path(t->root, p->str, 0) : NULL, *uri = NULL;
+        if (!t->vision) why = "Fred was set up without vision, or the engine is not running";
+        else if (npic == PICTURES) why = "four pictures at a time is the limit";
+        else if (full) uri = picture_uri(full, &why);
+        free(full);
+        if (!uri) {
+            Buf m = { 0 };
+            buf_fmt(&m, "Fred cannot look at %s: %s.", p->str ? p->str : "that picture", why);
+            note(t, "error", "text", m.s);
+            buf_free(&m); json_free(images);
+            return 0;
+        }
+        free(uri);
+        json_push(images, json_new_str(p->str)); npic++;
+    }
     int empty = 0;
     Json *u = json_obj(), *sources = json_arr();
     Buf extra = { 0 }, full = { 0 };
@@ -503,11 +524,13 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     FileInfo *f = project_files(t->root, &n);
     files_free(f, n);
     json_set_str(u, "role", "user");
-    if (!t->code && n) attach(t, text, &extra, sources);
+    if (!t->code && n) attach(t, text, &extra, sources, images);
     buf_str(&full, text);
     if (extra.n) {
         buf_fmt(&full, "\n\n---\nFrom the user's files:\n\n%s", extra.s);
         json_set_str(u, "display", text);
+    }
+    if (sources->child) {
         json_set(u, "sources", json_copy(sources));
         Json *o = json_obj();
         json_set(o, "files", json_copy(sources));
@@ -515,12 +538,18 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         json_free(o);
     }
     json_set_str(u, "content", full.s);
+    if (images->child) json_set(u, "images", images); else json_free(images);
     json_push(messages, u);
     json_free(sources); buf_free(&extra); buf_free(&full);
 
     for (int step = 0; step < MAX_STEPS; step++) {
         Json *m = ask(t, messages, t->code || n, loop.refused > 0);
-        if (!m) { loop_clear(&loop); return 0; }
+        if (!m) {
+            /* A picture the engine cannot open must not spoil every later message in this chat. */
+            if (t->rejected) for (Json *x = u; x; x = x->next) if (json_get(x, "images")) json_set(x, "images", json_arr());
+            loop_clear(&loop);
+            return 0;
+        }
         if (!json_get(m, "tool_calls") && !json_str(m, "content", "")[strspn(json_str(m, "content", ""), " \t\r\n")]) {
             /* Sometimes the model only thinks and then says nothing. Ask again without the thinking. */
             json_free(m);
@@ -543,7 +572,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             else if (looping(&loop, name, args))
                 buf_str(&out, t->code ? "Not run: you already did exactly this and have the result above. Decide what it means. If something needs fixing, call edit_file now. If you are done, answer the user."
                                       : "Not run: you already did exactly this and have the result above. Answer the user now.");
-            else run_tool(t, name, args, &out);
+            else run_tool(t, name, args, &out, r);
             json_set_str(ev, "result", out.s ? out.s : "");
             t->event(t->user, "result", ev);
             json_set_str(r, "role", "tool");
