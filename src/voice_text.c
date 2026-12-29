@@ -526,3 +526,19 @@ void text_to_phones(const char *utf8, PhoneList *l) {
     free(t);
 }
 
+char *voice_phonemes(const char *text) {
+    PhoneList l = { 0 };
+    Str b = { 0 };
+    add(&b, "");
+    text_to_phones(text, &l);
+    for (int i = 0; i < l.n; i++) {
+        char x[16];
+        if (!l.v[i].name[0]) { snprintf(x, sizeof x, " %c\n", l.v[i].end); add(&b, x); continue; }
+        if (l.v[i].word_start && i && l.v[i - 1].name[0]) add(&b, " |");
+        snprintf(x, sizeof x, l.v[i].stress ? " %s%d" : " %s", l.v[i].name, l.v[i].stress);
+        add(&b, x);
+    }
+    free(l.v);
+    return b.s;
+}
+
