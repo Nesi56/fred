@@ -234,3 +234,42 @@ async function send(text) {
   setBusy(false); loadChats(); $("text").focus();
 }
 
+/* ---- side panel ---- */
+function row(list, label, open, remove, what) {
+  const li = el("li"), a = el("button", "", label), x = el("button", "x", "×");
+  a.title = label; a.onclick = open; x.setAttribute("aria-label", `Delete ${label}`);
+  x.onclick = async () => { if (!confirm(`Delete ${what} “${label}”? This cannot be undone.`)) return; try { await remove(); } catch (e) { problem(e.message); } };
+  li.append(a, x); list.append(li); return a;
+}
+async function loadProjects(pick) {
+  const p = await (await api("/api/projects")).json(), s = $("project"), want = pick || s.value || store.get("project", "Home");
+  s.replaceChildren(...p.map(n => new Option(n, n)));
+  s.value = p.includes(want) ? want : p[0] || "";
+  store.set("project", s.value);
+  await loadFiles();
+}
+async function loadFiles() {
+  const project = $("project").value, list = $("files");
+  try { files = await (await api("/api/files?" + q({ project }))).json(); } catch { files = []; }
+  list.replaceChildren();
+  if (!files.length) list.append(el("li", "none", "Drop files here to add them."));
+  for (const f of files.slice(0, 500)) row(list, f.path, () => view(f.path), async () => { await api("/api/file?" + q({ project, path: f.path }), { method: "DELETE" }); loadFiles(); }, "file");
+  if (files.length > 500) list.append(el("li", "none", `and ${files.length - 500} more`));
+}
+async function loadChats() {
+  const list = $("chats");
+  let c = [];
+  try { c = await (await api("/api/chats")).json(); } catch { }
+  list.replaceChildren();
+  if (!c.length) list.append(el("li", "none", "No chats yet."));
+  for (const x of c) {
+    const b = row(list, x.title, () => openChat(x.id), async () => { await api("/api/chat?" + q({ id: x.id }), { method: "DELETE" }); if (x.id === chat && !busy) newChat(); loadChats(); }, "chat");
+    if (x.id === chat) b.setAttribute("aria-current", "true");
+  }
+}
+async function view(path) {
+  try {
+    const t = await (await api("/api/file?" + q({ project: $("project").value, path }))).text(), d = $("viewer");
+    d.querySelector("strong").textContent = path; d.querySelector("pre").textContent = t; d.showModal();
+  } catch (e) { alert(`${path}: ${e.message}`); }
+}
