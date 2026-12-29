@@ -58,25 +58,13 @@ def main():
     tok = getattr(tok, "tokenizer", tok)
     model = FastLanguageModel.get_peft_model(model, r=a.rank, lora_alpha=a.rank, target_modules=TARGETS, use_gradient_checkpointing="unsloth", random_state=1)
 
-    def encode(r):
-        """Learn only from what the assistant says, found by rendering the chat up to and including each reply."""
-        ids, labels = [], []
-        for i, m in enumerate(r["messages"]):
-            if m["role"] != "assistant": continue
-            kw = dict(tools=r.get("tools"), tokenize=False, enable_thinking=False)
-            before = tok.apply_chat_template(r["messages"][:i], add_generation_prompt=True, **kw); upto = tok.apply_chat_template(r["messages"][:i + 1], **kw)
-            if not upto.startswith(before): return None
-            pre = tok(before, add_special_tokens=False)["input_ids"]; new = tok(upto[len(before):], add_special_tokens=False)["input_ids"]
-            if pre[:len(ids)] != ids: ids, labels = [], []  # the template rewrote earlier turns: keep the latest view
-            labels += [-100] * (len(pre) - len(ids)) + new; ids = pre + new
-        return {"input_ids": ids, "labels": labels} if ids and len(ids) <= a.length else None
-    done = [e for e in map(encode, rows) if e]
+    done = [e for e in (encode(tok, r, a.length) for r in rows) if e]
     if len(done) < len(rows): print(f"{len(rows) - len(done)} conversations were skipped: too long, or the chat template could not split them.")
     if len(done) < 20: sys.exit("Too few conversations are left to train on.")
     random.Random(1).shuffle(done); held = max(1, len(done) // 20)
     SFTTrainer(model=model, processing_class=tok, train_dataset=Dataset.from_list(done[held:]), eval_dataset=Dataset.from_list(done[:held]),
                args=SFTConfig(output_dir=a.out + "-steps", num_train_epochs=a.epochs, learning_rate=a.rate, per_device_train_batch_size=a.batch, per_device_eval_batch_size=1,
-                              gradient_accumulation_steps=max(1, 8 // a.batch), warmup_ratio=0.05, logging_steps=5, eval_strategy="epoch", save_strategy="epoch", save_total_limit=2,
+                              gradient_accumulation_steps=max(1, 8 // a.batch), warmup_steps=max(1, int(len(done[held:]) * a.epochs) // 160), logging_steps=5, eval_strategy="epoch", save_strategy="epoch", save_total_limit=2,
                               max_length=a.length, dataset_kwargs={"skip_prepare_dataset": True}, report_to="none", seed=1)).train()
     model.save_pretrained(a.out); tok.save_pretrained(a.out)
     print(f"Saved. Next: python lora_tarkh.py convert {a.out} -o fred-lora.gguf")
