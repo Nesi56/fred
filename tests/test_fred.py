@@ -1,6 +1,6 @@
 """Tests for fred and fred-say. Standard library only.
 Set FRED_BIN / FRED_SAY to test other builds, for example with sanitizers."""
-import http.client, http.server, io, json, os, shutil, socket, struct, subprocess, tempfile, threading, time, unittest, urllib.parse, wave, zipfile
+import base64, http.client, http.server, io, json, os, shutil, socket, struct, subprocess, tempfile, threading, time, unittest, urllib.parse, wave, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,13 +13,16 @@ def port():
 
 class Engine(http.server.BaseHTTPRequestHandler):
     """Replays scripted replies in the engine's streaming format."""
-    script, seen, slow = [], [], False
+    script, seen, slow, vision = [], [], False, True
     def log_message(self, *a): pass
     def do_GET(self):
-        b = b'{"data":[{"id":"test-model"}]}'
+        b = json.dumps({"data": [{"id": "test-model", "supports_vision": Engine.vision}]}).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
         Engine.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        if Engine.script[:1] == ["REFUSE"]:
+            Engine.script.pop(0); b = b'{"error":{"message":"stbi decode failed"}}'
+            self.send_response(400); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
         def ev(d): self.wfile.write(b"data: " + json.dumps(d).encode() + b"\n\n"); self.wfile.flush()
         def delta(d, fin=None): ev({"choices": [{"index": 0, "delta": d, "finish_reason": fin}]})
@@ -42,6 +45,9 @@ class Engine(http.server.BaseHTTPRequestHandler):
             self.wfile.write(b"data: [DONE]\n\n")
         except (BrokenPipeError, ConnectionResetError): pass
 
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(250))
+def seen_pictures(request): return [p["image_url"]["url"] for m in request["messages"] if isinstance(m["content"], list) for p in m["content"] if p["type"] == "image_url"]
+
 class Server(unittest.TestCase):
     extra = []
     @classmethod
@@ -60,7 +66,7 @@ class Server(unittest.TestCase):
         cls.proc.terminate(); cls.proc.wait(); cls.proc.stdout.close(); cls.engine.shutdown(); cls.engine.server_close()
         cls.err.seek(0); err = cls.err.read(); cls.err.close(); shutil.rmtree(cls.dir)
         assert alive and not err, "server crashed or complained: " + err
-    def setUp(self): Engine.script, Engine.seen, Engine.slow = [], [], False
+    def setUp(self): Engine.script, Engine.seen, Engine.slow, Engine.vision = [], [], False, True
     def req(self, method, url, body=None, headers=None, raw=False, **query):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         if query: url += "?" + urllib.parse.urlencode(query)
@@ -208,6 +214,51 @@ class TestAgent(Server):
         m = Engine.seen[-1]["messages"]
         self.assertLess(sum(len(x["content"]) for x in m), 100000); self.assertEqual([m[0]["role"], m[1]["role"]], ["system", "user"]); self.assertTrue(m[-1]["content"].startswith("7 "))
 
+class TestVision(Server):
+    def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
+    def errors(self, ev): return [d["text"] for t, d in ev if t == "error"]
+    def test_attached_picture_reaches_the_engine_and_is_remembered(self):
+        for n in range(4): # every length of padding
+            data = PNG + b"x" * n; self.put("pictures/a.png", data)
+            ev = self.send("What is this?", pictures=["pictures/a.png"])
+            url = seen_pictures(Engine.seen[-1])[0]; self.assertTrue(url.startswith("data:image/png;base64,")); self.assertEqual(base64.b64decode(url.split(",")[1], validate=True), data)
+        self.send("And now?", chat=ev[0][1]["id"])
+        self.assertEqual(len(seen_pictures(Engine.seen[-1])), 1); self.assertIn("What is this?", json.dumps(Engine.seen[-1]))
+        saved = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]; self.assertEqual(saved["messages"][0]["images"], ["pictures/a.png"]); self.assertNotIn("base64", json.dumps(saved))
+        (self.home / "pictures/a.png").unlink(); self.send("Still there?", chat=ev[0][1]["id"])
+        self.assertFalse(seen_pictures(Engine.seen[-1])); self.assertIn("no longer in the project", json.dumps(Engine.seen[-1]))
+    def test_only_the_newest_four_are_sent(self):
+        chat = ""
+        for i in range(6): self.put(f"p{i}.png", PNG + bytes([i])); chat = self.send(f"look {i}", pictures=[f"p{i}.png"], chat=chat)[0][1]["id"]
+        got = [base64.b64decode(u.split(",")[1])[-1] for u in seen_pictures(Engine.seen[-1])]; self.assertEqual(got, [2, 3, 4, 5]); self.assertIn("shown earlier", json.dumps(Engine.seen[-1]))
+        self.assertIn("limit", self.errors(self.send("all", pictures=[f"p{i}.png" for i in range(5)]))[0])
+    def test_fred_opens_pictures_himself(self):
+        self.put("board.jpg", b"\xff\xd8\xff\xe0" + b"j" * 50)
+        for mode in "chat", "code":
+            Engine.script, Engine.seen = [[("read_file", {"path": "board.jpg"})], "ok"], []
+            self.send("check it", mode=mode)
+            tool = [m for m in Engine.seen[1]["messages"] if m["role"] == "tool"][0]; self.assertEqual(tool["content"][0]["type"], "image_url"); self.assertIn("tool_call_id", tool)
+        Engine.seen = []; self.send("What is in board.jpg?"); self.assertEqual(len(seen_pictures(Engine.seen[0])), 1)
+    def test_bad_pictures(self):
+        self.put("fake.png", b"not a picture"); self.put("big.png", PNG + bytes(12 << 20))
+        for path, why in (("fake.png", "not a PNG"), ("big.png", "12 MB"), ("none.png", "no such file"), ("../../../etc/passwd", "outside"), (7, "outside")):
+            self.assertIn(why, self.errors(self.send("look", pictures=[path]))[0], path)
+        self.assertFalse(Engine.seen)
+        Engine.script = [[("read_file", {"path": "fake.png"})], "ok"]; self.send("x", mode="code"); self.assertIn("Error", json.dumps(Engine.seen[-1]))
+    def test_picture_the_engine_refuses_does_not_spoil_the_chat(self):
+        self.put("odd.png"); Engine.script = ["REFUSE", "fine"]
+        ev = self.send("look", pictures=["odd.png"]); self.assertIn("stbi", self.errors(ev)[0])
+        ev = self.send("never mind", chat=ev[0][1]["id"]); self.assertFalse(self.errors(ev)); self.assertFalse(seen_pictures(Engine.seen[-1]))
+    def test_without_vision(self):
+        self.put("a.png"); chat = self.send("look", pictures=["a.png"])[0][1]["id"]; self.assertTrue(self.req("GET", "/api/status")[1]["vision"])
+        Engine.vision = False; self.assertFalse(self.req("GET", "/api/status")[1]["vision"])
+        self.assertIn("without vision", self.errors(self.send("look", pictures=["a.png"]))[0])
+        self.send("go on", chat=chat); self.assertFalse(seen_pictures(Engine.seen[-1]))
+        Engine.script = [[("read_file", {"path": "a.png"})], "ok"]; self.send("x", mode="code"); self.assertIn("set up without vision", json.dumps(Engine.seen[-1]))
+    def test_pictures_can_be_viewed(self):
+        self.put("a.png"); st, b, r = self.req("GET", "/api/file", raw=True, project="Home", path="a.png"); self.assertEqual((st, b, r.getheader("Content-Type")), (200, PNG, "image/png"))
+        self.put("evil.png", b"<html><script>1</script>"); self.assertTrue(self.req("GET", "/api/file", raw=True, project="Home", path="evil.png")[2].getheader("Content-Type").startswith("text/plain"))
+
 class TestSafety(Server):
     def test_other_sites_are_refused(self):
         self.assertEqual(self.req("GET", "/api/chats", headers={"Host": "evil.example"})[0], 403)
@@ -225,7 +276,7 @@ class TestSafety(Server):
                     b"POST /api/send HTTP/1.1\r\nHost: localhost\r\nX-Fred: 1\r\nContent-Length: 9\r\n\r\n[[[[[[[[["):
             with socket.create_connection(("127.0.0.1", self.port), 5) as s: s.sendall(raw); self.assertRegex(s.recv(100), rb"HTTP/1.1 4\d\d")
         self.assertEqual(self.req("POST", "/api/send", "[" * 100000)[0], 400)
-        self.assertEqual(self.req("GET", "/api/status")[1], {"engine": True, "model": "test-model"})
+        self.assertEqual(self.req("GET", "/api/status")[1], {"engine": True, "vision": True, "model": "test-model"})
     def test_speak(self):
         s, b, r = self.req("POST", "/api/speak", {"text": "# Hi\n```\nsecret code\n```\nDone."}, raw=True)
         w = wave.open(io.BytesIO(b)); self.assertEqual((s, w.getframerate(), w.getnchannels()), (200, 22050, 1)); self.assertLess(w.getnframes() / 22050, 2.5)
