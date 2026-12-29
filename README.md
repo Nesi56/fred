@@ -39,3 +39,45 @@ make fred-say
 ./fred-say -r 240 -p 90 -o hello.wav "Faster and lower."
 ```
 
+`./fred-say -h` lists the settings. To correct a word, add it to `voice/extra.txt` and rebuild the word list with `voice/make_lexicon.py`.
+
+## Train it
+
+Training needs a computer with an NVIDIA GPU. The Pi only runs the result.
+
+1. Write examples in the format of `training/data/example.jsonl`. A few hundred good ones beat thousands of poor ones.
+2. Train, then convert:
+
+   ```bash
+   python training/train_lora.py mine.jsonl --out out/fred
+   python training/lora_tarkh.py convert out/fred -o fred-lora.gguf
+   ```
+
+3. Copy `fred-lora.gguf` to `~/.local/share/fred/` on the Pi, set `FRED_LORA=fred-lora.gguf` in `~/.config/fred/env`, and run `systemctl --user restart fred-engine`.
+
+Tarkh can apply LoRA to attention, DeltaNet and shared-expert layers. The routed experts stay as they are, so this changes behaviour and skills more than it adds knowledge.
+
+### Test an abliterated variant
+
+Download the original and the abliterated model in full precision (about 70 GB each) and extract the difference:
+
+```bash
+python training/lora_tarkh.py extract Qwen4-35B-A3B Qwen4-35B-A3B-abliterated -o free-lora.gguf
+python training/lora_tarkh.py merge fred-lora.gguf free-lora.gguf -o both.gguf
+```
+
+It stops and says why if the variant changed parts that a LoRA cannot carry. An abliterated model refuses less, including when refusing would be right, so keep reading commands before you approve them.
+
+### Compare them
+
+```bash
+python3 evals/run.py --name base
+python3 evals/run.py --name free
+python3 evals/run.py --compare base free
+```
+
+Restart the engine with a different `FRED_LORA` between runs. Check the speed as well: drafting was tuned for the original model and may help less after training.
+
+## Develop
+
+`make` builds, `make test` tests. The training tests need `numpy`.
