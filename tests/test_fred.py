@@ -162,3 +162,33 @@ class TestAgent(Server):
         self.assertEqual(len(got), 8); self.assertTrue(all(g.startswith("Error") for g in got), got)
         self.assertFalse(Path(self.dir, "evil").exists()); self.assertEqual((self.home / "twice.txt").read_text(), "a a")
         (self.home / "link").unlink()
+    def test_chat_mode_cannot_change_things(self):
+        (self.home / "k.txt").write_text("keep")
+        Engine.script = [[("write_file", {"path": "k.txt", "content": "gone"}), ("run_command", {"command": "rm k.txt"})], "ok"]
+        self.send("hello", allow=True)
+        self.assertEqual((self.home / "k.txt").read_text(), "keep")
+    def test_long_file_is_paged(self):
+        (self.home / "big.txt").write_text("".join(f"line {i} é\n" for i in range(1, 3000)))
+        Engine.script = [[("read_file", {"path": "big.txt"}), ("read_file", {"path": "big.txt", "start": 2990})], "ok"]
+        self.send("read", mode="code")
+        a, b = [m["content"] for m in Engine.seen[1]["messages"] if m["role"] == "tool"]
+        self.assertIn("read again with start=", a); self.assertLess(len(a), 7500); self.assertTrue(b.startswith("2990\tline 2990 é"))
+    def test_long_chats_are_trimmed_to_fit(self):
+        chat = ""
+        for i in range(8):
+            ev = self.send(f"{i} " + "x" * 30000, mode="code", chat=chat); chat = ev[0][1]["id"]
+        m = Engine.seen[-1]["messages"]
+        self.assertLess(sum(len(x["content"]) for x in m), 100000); self.assertEqual([m[0]["role"], m[1]["role"]], ["system", "user"]); self.assertTrue(m[-1]["content"].startswith("7 "))
+
+class TestSafety(Server):
+    def test_other_sites_are_refused(self):
+        self.assertEqual(self.req("GET", "/api/chats", headers={"Host": "evil.example"})[0], 403)
+        self.assertEqual(self.req("POST", "/api/stop", "{}", headers={})[0], 403)
+        self.assertEqual(self.req("GET", "/", raw=True)[0], 200)
+    def test_paths_and_names(self):
+        for p in ("../x", "/etc/passwd", "a/../../x", "", "."): self.assertEqual(self.req("PUT", "/api/file", "x", project="Home", path=p)[0], 400, p)
+        self.assertEqual(self.req("GET", "/api/files", project="../..")[0], 404)
+        self.assertEqual(self.req("POST", "/api/projects", {"name": "../up"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/projects", {"name": "My app"})[0], 200)
+        self.assertEqual(self.req("POST", "/api/projects", {"name": "My app"})[0], 409)
+        self.assertEqual(self.req("GET", "/api/chat", id="../../../../etc/passwd")[0], 404)
