@@ -192,3 +192,40 @@ class TestSafety(Server):
         self.assertEqual(self.req("POST", "/api/projects", {"name": "My app"})[0], 200)
         self.assertEqual(self.req("POST", "/api/projects", {"name": "My app"})[0], 409)
         self.assertEqual(self.req("GET", "/api/chat", id="../../../../etc/passwd")[0], 404)
+    def test_odd_requests(self):
+        for raw in (b"GARBAGE\r\n\r\n", b"POST /api/send HTTP/1.1\r\nHost: localhost\r\nX-Fred: 1\r\nContent-Length: -5\r\n\r\n", b"GET / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 999999999999\r\n\r\n",
+                    b"POST /api/send HTTP/1.1\r\nHost: localhost\r\nX-Fred: 1\r\nContent-Length: 9\r\n\r\n[[[[[[[[["):
+            with socket.create_connection(("127.0.0.1", self.port), 5) as s: s.sendall(raw); self.assertRegex(s.recv(100), rb"HTTP/1.1 4\d\d")
+        self.assertEqual(self.req("POST", "/api/send", "[" * 100000)[0], 400)
+        self.assertEqual(self.req("GET", "/api/status")[1], {"engine": True, "model": "test-model"})
+    def test_speak(self):
+        s, b, r = self.req("POST", "/api/speak", {"text": "# Hi\n```\nsecret code\n```\nDone."}, raw=True)
+        w = wave.open(io.BytesIO(b)); self.assertEqual((s, w.getframerate(), w.getnchannels()), (200, 22050, 1)); self.assertLess(w.getnframes() / 22050, 2.5)
+
+class TestNetwork(Server):
+    extra = ["--host", "0.0.0.0"]
+    def test_key_is_required(self):
+        self.assertIn("?key=" + "k" * 20, self.banner)
+        self.assertEqual(self.req("GET", "/api/chats")[0], 401); self.assertEqual(self.req("GET", "/", key="wrong")[0], 401)
+        s, _, r = self.req("GET", "/", raw=True, key="k" * 20)
+        self.assertEqual(s, 302)
+        self.assertEqual(self.req("GET", "/api/chats", headers={"Cookie": r.getheader("Set-Cookie").split(";")[0]})[0], 200)
+
+class TestVoice(unittest.TestCase):
+    def ph(self, t, *a): return " ".join(subprocess.run([SAY, "-P", *a, "--", t], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True).stdout.split())
+    def wav(self, *a):
+        w = wave.open(io.BytesIO(subprocess.run([SAY, "-o", "-", *a], stdin=subprocess.DEVNULL, capture_output=True, check=True).stdout)); n = w.getnframes()
+        return struct.unpack(f"<{n}h", w.readframes(n))
+    def test_reads_text_properly(self):
+        plain = lambda p: "".join(c for c in p.lower() if not c.isdigit())
+        for a, b in {"1,234": "one thousand two hundred thirty four", "$5.20": "five dollars and twenty cents", "1984": "nineteen eighty four", "3rd": "third", "7:05": "seven o five", "v 2.4": "v two point four",
+                     "main.c": "main dot c", "a == b": "a equals equals b", "Dr. Smith": "doctor smith", "50%": "fifty percent", "“it’s”": "it's", "-5": "minus five"}.items(): self.assertEqual(plain(self.ph(a)), plain(self.ph(b)), a)
+        self.assertEqual(plain(self.ph("parseUserID")), plain(self.ph("parse user I D"))); self.assertIn("F R EH1 D", self.ph("Fred"))
+    def test_sound(self):
+        s = self.wav("Hello, I am Fred.")
+        self.assertTrue(1 < len(s) / 22050 < 3, len(s)); self.assertTrue(12000 < max(map(abs, s)) < 32767); self.assertLess(abs(sum(s) / len(s)), 200)
+        self.assertEqual(s, self.wav("Hello, I am Fred.")); self.assertLess(len(self.wav("-r", "300", "Hello, I am Fred.")), len(s) * 0.75)
+    def test_any_input_is_safe(self):
+        for t in ("", " ", "...", "\xff\xfe", "é" * 50, "x" * 5000, "🙂🙂", "```\nunclosed", "9" * 400, "'''", "a'", "$", "1.", "--", "-", "B" * 200): self.wav("-m", "--", t); self.wav("--", t)
+
+if __name__ == "__main__": unittest.main()
