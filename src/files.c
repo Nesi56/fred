@@ -186,3 +186,16 @@ static size_t next_term(const char **s, char *t) { /* lowercase word, camelCase 
     if (n > 3 && t[n - 1] == 'e') t[--n] = 0;
     return n;
 }
+static int stop_word(const char *t) {
+    static const char S[] = " a an and are as at be been but by can could did do does for from had has hav how i if in into is it its just me my of on or our pleas should so tell than that th the their them then ther these they this to us was we wer what when wher which who why will with would you your about fil document say explain show summariz ";
+    char k[TLEN + 2];
+    snprintf(k, sizeof k, " %s ", t);
+    return strstr(S, k) != NULL;
+}
+typedef struct { int file, line; size_t at, len; int words; uint16_t tf[TERMS]; double score; } Chunk;
+static int by_score(const void *a, const void *b) {
+    const Chunk *x = a, *y = b;
+    if (x->score != y->score) return x->score < y->score ? 1 : -1;
+    return x->file != y->file ? x->file - y->file : x->line - y->line;
+}
+
