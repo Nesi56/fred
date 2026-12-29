@@ -238,20 +238,38 @@ static void get_chats(int fd) {
     for (int i = 0; i < n; i++) { /* both lists are in order of id */
         struct stat st;
         v[i][strcspn(v[i], ".")] = 0;
-        Json *c = chat_load(v[i]);
+        if (!id_ok(v[i]) || (k && !strcmp(now[k - 1].id, v[i]))) { free(v[i]); continue; }
+        char *f = chat_file(v[i]);
+        int there = !stat(f, &st);
+        free(f);
+        while (old < nknown && strcmp(known[old].id, v[i]) < 0) json_free(known[old++].facts);
+        Json *facts = NULL;
+        if (old < nknown && !strcmp(known[old].id, v[i])) {
+            Known *w = &known[old++];
+            if (there && w->size == st.st_size && w->changed.tv_sec == st.st_mtim.tv_sec && w->changed.tv_nsec == st.st_mtim.tv_nsec) facts = w->facts;
+            else json_free(w->facts);
+        }
+        Json *c = there && !facts ? chat_load(v[i]) : NULL;
         if (c) {
-            Json *o = json_obj();
-            json_set_str(o, "id", v[i]);
-            json_set_str(o, "title", json_str(c, "title", "Untitled"));
-            json_set_str(o, "project", json_str(c, "project", ""));
-            it[k].t = atoll(json_str(c, "updated", "0")); it[k++].j = o;
+            facts = json_obj();
+            json_set_str(facts, "id", v[i]);
+            json_set_str(facts, "title", json_str(c, "title", "Untitled"));
+            json_set_str(facts, "project", json_str(c, "project", ""));
+            facts->num = (double)atoll(json_str(c, "updated", "0"));
             json_free(c);
+        }
+        if (facts) {
+            strcpy(now[k].id, v[i]); now[k].changed = st.st_mtim; now[k].size = st.st_size; now[k].facts = facts;
+            it[k].t = (long long)facts->num; it[k++].j = json_copy(facts);
         }
         free(v[i]);
     }
+    while (old < nknown) json_free(known[old++].facts);
+    free(known); known = now; nknown = k;
+    pthread_mutex_unlock(&list_lock);
     if (k) qsort(it, (size_t)k, sizeof *it, newest);
-    Json *a = json_arr();
-    for (int i = 0; i < k; i++) json_push(a, it[i].j);
+    Json *a = json_arr(), **tail = &a->child;
+    for (int i = 0; i < k; i++) { *tail = it[i].j; tail = &it[i].j->next; }
     reply_json(fd, 200, a);
     json_free(a); free(it); free(v); buf_free(&d);
 }
@@ -392,13 +410,15 @@ static void handle_send(Req *r) {
     Turn t = { .engine = &cfg.engine, .root = root, .code = !strcmp(json_str(in, "mode", "chat"), "code"), .think = think,
                .auto_edit = json_true(in, "auto_edit"), .stop = &stop_flag, .user = &r->fd, .event = on_event, .approve = on_approve };
     turn_run(&t, msgs, text, json_get(in, "pictures"));
-    int saved = chat_save(chat);
+    int saved = chat_save(chat, time(NULL));
     pthread_mutex_unlock(&turn_lock);
     if (!saved) { json_set_str(o, "text", "This chat could not be saved. Is the disk full?"); on_event(&r->fd, "error", o); }
     on_event(&r->fd, "done", o);
     json_free(o);
 end:
     json_free(in); json_free(chat); free(root);
+}
+
 }
 
 static void handle_speak(Req *r) {
