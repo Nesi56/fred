@@ -398,3 +398,46 @@ static const char *say_number(PhoneList *l, const char *p) {
     return p;
 }
 
+/* A run of letters: split camelCase and spell out initials. */
+static void say_token(PhoneList *l, const char *t, size_t n) {
+    static const struct { const char *a, *w; } ABBR[] = { {"mr","mister"},{"mrs","missus"},{"dr","doctor"},{"vs","versus"},{"etc","et cetera"},{"approx","approximately"},
+        {"stdin","standard in"},{"stdout","standard out"},{"stderr","standard error"},{"async","A sink"},{"ok","okay"},{"src","source"},{"tmp","temp"},{"repo","ree poe"},{"json","jayson"},{"gui","gooey"} };
+    char w[96];
+    size_t i = 0;
+    while (i < n) {
+        size_t s = i;
+        i++;
+        if (isupper((unsigned char)t[s]) && i < n && isupper((unsigned char)t[i])) {
+            while (i < n && isupper((unsigned char)t[i]) && !(i + 1 < n && islower((unsigned char)t[i + 1]) && t[i + 1] != 's')) i++;
+            if (i + 1 == n && t[i] == 's') i++; /* APIs */
+        } else while (i < n && (islower((unsigned char)t[i]) || t[i] == '\'')) i++;
+        size_t k = i - s;
+        if (k > 90) k = 90;
+        int upper = 0, vowels = 0;
+        for (size_t j = 0; j < k; j++) { w[j] = (char)tolower((unsigned char)t[s + j]); upper += isupper((unsigned char)t[s + j]) != 0; vowels += strchr("aeiouy", w[j]) != NULL; }
+        w[k] = 0;
+        while (k && w[k - 1] == '\'') w[--k] = 0;
+        if (!k) continue;
+        char sub[64]; int done = 0;
+        for (size_t a = 0; a < sizeof ABBR / sizeof *ABBR && !done; a++) if (!strcmp(ABBR[a].a, w)) {
+            snprintf(sub, sizeof sub, "%s", ABBR[a].w);
+            char *save = NULL;
+            for (char *x = strtok_r(sub, " ", &save); x; x = strtok_r(NULL, " ", &save)) {
+                if (!strcmp(x, "A")) push_word(l, "EY1", 1); else say_word(l, x);
+            }
+            done = 1;
+        }
+        if (done) continue;
+        char ph[256];
+        int in_lex = lex_find(w, ph, sizeof ph);
+        int plural = upper > 1 && k > 2 && t[s + k - 1] == 's';
+        if (k == 1 && strcmp(w, "a") && strcmp(w, "i")) say_letters(l, w);
+        else if (k == 1 && upper && n == 1 && !strcmp(w, "a")) push_word(l, "AH0", 0);
+        else if ((upper >= 2 && !in_lex && k <= 5) || (!vowels && !in_lex && k <= 6)) {
+            if (plural) w[k - 1] = 0;
+            say_letters(l, w);
+            if (plural) { Phone z = { "Z", 0, 0, 1, 0 }; push(l, z); }
+        } else say_word(l, w);
+    }
+}
+
