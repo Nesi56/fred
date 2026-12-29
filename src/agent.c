@@ -147,3 +147,42 @@ int engine_alive(const EngineConfig *e, char *name, size_t cap) {
 /* ---- request building ---- */
 static size_t weight(const Json *m) { Buf b = { 0 }; json_write(&b, m); size_t n = b.n; buf_free(&b); return n; }
 
+static void build_request(Buf *b, const Turn *t, const Json *messages, int tools) {
+    /* Old exchanges are dropped in large steps, which keeps the start of the
+     * prompt stable so the engine can reuse its cache. About 3.3 bytes/token. */
+    size_t budget = (size_t)((t->engine->ctx - t->engine->max_tokens) * 3.3), total = 0;
+    if (t->engine->ctx - t->engine->max_tokens < 2048) budget = 6700;
+    for (const Json *m = messages->child; m; m = m->next) total += weight(m);
+    const Json *from = messages->child;
+    if (total > budget) {
+        size_t drop = total - budget, unit = budget / 3 + 1, gone = 0;
+        drop = (drop + unit - 1) / unit * unit;
+        for (const Json *m = messages->child; m; m = m->next) {
+            if (gone >= drop && !strcmp(json_str(m, "role", ""), "user")) { from = m; break; }
+            if (!strcmp(json_str(m, "role", ""), "user")) from = m; /* always keep the latest one */
+            gone += weight(m);
+        }
+    }
+    buf_str(b, "{\"model\":\"fred\",\"stream\":true,\"return_progress\":true,\"stream_options\":{\"include_usage\":true},");
+    buf_fmt(b, "\"max_tokens\":%d,\"temperature\":%s,", t->engine->max_tokens, t->code ? "0.2" : "0.7");
+    buf_fmt(b, "\"chat_template_kwargs\":{\"enable_thinking\":%s},\"messages\":[{\"role\":\"system\",\"content\":", t->think ? "true" : "false");
+    json_quote(b, t->code ? CODE_PROMPT : CHAT_PROMPT);
+    buf_str(b, "}");
+    static const char *const KEEP[] = { "role", "content", "tool_calls", "tool_call_id" };
+    for (const Json *m = from; m; m = m->next) {
+        buf_str(b, ",{");
+        int first = 1;
+        for (int k = 0; k < 4; k++) {
+            Json *v = json_get(m, KEEP[k]);
+            if (!v) continue;
+            if (!first) buf_str(b, ",");
+            first = 0;
+            json_quote(b, KEEP[k]); buf_str(b, ":"); json_write(b, v);
+        }
+        buf_str(b, "}");
+    }
+    buf_str(b, "]");
+    if (tools) buf_str(b, t->code ? ",\"tools\":[" READ_TOOLS "," WRITE_TOOLS "]" : ",\"tools\":[" READ_TOOLS "]");
+    buf_str(b, "}");
+}
+
