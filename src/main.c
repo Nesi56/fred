@@ -92,3 +92,46 @@ static char *param(const Req *r, const char *name) { /* never NULL */
     return xstrdup("");
 }
 
+static int read_request(Req *r) { /* 1 ok, 0 closed, else a status code */
+    Buf b = { 0 };
+    char t[8192], *end = NULL;
+    while (!end) {
+        ssize_t n = recv(r->fd, t, sizeof t, 0);
+        if (n <= 0) { buf_free(&b); return 0; }
+        buf_add(&b, t, (size_t)n);
+        end = memmem(b.s, b.n, "\r\n\r\n", 4);
+        if (!end && b.n > 32768) { buf_free(&b); return 413; }
+    }
+    size_t head = (size_t)(end - b.s) + 4, len = 0;
+    *end = 0;
+    char *save = NULL, *line = strtok_r(b.s, "\r\n", &save), target[2048];
+    if (!line || sscanf(line, "%7s %2047s", r->method, target) != 2 || target[0] != '/') { buf_free(&b); return 400; }
+    char *q = strchr(target, '?');
+    if (q) { *q = 0; r->query = xstrdup(q + 1); }
+    char *path = url_decode(target, strlen(target));
+    snprintf(r->path, sizeof r->path, "%s", path);
+    free(path);
+    int bad = 0;
+    while ((line = strtok_r(NULL, "\r\n", &save))) {
+        char *v = strchr(line, ':');
+        if (!v) continue;
+        *v++ = 0;
+        while (*v == ' ') v++;
+        if (!strcasecmp(line, "content-length")) { char *e; errno = 0; unsigned long long x = strtoull(v, &e, 10); if (errno || !isdigit((unsigned char)*v) || *e) bad = 400; else if (x > MAX_BODY) bad = 413; else len = (size_t)x; }
+        else if (!strcasecmp(line, "transfer-encoding")) bad = 400;
+        else if (!strcasecmp(line, "host")) snprintf(r->host, sizeof r->host, "%s", v);
+        else if (!strcasecmp(line, "cookie")) snprintf(r->cookie, sizeof r->cookie, "%s", v);
+        else if (!strcasecmp(line, "x-fred")) r->ours = 1;
+        else if (!strcasecmp(line, "expect")) put(r->fd, "HTTP/1.1 100 Continue\r\n\r\n", 25);
+    }
+    if (bad) { buf_free(&b); return bad; }
+    r->body = xmalloc(len + 1);
+    size_t have = b.n - head;
+    if (have > len) have = len;
+    memcpy(r->body, b.s + head, have);
+    buf_free(&b);
+    while (have < len) { ssize_t n = recv(r->fd, r->body + have, len - have, 0); if (n <= 0) return 0; have += (size_t)n; }
+    r->body[len] = 0; r->body_n = len;
+    return 1;
+}
+
