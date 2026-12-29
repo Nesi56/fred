@@ -131,5 +131,37 @@ def calc(s):
         return v
     return add()""",
         "c-edit": """\
+def edits(a, b):
+    d = {(i, 0): i for i in range(len(a) + 1)} | {(0, j): j for j in range(len(b) + 1)}
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            d[i, j] = min(d[i-1, j] + 1, d[i, j-1] + 1, d[i-1, j-1] + (a[i-1] != b[j-1]))
+            if i > 1 and j > 1 and a[i-1] == b[j-2] and a[i-2] == b[j-1]: d[i, j] = min(d[i, j], d[i-2, j-2] + 1)
+    return d[len(a), len(b)]""",
+        "c-jobs": """\
+from bisect import bisect_right
+def best(jobs):
+    ends, pay = [], [0]
+    for s, e, p in sorted(jobs, key=lambda j: j[1]):
+        pay.append(max(pay[-1], pay[bisect_right(ends, s)] + p)); ends.append(e)
+    return pay[-1]""",
+        "c-cidr": """\
+def merge_cidr(nets):
+    r = []
+    for n in nets:
+        a, k = n.split("/"); v = 0
+        for x in a.split("."): v = v * 256 + int(x)
+        r.append((v, v + 2 ** (32 - int(k))))
+    m = []
+    for a, b in sorted(r):
+        if m and a <= m[-1][1]: m[-1][1] = max(b, m[-1][1])
+        else: m.append([a, b])
+    out = []
+    for a, b in m:
+        while a < b:
+            k = 32
+            while k and a % 2 ** (33 - k) == 0 and a + 2 ** (33 - k) <= b: k -= 1
+            out.append(".".join(str(a >> x & 255) for x in (24, 16, 8, 0)) + f"/{k}"); a += 2 ** (32 - k)
+    return out"""}
 
 if __name__ == "__main__": unittest.main()
