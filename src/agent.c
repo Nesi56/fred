@@ -184,6 +184,11 @@ static double used(const Json *from, const Json *last) {
     for (const Json *m = from; m; m = m->next) { double k = json_num(m, "tokens", 0); n = k > 0 ? k : n + guess(m); if (m == last) break; }
     return n;
 }
+static double limit(const Turn *t) { /* compact above this */
+    double a = t->ctx * 0.9, b = t->ctx - t->engine->max_tokens - 1500.0;
+    if (b < a) a = b;
+    return a > t->ctx * 0.5 ? a : t->ctx * 0.5;
+}
 
 /* The content of a message with pictures. Only the newest few are sent; the
  * model can open an older one again with read_file. */
@@ -204,22 +209,12 @@ static void picture_content(Buf *b, const Turn *t, const Json *m, int *left) {
     buf_free(&text);
 }
 
-static void build_request(Buf *b, const Turn *t, const Json *messages, int tools, int stuck) {
-    /* Old exchanges are dropped in large steps, which keeps the start of the
-     * prompt stable so the engine can reuse its cache. About 3.3 bytes/token. */
-    size_t budget = (size_t)((t->engine->ctx - t->engine->max_tokens) * 3.3), total = 0;
-    if (t->engine->ctx - t->engine->max_tokens < 2048) budget = 6700;
-    for (const Json *m = messages->child; m; m = m->next) total += weight(m);
-    const Json *from = messages->child;
-    if (total > budget) {
-        size_t drop = total - budget, unit = budget / 3 + 1, gone = 0;
-        drop = (drop + unit - 1) / unit * unit;
-        for (const Json *m = messages->child; m; m = m->next) {
-            if (gone >= drop && !strcmp(json_str(m, "role", ""), "user")) { from = m; break; }
-            if (!strcmp(json_str(m, "role", ""), "user")) from = m; /* always keep the latest one */
-            gone += weight(m);
-        }
-    }
+/* A task to do with the messages up to and including last, in place of a reply. */
+typedef struct { const Json *last; const char *text; int tokens; size_t cut; } Task;
+
+static void build_request(Buf *b, const Turn *t, const Json *messages, int tools, int stuck, const Task *task) {
+    const Json *from = view(messages), *end = task ? task->last->next : NULL;
+    const char *summary = json_str(from, "summary", ""), *asked = json_str(from, "asked", "");
     buf_str(b, "{\"model\":\"fred\",\"stream\":true,\"return_progress\":true,\"stream_options\":{\"include_usage\":true},");
     buf_fmt(b, "\"max_tokens\":%d,", t->engine->max_tokens);
     if (t->think) buf_str(b, "\"temperature\":1.0,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,"); /* Qwen's advice for reasoning */
