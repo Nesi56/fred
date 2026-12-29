@@ -79,3 +79,32 @@ static int send_request(int fd, const EngineConfig *e, const char *method, const
 
 /* Reads an HTTP response a line at a time, undoing chunked transfer. */
 typedef struct { int fd, chunked, eof; long left; char raw[8192]; size_t at, len; volatile int *stop; int ms; } Reader;
+static int raw_byte(Reader *r) {
+    if (r->at == r->len) {
+        for (int waited = 0;;) {
+            struct pollfd p = { r->fd, POLLIN, 0 };
+            int k = poll(&p, 1, 200);
+            if (r->stop && *r->stop) return -1;
+            if (k > 0) break;
+            if (k < 0 && errno != EINTR) return -1;
+            if ((waited += 200) > r->ms) return -1;
+        }
+        ssize_t n = recv(r->fd, r->raw, sizeof r->raw, 0);
+        if (n <= 0) { r->eof = 1; return -1; }
+        r->at = 0; r->len = (size_t)n;
+    }
+    return (unsigned char)r->raw[r->at++];
+}
+static int body_byte(Reader *r) {
+    if (!r->chunked) return raw_byte(r);
+    if (r->left == 0) {
+        char h[32]; int n = 0, c;
+        while ((c = raw_byte(r)) >= 0 && c != '\n') if (c != '\r' && n < 31) h[n++] = (char)c;
+        h[n] = 0;
+        r->left = strtol(h, NULL, 16);
+        if (c < 0 || r->left <= 0) { r->eof = 1; return -1; }
+    }
+    int c = raw_byte(r);
+    if (c >= 0 && --r->left == 0) { raw_byte(r); raw_byte(r); }
+    return c;
+}
