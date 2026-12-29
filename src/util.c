@@ -192,3 +192,45 @@ bad:
     buf_free(&b);
     return NULL;
 }
+static const char *parse_val(const char *s, Json **out, int depth) {
+    s = ws(s);
+    *out = NULL;
+    if (depth > 64) return NULL;
+    if (*s == '{' || *s == '[') {
+        int obj = *s == '{';
+        char close = obj ? '}' : ']';
+        Json *j = jnew(obj ? J_OBJ : J_ARR), **tail = &j->child;
+        s = ws(s + 1);
+        if (*s == close) { *out = j; return s + 1; }
+        for (;;) {
+            char *key = NULL;
+            Json *v = NULL;
+            s = ws(s);
+            if (obj) {
+                if (*s != '"' || !(s = parse_str(s, &key))) { json_free(j); return NULL; }
+                s = ws(s);
+                if (*s++ != ':') { free(key); json_free(j); return NULL; }
+            }
+            s = parse_val(s, &v, depth + 1);
+            if (!s) { free(key); json_free(j); return NULL; }
+            v->key = key; *tail = v; tail = &v->next;
+            s = ws(s);
+            if (*s == ',') { s++; continue; }
+            if (*s == close) { *out = j; return s + 1; }
+            json_free(j);
+            return NULL;
+        }
+    }
+    if (*s == '"') { Json *j = jnew(J_STR); s = parse_str(s, &j->str); if (!s) { json_free(j); return NULL; } *out = j; return s; }
+    if (!strncmp(s, "true", 4)) { *out = jnew(J_BOOL); (*out)->num = 1; return s + 4; }
+    if (!strncmp(s, "false", 5)) { *out = jnew(J_BOOL); return s + 5; }
+    if (!strncmp(s, "null", 4)) { *out = jnew(J_NULL); return s + 4; }
+    if (*s == '-' || isdigit((unsigned char)*s)) {
+        char *e;
+        double d = strtod(s, &e);
+        if (e == s) return NULL;
+        *out = jnew(J_NUM); (*out)->num = d;
+        return e;
+    }
+    return NULL;
+}
