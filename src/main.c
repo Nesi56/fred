@@ -385,3 +385,16 @@ end:
     json_free(in); json_free(chat); free(root);
 }
 
+static void handle_speak(Req *r) {
+    Json *in = json_parse(r->body);
+    VoiceParams v = voice_fred();
+    v.wpm = json_num(in, "rate", v.wpm); v.pitch = json_num(in, "pitch", v.pitch);
+    v.inflection = json_num(in, "inflection", v.inflection);
+    char *full = voice_plain(json_str(in, "text", ""));
+    size_t n = 0;
+    if (full) full[utf8_cut(full, 6000)] = 0;
+    unsigned char *wav = full ? voice_wav(full, &v, &n) : NULL;
+    if (wav) reply(r->fd, 200, "audio/wav", wav, n, NULL); else fail(r->fd, 500, "Out of memory.");
+    free(wav); free(full); json_free(in);
+}
+
