@@ -79,3 +79,45 @@ def un_q8(raw, shape):
     b = np.frombuffer(raw, np.dtype([("d", "<f2"), ("q", "i1", 32)]))
     return (b["q"].astype(np.float32) * b["d"].astype(np.float32)[:, None]).reshape(shape)
 
+def write_gguf(path, pairs):
+    if not pairs: sys.exit("Nothing to write: no changes that Tarkh can carry were found.")
+    s = lambda t: struct.pack("<Q", len(t)) + t.encode()
+    info, data = b"", bytearray()
+    for name in sorted(pairs, key=lambda n: (int(n.split(".")[1]), n)):
+        a, b = pairs[name]
+        for suffix, m in ((".lora_a", a), (".lora_b", b.T)):  # B is stored turned so its rows are whole Q8 blocks
+            if not np.isfinite(m).all(): sys.exit(f"{name} contains invalid numbers.")
+            wide = m.shape[1] % 32 == 0
+            raw = q8(m) if wide else np.ascontiguousarray(m if suffix == ".lora_a" else m.T, "<f4").tobytes()
+            ne = (m.shape[1], m.shape[0]) if wide or suffix == ".lora_a" else m.shape
+            data += b"\0" * (-len(data) % 32)
+            info += s(name + suffix) + struct.pack("<IQQIQ", 2, *ne, 8 if wide else 0, len(data)); data += raw
+    kv = s("general.architecture") + struct.pack("<I", 8) + s("qwen4") + s("general.type") + struct.pack("<I", 8) + s("adapter") + s("general.alignment") + struct.pack("<II", 4, 32)
+    head = b"GGUF" + struct.pack("<IQQ", 3, 2 * len(pairs), 3) + kv + info
+    Path(path).write_bytes(head + b"\0" * (-len(head) % 32) + data)
+    print(f"Wrote {path}: {len(pairs)} projections, highest rank {max(a.shape[0] for a, _ in pairs.values())}, {Path(path).stat().st_size / 1e6:.1f} MB")
+
+def read_gguf(path):
+    f = Path(path).read_bytes(); p = 0
+    def take(fmt):
+        nonlocal p; v = struct.unpack_from("<" + fmt, f, p); p += struct.calcsize("<" + fmt); return v if len(v) > 1 else v[0]
+    def text(): nonlocal p; n = take("Q"); p += n; return f[p - n:p].decode()
+    if f[:4] != b"GGUF": sys.exit(f"{path} is not a GGUF file.")
+    p = 4; _, nt, nk = take("IQQ")
+    for _ in range(nk):
+        text(); t = take("I")
+        if t == 8: text()
+        elif t == 4: take("I")
+        else: sys.exit(f"{path} was not made by this script.")
+    infos = []
+    for _ in range(nt):
+        n = text()
+        if take("I") != 2: sys.exit(f"{path}: {n} is not a matrix.")
+        infos.append((n, take("QQ"), take("I"), take("Q")))
+    base, got = p + (-p % 32), {}
+    for n, (w, h), t, off in infos:
+        size = w * h // 32 * 34 if t == 8 else w * h * 4; raw = f[base + off:base + off + size]
+        x = un_q8(raw, (h, w)) if t == 8 else np.frombuffer(raw, "<f4").reshape(h, w)
+        got[n] = x.T if n.endswith(".lora_b") and t == 8 else x
+    return {n[:-7]: (got[n], got[n[:-7] + ".lora_b"]) for n in got if n.endswith(".lora_a")}
+
