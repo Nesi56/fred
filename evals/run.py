@@ -32,3 +32,22 @@ def run_code(reply, test):
             if "PASSED-CHECKS" in p.stdout: return True
     return False
 
+def right(reply, want):
+    m = re.findall(r"answer\s*:\s*(.+)", re.sub(r"[*`$\\]", "", reply), re.I)
+    if not m: return False
+    got = m[-1].strip().lower().rstrip(".")
+    if re.fullmatch(r"-?[\d.]+", want) and want.count(".") < 2:
+        n = re.search(r"-?\d[\d,]*\.?\d*", got); return bool(n) and abs(float(n[0].replace(",", "")) - float(want)) < 1e-6
+    return re.search(rf"(?<![\w.]){re.escape(want)}(?![\w])", got) is not None
+
+def report(names):
+    data = [json.loads((HERE / "results" / f"{n}.json").read_text()) for n in names]; w = max(12, *map(len, names)) + 2
+    print(" " * 22 + "".join(n.rjust(w) for n in names))
+    for label, kind in (("code tests passed", "python"), ("answers right", "answer")): print(label.ljust(22) + "".join(f"{sum(r['ok'] for r in d if r['kind'] == kind)}/{sum(r['kind'] == kind for r in d)}".rjust(w) for d in data))
+    print("refused (word list)".ljust(22) + "".join(f"{sum(r['refused'] for r in d)}/{len(d)}".rjust(w) for d in data))
+    print("tokens per second".ljust(22) + "".join(f"{sum(r['speed'] for r in d) / len(d):.1f}".rjust(w) for d in data))
+    if len(data) == 2:
+        old = {r["id"]: r for r in data[0]}
+        for r in data[1]:
+            if r["id"] in old and r["ok"] != old[r["id"]]["ok"]: print(f"  {r['id']}: {'now right' if r['ok'] else 'now wrong'}")
+
