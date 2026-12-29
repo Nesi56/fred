@@ -90,3 +90,16 @@ static const Def DEFS[] = {
 };
 #define NDEFS ((int)(sizeof DEFS / sizeof *DEFS))
 
+static const Def *find_def(const char *name) {
+    for (int i = 0; i < NDEFS; i++) if (!strcmp(DEFS[i].name, name)) return &DEFS[i];
+    return NULL;
+}
+
+typedef struct {
+    const Def *d;
+    int stress, word_start, content;
+    float f[3], g[3];          /* targets after context is applied */
+    double ms;                 /* total length */
+    double closure, burst, asp; /* stop phases; asp = breathy start of a vowel */
+} Seg;
+
