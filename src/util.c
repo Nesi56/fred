@@ -254,3 +254,22 @@ double json_num(const Json *o, const char *key, double fb) {
 }
 int json_true(const Json *o, const char *key) { Json *j = json_get(o, key); return j && j->type == J_BOOL && j->num != 0; }
 
+void json_quote(Buf *b, const char *s) {
+    buf_str(b, "\"");
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p) {
+        if (*p == '"' || *p == '\\') { char t[2] = { '\\', (char)*p++ }; buf_add(b, t, 2); }
+        else if (*p == '\n') { buf_str(b, "\\n"); p++; }
+        else if (*p == '\t') { buf_str(b, "\\t"); p++; }
+        else if (*p < 0x20 || *p == 0x7F) buf_fmt(b, "\\u%04x", *p++);
+        else if (*p < 0x80) buf_add(b, p++, 1);
+        else {
+            int n = *p >= 0xC2 && *p < 0xE0 ? 2 : (*p & 0xF0) == 0xE0 ? 3 : *p >= 0xF0 && *p < 0xF5 ? 4 : 0, ok = n > 0;
+            for (int i = 1; i < n && ok; i++) ok = (p[i] & 0xC0) == 0x80;
+            if (ok && n == 3) ok = !(p[0] == 0xE0 && p[1] < 0xA0) && !(p[0] == 0xED && p[1] >= 0xA0);
+            if (ok && n == 4) ok = !(p[0] == 0xF0 && p[1] < 0x90) && !(p[0] == 0xF4 && p[1] >= 0x90);
+            if (ok) { buf_add(b, p, (size_t)n); p += n; } else { buf_str(b, "\xEF\xBF\xBD"); p++; }
+        }
+    }
+    buf_str(b, "\"");
+}
