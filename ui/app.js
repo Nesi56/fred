@@ -21,7 +21,8 @@ const voice = { ...VOICE, ...store.get("voice", {}) };
 function showVoice() { for (const k in VOICE) { $(k).value = voice[k]; $(k).nextElementSibling.value = voice[k]; } }
 for (const k in VOICE) $(k).oninput = () => { voice[k] = +$(k).value; store.set("voice", voice); showVoice(); };
 showVoice();
-for (const k of ["speak", "think"]) { $(k).checked = store.get(k, false); $(k).onchange = () => { store.set(k, $(k).checked); if (k === "speak" && !$(k).checked) speaker.stop(); }; }
+$("speak").checked = store.get("speak", false); $("speak").onchange = () => { store.set("speak", $("speak").checked); if (!$("speak").checked) speaker.stop(); };
+$("think").value = store.get("effort", ""); $("think").onchange = () => store.set("effort", $("think").value);
 
 /* ---- Fred's face: a 16 by 16 grid; the mouth follows the sound ---- */
 const face = $("face").getContext("2d");
@@ -217,7 +218,7 @@ async function send(text) {
     done() { },
   };
   try {
-    const r = await post("/api/send", { chat, project: $("project").value, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").checked, auto_edit: $("auto-edit").checked });
+    const r = await post("/api/send", { chat, project: $("project").value, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked });
     const rd = r.body.pipeThrough(new TextDecoderStream()).getReader();
     let buf = "";
     for (;;) {

@@ -373,7 +373,9 @@ static void handle_send(Req *r) {
     Json *o = json_obj();
     json_set_str(o, "id", json_str(chat, "id", "")); json_set_str(o, "title", json_str(chat, "title", ""));
     on_event(&r->fd, "chat", o);
-    Turn t = { .engine = &cfg.engine, .root = root, .code = !strcmp(json_str(in, "mode", "chat"), "code"), .think = json_true(in, "think"),
+    const char *effort = json_str(in, "think", "");
+    int think = !strcmp(effort, "long") ? 2 : !strcmp(effort, "short") ? 1 : 0;
+    Turn t = { .engine = &cfg.engine, .root = root, .code = !strcmp(json_str(in, "mode", "chat"), "code"), .think = think,
                .auto_edit = json_true(in, "auto_edit"), .stop = &stop_flag, .user = &r->fd, .event = on_event, .approve = on_approve };
     turn_run(&t, msgs, text);
     int saved = chat_save(chat);
