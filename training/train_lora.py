@@ -28,6 +28,19 @@ def load(paths):
             rows.append(r)
     return rows
 
+def encode(tok, r, length):
+    """Learn only from what the assistant says, found by rendering the chat up to and including each reply."""
+    ids, labels = [], []
+    for i, m in enumerate(r["messages"]):
+        if m["role"] != "assistant": continue
+        kw = dict(tools=r.get("tools"), tokenize=False, enable_thinking=False)
+        before = tok.apply_chat_template(r["messages"][:i], add_generation_prompt=True, **kw); upto = tok.apply_chat_template(r["messages"][:i + 1], **kw)
+        if not upto.startswith(before): return None
+        pre = tok(before, add_special_tokens=False)["input_ids"]; new = tok(upto[len(before):], add_special_tokens=False)["input_ids"]
+        if pre[:len(ids)] != ids: ids, labels = [], []  # the template rewrote earlier turns: keep the latest view
+        labels += [-100] * (len(pre) - len(ids)) + new; ids = pre + new
+    return {"input_ids": ids, "labels": labels} if ids and len(ids) <= length else None
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("data", nargs="+"); p.add_argument("--out", default="out/fred"); p.add_argument("--model", default="unsloth/Qwen4-35B-A3B")
