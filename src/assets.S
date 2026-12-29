@@ -19,4 +19,5 @@ asset lexicon "voice/lexicon.txt"
 asset ui_html "ui/index.html"
 asset ui_css "ui/style.css"
 asset ui_js "ui/app.js"
+asset ui_import "ui/import.js"
 #endif
