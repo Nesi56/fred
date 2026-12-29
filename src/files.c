@@ -125,3 +125,32 @@ char *file_text(const char *path, const char **why) {
     return t;
 }
 
+typedef struct { FileInfo *v; int n, cap; } List;
+static int skip_dir(const char *n) {
+    static const char *const S[] = { "node_modules", "__pycache__", "venv", "target", "dist", "build", "vendor" };
+    if (n[0] == '.') return 1;
+    for (size_t i = 0; i < sizeof S / sizeof *S; i++) if (!strcmp(n, S[i])) return 1;
+    return 0;
+}
+static void walk(const char *root, const char *rel, List *l, int depth) {
+    Buf d = { 0 };
+    buf_fmt(&d, "%s%s%s", root, *rel ? "/" : "", rel);
+    DIR *dir = depth > 24 ? NULL : opendir(d.s);
+    struct dirent *e;
+    while (dir && (e = readdir(dir)) && l->n < MAX_FILES) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || strstr(e->d_name, ".fred-")) continue;
+        Buf r = { 0 }, f = { 0 };
+        buf_fmt(&r, "%s%s%s", rel, *rel ? "/" : "", e->d_name);
+        buf_fmt(&f, "%s/%s", d.s, e->d_name);
+        struct stat st;
+        if (lstat(f.s, &st)) { /* vanished */ }
+        else if (S_ISDIR(st.st_mode)) { if (!skip_dir(e->d_name)) walk(root, r.s, l, depth + 1); }
+        else if (S_ISREG(st.st_mode)) {
+            if (l->n == l->cap) { l->cap = l->cap ? l->cap * 2 : 64; l->v = xrealloc(l->v, (size_t)l->cap * sizeof *l->v); }
+            l->v[l->n].path = xstrdup(r.s); l->v[l->n++].size = st.st_size;
+        }
+        buf_free(&r); buf_free(&f);
+    }
+    if (dir) closedir(dir);
+    buf_free(&d);
+}
