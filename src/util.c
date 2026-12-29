@@ -273,3 +273,20 @@ void json_quote(Buf *b, const char *s) {
     }
     buf_str(b, "\"");
 }
+void json_write(Buf *b, const Json *j) {
+    if (!j) { buf_str(b, "null"); return; }
+    switch (j->type) {
+    case J_NULL: buf_str(b, "null"); break;
+    case J_BOOL: buf_str(b, j->num != 0 ? "true" : "false"); break;
+    case J_NUM: if (j->num == floor(j->num) && fabs(j->num) < 1e15) buf_fmt(b, "%.0f", j->num); else buf_fmt(b, "%.10g", j->num); break;
+    case J_STR: json_quote(b, j->str); break;
+    default:
+        buf_str(b, j->type == J_OBJ ? "{" : "[");
+        for (Json *c = j->child; c; c = c->next) {
+            if (c != j->child) buf_str(b, ",");
+            if (j->type == J_OBJ) { json_quote(b, c->key); buf_str(b, ":"); }
+            json_write(b, c);
+        }
+        buf_str(b, j->type == J_OBJ ? "}" : "]");
+    }
+}
