@@ -77,6 +77,21 @@ Work on it in Code mode like on any project, offline too. When you are ready:
 
 Changes are saved under your own name. Files that may hold passwords, such as `.env`, are left out unless you tick them yourself. The token is kept in `github-token` in Fred's data folder, readable only by your user account, and is never shown to the model. "Disconnect" deletes it here; you can also revoke it on GitHub.
 
+## Architecture: experts at work
+
+Press Architecture in the list on the left. The page has two sides: how your project is organised, and what goes on inside the model.
+
+**Project.** A bigger job goes better in steps, each done by an expert with one task. An expert is a numbered folder with a page of instructions, `CONTEXT.md`: what to read, what to do, what to write, and how the result is checked. The next one works from what the last one wrote.
+
+- **Start** with a ready set for software, writing or security, let Fred propose experts for your project, or make one yourself. They are plain text files, which you can change on the page.
+- **Run** all of them on a task, or one alone. Each begins fresh and reads only what its page names.
+- **Check:** each result is checked before the next expert starts. The page says by whom: you, Fred in a separate look, or a command such as your tests. What does not pass goes back with the reason, to the expert that wrote it or to an earlier one that its page names. In the software set, for example, a failed test goes back to `02_build`. Where an expert changed your files, Fred adds `changes.diff` with the changed lines, so the check need not trust the expert's own report.
+- **Performance:** for each expert you see how long it took, how much of that was reading and writing, and how often its work passed. "To put right" lists what is wrong with the layout, such as a file that is named but missing.
+
+You can go to other chats while experts work. The layout is that of [icm-architect](https://github.com/RinDig/icm-architect) by Jake Van Clief, so projects made with it open here with their experts.
+
+**Model.** Qwen4-35B-A3B has experts of its own: 40 layers with 256 each, of which every layer picks 8 for a token. The map shows which ones do the work, since the engine started or just now, with the speed and memory use beside it. For this the installer makes a small change to Tarkh, `scripts/tarkh-experts.patch`, which counts them. An engine set up before that shows everything but the map until you run the script again.
+
 ## Chats from other assistants
 
 Press Import above the list of chats and choose an export: the zip, or the files in it. Then pick the chats you want. Nothing leaves your computer, and adding the same export again skips the chats you already have.
@@ -138,7 +153,7 @@ This uses 0.6 GB of disk. `VISION=0 ./scripts/install-pi.sh` leaves it out. The 
 
 ### What Fred may do
 
-Chat mode can only read the current project. In Code mode every file change is shown to you first, unless you tick "Edit files without asking". Commands and anything sent to GitHub always need your approval. File tools stay inside the project folder, but **an approved command can do anything your user account can**, so read it first.
+Chat mode can only read the current project. In Code mode every file change is shown to you first, unless you tick "Edit files without asking". Only an expert's results, in its own `output` folder, are written without asking. Commands and anything sent to GitHub always need your approval. File tools stay inside the project folder, but **an approved command can do anything your user account can**, so read it first.
 
 ## The voice alone
 
