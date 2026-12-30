@@ -191,7 +191,7 @@ function toolBox(name, args) { const d = el("details"), s = el("summary", "", to
 function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
 
 function lines(pre, text, cls, mark) { for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", cls, `${mark} ${l}\n`)); }
-function askBox(a) {
+function askBox(a, focus) {
   const box = el("div", "ask"), pre = el("pre"), row = el("div", "row"), yes = el("button", "main", "Allow"), no = el("button", "", "Refuse"), g = a.args || {};
   const title = a.tool === "run_command" ? "Fred wants to run this command" : a.tool === "edit_file" ? `Fred wants to edit ${g.path}` : `Fred wants to ${a.before == null ? "create" : "replace"} ${g.path}`;
   if (a.tool === "run_command") pre.textContent = g.command;
@@ -200,7 +200,7 @@ function askBox(a) {
   const answer = async allow => { yes.disabled = no.disabled = true; try { await post("/api/approve", { id: a.id, allow }); box.remove(); } catch (e) { row.replaceChildren(e.message); } };
   yes.type = no.type = "button"; yes.onclick = () => answer(true); no.onclick = () => answer(false);
   row.append(yes, no); box.append(el("h3", "", title), pre, row);
-  add(box); box.scrollIntoView({ block: "nearest" }); no.focus({ preventScroll: true });
+  add(box); box.scrollIntoView({ block: "nearest" }); if (focus && !$("text").value) no.focus({ preventScroll: true });
   return box;
 }
 
@@ -242,12 +242,27 @@ function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p
 function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; room.used = 0; showContext(); }
 function compacted(text) { const d = el("details"); d.append(el("summary", "", "Fred summed up everything above to make room"), el("pre", "", text)); return d; }
 function thoughts(text) { const d = el("details"); d.append(el("summary", "", "Fred's reasoning"), el("pre", "", text)); return d; }
-async function openChat(id) {
-  if (busy) return;
+/* ---- tasks go on in the background; the page shows the one in the open chat ---- */
+let run = "", look = 0; /* the task shown, and a number that changes when something else is shown */
+const drafts = new Map(), unread = new Set();
+function leave() { /* before another chat is shown */
+  drafts.set(chat, { text: $("text").value, pictures });
+  look++; run = ""; speaker.stop(); clearLog(); showButtons();
+}
+function arrive(id) {
+  chat = id; unread.delete(id);
+  const d = drafts.get(id); drafts.delete(id); $("text").value = d?.text || ""; pictures = d?.pictures || []; showPictures();
+  document.body.classList.remove("side"); $("menu").setAttribute("aria-expanded", false);
+}
+function showButtons() { const b = !!run || busy; $("send").hidden = b; $("stop").hidden = !b; $("stop").disabled = !run; }
+
+async function openChat(id, again = 0) {
+  const mine = look + 1;
+  leave(); arrive(id);
   try {
     const c = await (await api("/api/chat?" + q({ id }))).json(), calls = {};
-    speaker.stop(); clearLog(); chat = id;
-    if ([...$("project").options].some(o => o.value === c.project)) { $("project").value = c.project; loadFiles(); }
+    if (mine !== look) return;
+    if ([...$("project").options].some(o => o.value === c.project) && $("project").value !== c.project) { $("project").value = c.project; loadFiles(); }
     if (c.source) add(el("p", "note", `Imported from ${c.source.replace(/^A/, "a")}.${c.used > 6000 && !c.messages.some(m => m.tokens) ? ` It has about ${short(c.used)} tokens. Fred reads them when you send your next message, which can take a while the first time.` : ""}`));
     room.used = c.used || 0; showContext();
     for (const m of c.messages) {
@@ -260,11 +275,14 @@ async function openChat(id) {
       } else if (calls[m.tool_call_id]) toolResult(calls[m.tool_call_id], m.content);
     }
     log.scrollTop = log.scrollHeight;
-    document.body.classList.remove("side");
-    loadChats();
-  } catch (e) { problem(e.message); }
+    showChats();
+    if (!c.run) return;
+    run = c.run; showButtons();
+    let r;
+    try { r = await api("/api/run?" + q({ id: run })); } catch (e) { if (mine === look && again < 3) return openChat(id, again + 1); throw e; } /* it ended just now */
+    await watch(r, mine, false);
+  } catch (e) { if (mine === look) problem(e.message); }
 }
-function setBusy(b) { busy = b; $("send").hidden = b; $("stop").hidden = !b; $("stop").disabled = false; for (const id of ["project", "new-chat", "new-project"]) $(id).disabled = b; }
 
 async function send(text) {
   const sent = pictures, project = $("project").value;
