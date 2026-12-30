@@ -31,11 +31,16 @@ engine's code; it reads the published weight file and does the arithmetic itself
 | **Pictures** | `engine/decode.c` reads PNG, JPEG, GIF and BMP files, including the unpacking inside a PNG, with nothing but C. `engine/picture.c` shrinks the picture to whole patches of 32 pixels and runs the 27 rounds of attention that turn it into rows the model reads, one row for each 32 by 32 pixels. |
 | **The interface** | `engine/main.c` speaks the OpenAI chat format with streaming, progress while it reads, tool calls, and `/state` and `/experts` for the Model page. Several chats share the engine; a question in a chat goes before the steps of a long task. |
 
-Measured on a four-core cloud machine without VNNI, against the Tarkh engine on the same
-machine and the same weights: writing 19-20 tokens a second instead of 13, reading 52-58
-instead of about 40. On 2,048 tokens of C code the loss was 1.2794 against Tarkh's 1.2796,
-and the two engines chose the same next word 95.1% of the time, so the answers are the same
-model, not a cheaper copy of it.
+Measured on a four-core cloud machine, same weights, same questions, four threads, the
+middle of several runs: Fred's engine wrote 14 tokens a second and read 62. The Tarkh
+engine as published wrote 7.3 and read 47; with its drafter turned on, which is how Fred
+used to run it, 10.6 and 61. So reading is about level with the drafter and a third faster
+without it, and writing is faster either way. Your own machine will give other numbers:
+`python3 evals/speed.py --url http://127.0.0.1:8485` measures it.
+
+On 2,048 tokens of C code the loss was 1.2794 against Tarkh's 1.2796, and the two engines
+chose the same next word 95.1% of the time, so the answers are the same model, not a
+cheaper copy of it.
 
 Pictures work in Fred's own engine as of this version. What it does not do yet: guessing
 ahead with a small model, and the LoRA files that training produces. For those,
@@ -79,8 +84,9 @@ If your PC becomes slow, close other programs or use the smaller model with `MOD
 
 Intel laptops up to about 2020 and AMD processors up to about 2021 lack an instruction set
 called VNNI. Fred's engine does not need it: `scripts/cpu-flags.sh` asks the processor what
-it has and builds for that. On a machine with VNNI the same code is about 20% faster at
-reading.
+it has and builds for that. On a machine that has it, the same code read 62 tokens a second
+with it and 54 without, about 15% apart. Writing changes little, because that waits on
+memory rather than on arithmetic.
 
 ## Long chats
 

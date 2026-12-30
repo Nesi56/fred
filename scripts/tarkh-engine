@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts the Tarkh engine, which Fred used before he had his own. FRED_ENGINE=tarkh chooses it;
-# today its one advantage is that it can read pictures. Everything else is faster in Fred's own engine.
+# today its one advantage is guessing ahead with a small model, and the LoRA files training makes.
+# Pictures, and everything else, are in Fred's own engine, which writes faster.
 set -euo pipefail
 share=${FRED_SHARE:-$HOME/.local/share/fred}
 model=${FRED_MODEL:-Qwen4-35B-A3B-Tarkh-v2-L.tarkh}
