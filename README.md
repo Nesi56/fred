@@ -20,7 +20,7 @@ Fred runs offline on a Raspberry Pi 5 (16 GB) and has three parts:
 You need 16 GB of memory, about 21 GB of free space, and an Intel or AMD processor with AVX2 (most since about 2015).
 
 ```bash
-git clone -b fred-dev https://github.com/Nesi56/fred.git
+git clone https://github.com/Nesi56/fred.git
 cd fred
 ./scripts/run-on-pc.sh
 ```
