@@ -40,6 +40,18 @@ Fred can use a context of 1,048,576 tokens, the most this model was made for. Th
 
 To limit how much disk space Fred plans for, start him with `FRED_CTX=131072 ./scripts/run-on-pc.sh`, or set it in `~/.config/fred/env` on the Pi. You can then choose anything up to that.
 
+## Several chats at once
+
+Fred works in the background. While he is busy in one chat you can read others, start a new one or close the page, and he goes on as long as he is running. The list of chats shows where he is working, waiting, or needs your answer, and a line above the open chat tells you when another one is done. Stop only stops the open chat.
+
+The model writes one reply at a time, so more chats at once do not make more work in the same time:
+
+- A question in Chat mode goes before the next step of a Code task. The step under way is finished first.
+- Code tasks run one after the other. One that waits for your approval lets the others go on.
+- A Code task in a chat of more than 50,000 tokens keeps the model until it is done, because coming back to it could mean reading it all again.
+
+If Fred himself is stopped, a task ends there. The steps he had finished are saved in the chat, so you can tell him to continue.
+
 ## Chats from other assistants
 
 Press Import above the list of chats and choose an export: the zip, or the files in it. Then pick the chats you want. Nothing leaves your computer, and adding the same export again skips the chats you already have.
