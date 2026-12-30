@@ -643,7 +643,13 @@ static void *serve(void *x) {
     char t[65536], *end = NULL;
     struct timeval tv = { 30, 0 };
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv); setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-    while (b.n < 65536 && !(end = b.s ? strstr(b.s, "\r\n\r\n") : NULL)) { ssize_t n = recv(fd, t, sizeof t, 0); if (n <= 0) goto done; buf_add(&b, t, (size_t)n); }
+    for (;;) { /* up to the end of the heading, however much of the body comes with it */
+        end = b.s ? strstr(b.s, "\r\n\r\n") : NULL;
+        if (end || b.n >= 65536) break;
+        ssize_t n = recv(fd, t, sizeof t, 0);
+        if (n <= 0) goto done;
+        buf_add(&b, t, (size_t)n);
+    }
     if (!end) goto done;
     size_t head = (size_t)(end - b.s) + 4, len = 0;
     char *body = NULL, method[8] = "", path[128] = "";
