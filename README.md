@@ -214,6 +214,13 @@ make fred-say
 
 Training needs a computer with an NVIDIA GPU. The Pi only runs the result.
 
+What training on examples does, and what it does not: a few hundred examples reliably change
+*how* the model answers - its voice, its habits, whether it reaches for a tool, how it lays
+out code, what it does before deleting a file. They do not teach it a language or a library
+it does not already know. A LoRA of this size moves style and judgement, not knowledge. If
+you want it to know your codebase, add the folder and let it read; if you want it to behave
+like your colleague, train on examples.
+
 1. Write examples in the format of `training/data/example.jsonl`. A few hundred good ones beat thousands of poor ones. Files in `training/data` stay out of git, because they may be private. Check yours on any computer with `python3 training/train_lora.py mine.jsonl --check`.
 2. Train on a Linux machine with an NVIDIA GPU, rented or your own. It installs what it needs, downloads the 4-bit model (45 GB), trains and converts the result:
 
@@ -223,7 +230,11 @@ Training needs a computer with an NVIDIA GPU. The Pi only runs the result.
 
    Choose a machine with about 48 GB of GPU memory, 64 GB of ordinary memory and 100 GB of disk. With less GPU memory, part of the model stays in ordinary memory and training is slower.
 
-3. Copy `fred-lora.gguf` to `~/.local/share/fred/` on the Pi, set `FRED_LORA=fred-lora.gguf` in `~/.config/fred/env`, and run `systemctl --user restart fred-engine`.
+3. Copy `fred-lora.gguf` to `~/.local/share/fred/`, set `FRED_LORA=fred-lora.gguf` in `~/.config/fred/env`, and restart.
+
+   Today a trained LoRA runs with the older engine (`FRED_ENGINE=tarkh`): Fred's own engine
+   applies the refusal directions but not yet a full LoRA. That is the next piece of engine
+   work. Both read the same weights, so nothing has to be converted twice.
 
 Tarkh can apply LoRA to attention, DeltaNet and shared-expert layers. The routed experts stay as they are, so this changes behaviour and skills more than it adds knowledge.
 
