@@ -26,12 +26,17 @@ check_space() {
 }
 
 build_engine() {
+  say "Building Fred's engine"
+  make -C "$PWD" -j"$(nproc 2>/dev/null || echo 4)" fred-engine
+}
+
+# The engine Fred used before his own: Tarkh v2.4.3, which can also read pictures.
+# FRED_ENGINE=tarkh uses it. Everything else here is Fred's own code.
+build_tarkh() {
   say "Building the Tarkh engine $TARKH_TAG"
   if [ ! -d "$SHARE/tarkh" ]; then git clone -q --depth 1 --branch "$TARKH_TAG" https://github.com/RubenTorney/tarkh "$SHARE/tarkh"; fi
   got=$(git -C "$SHARE/tarkh" rev-parse HEAD)
   case $got in "$TARKH_COMMIT"*) ;; *) die "Tarkh $TARKH_TAG is not the version Fred was checked with ($got). Stopping.";; esac
-  # Small changes to Tarkh: do not work through the same picture again for every reply, save long chats less often,
-  # count which experts are used, and read and write faster on Intel and AMD processors without VNNI.
   local p changes=("$PWD"/scripts/tarkh-pictures.patch "$PWD"/scripts/tarkh-saves.patch "$PWD"/scripts/tarkh-experts.patch)
   if [ "$(uname -m)" = x86_64 ]; then changes+=("$PWD"/scripts/tarkh-older-computers.patch "$PWD"/scripts/tarkh-reading.patch); fi
   for p in "${changes[@]}"; do
@@ -66,7 +71,10 @@ fetch() { # file, address; resumes if interrupted, then checks the published SHA
 }
 
 get_model() {
-  install -m 644 "models/$UNCENSORED" "$SHARE/$UNCENSORED"
-  fetch "$WEIGHTS"; fetch "$PLE"; fetch "$DRAFT"
-  if [ "$VISION" = 1 ]; then fetch "$EYE" "$EYE_HF"; fi
+  fetch "$WEIGHTS"; fetch "$PLE"
+  if [ "${FRED_ENGINE:-fred}" = tarkh ]; then
+    install -m 644 "models/$UNCENSORED" "$SHARE/$UNCENSORED"
+    fetch "$DRAFT"
+    if [ "$VISION" = 1 ]; then fetch "$EYE" "$EYE_HF"; fi
+  fi
 }

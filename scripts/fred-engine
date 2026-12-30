@@ -1,42 +1,29 @@
 #!/usr/bin/env bash
-# Starts the Tarkh engine with Fred's settings, for this machine only.
+# Starts Fred's own engine with the settings for this machine. Called by run-on-pc.sh and by the Pi service.
 set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
 share=${FRED_SHARE:-$HOME/.local/share/fred}
 model=${FRED_MODEL:-Qwen4-35B-A3B-Tarkh-v2-L.tarkh}
-kv=original
-if [ -n "${FRED_LORA:-}" ]; then
-  [ -f "$share/$FRED_LORA" ] || { echo "FRED_LORA: there is no $share/$FRED_LORA" >&2; exit 1; }
-  kv=$(sha256sum "$share/$FRED_LORA" | cut -c1-12)
-fi
-# Saved prompt state only fits the exact weights that made it, so each combination has its own folder.
-cache=$HOME/.cache/fred/kv/$model-$kv
-long=$HOME/.cache/fred/long
-mkdir -p "$cache" "$long"
+cache=${FRED_CACHE:-$HOME/.cache/fred}
+mkdir -p "$cache/chats"
 
-# Up to a million tokens, all kept exactly. The engine would otherwise stop at 262144, or blur what is older.
-# The open chat is kept on disk (13 KB a token), so the context is made to fit the free space.
+# The open chats live on disk, about 11 KB a token, so the context is made to fit the free space.
 ctx=${FRED_CTX:-1048576}
-free=$(( $(df -Pk "$long" | awk 'NR == 2 { print $4 }') + $(du -sk "$cache" | cut -f1) - 2097152 )) # KB, leaving 2 GB alone
-fits=$(( free * 4 / 5 / 13 )); fits=$(( fits < 32768 ? 32768 : fits ))
+keep=${FRED_KEEP:-8}
+free=$(df -Pk "$cache" | awk 'NR == 2 { print $4 }')
+fits=$(( (free - 3145728) * 1024 / 11264 ))   # leaving 3 GB alone
+if [ "$fits" -lt 32768 ]; then fits=32768; fi
 if [ "$ctx" -gt "$fits" ]; then
-  echo "There is not enough free disk space for a context of $ctx tokens, so Fred will use $fits. A million needs about 20 GB." >&2
+  echo "There is not enough free disk space for a context of $ctx tokens, so Fred will use $fits. A million needs about 11 GB per chat." >&2
   ctx=$fits
 fi
-# The rest holds saved chats (11 KB a token), so that they are not read again after a restart. One may take half of
-# what they all may, and a new save is written before the old one goes: hence the thirds.
-saves=$(( free - ctx * 13 )); saves=$(( saves < 0 ? 0 : saves > 18874368 ? 18874368 : saves ))
-longest=$(( saves / 33 )); longest=$(( longest > 390000 ? 390000 : longest ))
-export TARKH_CTX_GUARD=0 QUANTA_MFLASH_KV=$(( ctx >= 32768 )) QUANTA_MFLASH_PREROPE=0 QUANTA_MFLASH_DIR=$long
-export QUANTA_KV_CACHE_MAX_TOKENS=$longest QUANTA_KV_CACHE_MAX_BYTES=$(( saves * 1024 * 2 / 3 ))
-args=(--serve --host 127.0.0.1 --port "${FRED_ENGINE_PORT:-8080}" -c "$ctx"
-  --model "$share/$model" --ple-file "$share/qwen4_ple.tarkh")
-if [ "${FRED_DRAFT:-1}" = 1 ]; then args+=(--dflash2 "$share/qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack" --draft-conf "${FRED_DRAFT_CONF:-0.5}")
-else args+=(--no-spec); fi  # without this the engine finds the drafter by itself
-# Pictures are shrunk to this many pixels (width x height). Fewer is faster but small print is misread.
-eye=$share/mmproj-Qwen4-35B-A3B-Q8_0.gguf
-if [ "${FRED_VISION:-1}" = 1 ] && [ -f "$eye" ]; then args+=(--mmproj "$eye" --image-max-pixels "${FRED_PICTURE_PIXELS:-589824}"); fi
-# A Pi 5 has four cores. "auto" lets the engine choose on other computers.
-threads=${FRED_THREADS:-4}
-if [ "$threads" != auto ]; then args+=(-t "$threads"); fi
-if [ -n "${FRED_LORA:-}" ]; then args+=(--lora "$share/$FRED_LORA"); fi
-exec "$share/quanta_core" "${args[@]}" --kv-cache-dir "$cache"
+
+args=(--model "$share/$model" --pairs "$share/qwen4_ple.tarkh" --port "${FRED_ENGINE_PORT:-8485}"
+      --context "$ctx" --chats "$cache/chats" --keep "$keep" --usage "$cache/experts.use" --name "Fred")
+# How far the model is opened: 0 leaves it exactly as its makers published it.
+open=${FRED_OPEN:-1.5}
+if [ "$open" != 0 ] && [ -f "$here/models/uncensored.dirs" ]; then args+=(--open "$here/models/uncensored.dirs" --open-by "$open"); fi
+# One thread for each real core by default.
+if [ -n "${FRED_THREADS:-}" ] && [ "$FRED_THREADS" != auto ]; then args+=(--threads "$FRED_THREADS"); fi
+if [ -n "${FRED_MEMORY:-}" ]; then args+=(--memory "$FRED_MEMORY"); fi
+exec "${FRED_ENGINE_BIN:-$here/fred-engine}" "${args[@]}"
