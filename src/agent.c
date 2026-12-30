@@ -299,12 +299,29 @@ static int note(Turn *t, const char *type, const char *key, const char *val) {
     return ok;
 }
 
-/* One reply from the engine. Returns the assistant message, or NULL. */
-static Json *ask(Turn *t, const Json *messages, int tools, int stuck, const Task *task) {
+/* A small model can get caught and write the same few lines until it reaches its limit, which takes minutes.
+ * If s ends with one piece again and again, returns where that begins, and its length in *piece; or n. */
+#define TIMES 12
+static size_t circle(const char *s, size_t n, size_t least, size_t *piece) {
+    int m = n < 6000 ? (int)n : 6000, z[6000];
+    const char *e = s + n - 1;
+    for (int i = 1, lo = 0, hi = 0; i < m; i++) { /* z[i]: how much of the end is there again i characters earlier */
+        int k = i < hi && z[i - lo] < hi - i ? z[i - lo] : i < hi ? hi - i : 0;
+        while (i + k < m && e[-k] == e[-i - k]) k++;
+        z[i] = k;
+        if (i + k > hi) { lo = i; hi = i + k; }
+        if ((size_t)(i + k) >= least && i + k >= TIMES * i) { *piece = (size_t)i; return n - (size_t)(i + k); }
+    }
+    return n;
+}
+
+/* One reply from the engine. Returns the assistant message, or NULL. circles: how often it was caught in this turn. */
+static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circles, const Task *task) {
     Buf req = { 0 }, line = { 0 }, text = { 0 }, think = { 0 };
     struct { Buf id, name, args; } call[8];
     memset(call, 0, sizeof call);
-    int ncall = 0, ok = 0, fd = dial(t->engine, 5000);
+    int ncall = 0, ok = 0, caught = 0, fd = dial(t->engine, 5000);
+    size_t looked = 0;
     double tokens = 0;
     Json *speed = NULL;
     t->rejected = 0;
@@ -360,6 +377,17 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, const Task
         json_free(j);
         if (!live && t->stop) *t->stop = 1;
         if (t->stop && *t->stop) break;
+        Buf *b = ncall ? &call[ncall - 1].args : text.n ? &text : &think;
+        if (b->n < looked) looked = 0; /* a new one began */
+        if (!ok && b->n - looked >= 250) {
+            size_t piece = 0, at = circle(b->s, b->n, circles ? 3000 : 1000, &piece); /* more the second time, in case it is meant */
+            looked = b->n;
+            if (at == b->n) continue;
+            caught = ok = 1;
+            b->n = at + piece; b->n = utf8_cut(b->s, b->n); b->s[b->n] = 0;
+            if (b == &text && !task) note(t, "cut", "text", text.s);
+            break;
+        }
     }
     if (!ok && !(t->stop && *t->stop)) note(t, "error", "text", "The engine stopped in the middle of its reply.");
     if (speed) t->event(t->user, "speed", speed);
@@ -374,16 +402,17 @@ done:;
         json_set_str(m, "content", text.s ? text.s : "");
         if (think.n) json_set_str(m, "thinking", think.s); /* for display only */
         if (tokens > 0) json_set_num(m, "tokens", tokens);
+        if (caught) json_set(m, "cut", json_parse("true"));
         if (ncall && ok) {
             Json *a = json_arr();
             for (int i = 0; i < ncall; i++) {
                 Json *c = json_obj(), *f = json_obj();
                 char id[48];
                 snprintf(id, sizeof id, "call_%d_%ld", i, (long)time(NULL));
-                json_set_str(c, "id", call[i].id.n ? call[i].id.s : id);
+                json_set_str(c, "id", call[i].id.n && !caught ? call[i].id.s : id); /* the engine knows what it wrote by this */
                 json_set_str(c, "type", "function");
                 json_set_str(f, "name", call[i].name.s ? call[i].name.s : "");
-                json_set_str(f, "arguments", call[i].args.n ? call[i].args.s : "{}");
+                json_set_str(f, "arguments", call[i].args.n && !caught ? call[i].args.s : "{}");
                 json_set(c, "function", f);
                 json_push(a, c);
             }
@@ -695,7 +724,7 @@ static int compact(Turn *t, Json *messages, int tools) {
         if (cut == n) { note(t, "error", "text", "That step is longer than Fred can read at once. Ask for a smaller piece."); goto end; }
         /* Shortening a message would make the engine read it all again, so only if it has to be. */
         Task task = { at[upto - 1], COMPACT, size, used(from, at[upto - 1]) <= room ? SIZE_MAX : (size_t)(room * 2) };
-        Json *m = ask(t, messages, tools, 0, &task);
+        Json *m = ask(t, messages, tools, 0, 0, &task);
         if (t->stop && *t->stop) { json_free(m); goto end; }
         if (!m && !t->rejected) goto end; /* the engine is gone */
         if (t->rejected) room *= 0.7;
@@ -787,7 +816,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         free(uri);
         json_push(images, json_new_str(p->str)); npic++;
     }
-    int empty = 0;
+    int empty = 0, circles = 0;
     Json *u = json_obj(), *sources = json_arr();
     Buf extra = { 0 }, full = { 0 };
     int n = 0;
@@ -831,7 +860,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
                 if (++passes > 200 || !compact(t, messages, tools)) { loop_clear(&loop); return 0; }
                 full = 0;
             }
-            m = ask(t, messages, tools, loop.refused > 0, NULL);
+            m = ask(t, messages, tools, loop.refused || circles, circles, NULL);
             if (t->rejected != 2) break;
             if (++room == 3) { note(t, "error", "text", "This is too long for the engine, even after making room. Start a new chat, or add long text as a file."); break; }
         }
@@ -857,6 +886,8 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         json_free(c);
         Json *calls = json_get(m, "tool_calls");
         if (!calls) { loop_clear(&loop); return 1; }
+        int cut = json_true(m, "cut");
+        circles += cut;
         for (Json *c = calls->child; c; c = c->next) {
             Json *f = json_get(c, "function"), *ev = json_obj(), *r = json_obj();
             Buf out = { 0 };
@@ -865,11 +896,12 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             json_set_str(ev, "name", name); json_set_str(ev, "arguments", args);
             t->event(t->user, "tool", ev);
             if (t->stop && *t->stop) { out.n = 0; buf_str(&out, "Stopped by the user."); } /* every call needs an answer */
+            else if (cut) { out.n = 0; buf_str(&out, "Not run: you wrote the same lines over and over, so this was stopped. Write the whole call again, much shorter. Say each thing once, and leave out what you are not sure of."); }
             else if (looping(&loop, name, args)) {
                 out.n = 0;
                 buf_str(&out, t->code ? "Not run: you already did exactly this and have the result above. Decide what it means. If something needs fixing, call edit_file now. If you are done, answer the user."
                                       : "Not run: you already did exactly this and have the result above. Answer the user now.");
-            } else if (fine) run_tool(t, name, args, &out, r);
+            } else if (fine) { circles = 0; run_tool(t, name, args, &out, r); }
             json_set_str(ev, "result", out.s ? out.s : "");
             t->event(t->user, "result", ev);
             json_set_str(r, "role", "tool");
@@ -879,7 +911,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             json_free(ev); buf_free(&out);
         }
         if (t->stop && *t->stop) { loop_clear(&loop); return 0; }
-        if (loop.refused >= 4) {
+        if (loop.refused >= 4 || circles >= 2) {
             loop_clear(&loop);
             note(t, "error", "text", "Fred kept repeating the same step, so this stopped. Try saying which change to make, or tick \"Think first\".");
             return 0;

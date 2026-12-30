@@ -34,8 +34,11 @@ class Engine(http.server.BaseHTTPRequestHandler):
             delta({"role": "assistant"})
             step = Engine.script.pop(0) if Engine.script else "ok"
             if Engine.slow:
-                for _ in range(200): delta({"content": "word "}); time.sleep(0.05)
-            if step == "THINK ONLY": delta({"reasoning_content": "hmm"}); delta({}, "stop")
+                for i in range(200): delta({"content": f"word {i} "}); time.sleep(0.05)
+            if step == "THINK ONLY": step = {"think": "hmm"}
+            if isinstance(step, dict):
+                for i in range(0, len(step["think"]), 7): delta({"reasoning_content": step["think"][i:i + 7]})
+                delta({}, "stop")
             elif isinstance(step, str):
                 for i in range(0, len(step), 7): delta({"content": step[i:i + 7]})
                 delta({}, "stop")
@@ -50,6 +53,7 @@ class Engine(http.server.BaseHTTPRequestHandler):
             self.wfile.write(b"data: [DONE]\n\n")
         except (BrokenPipeError, ConnectionResetError): pass
 
+WORDS = "".join(f"word {i} " for i in range(200)) # what the slow engine writes first
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(250))
 def seen_pictures(request): return [p["image_url"]["url"] for m in request["messages"] if isinstance(m["content"], list) for p in m["content"] if p["type"] == "image_url"]
 
@@ -186,6 +190,25 @@ class TestAgent(Server):
         self.assertEqual((self.home / "a.py").read_text(), "x = 5\ny = 2\n"); self.assertIn("y = 2", got[1]); self.assertIn("a.py (", got[2])
         self.assertEqual(got[3:5], ["Error: old_text is missing. edit_file takes path, old_text, new_text.", "Error: content is missing. write_file takes path, content."]); self.assertIn("old_text is empty", got[5])
         self.assertEqual(json.loads([d for t, d in ev if t == "tool"][0]["arguments"]), {"path": "a.py", "old_text": "x = 1", "new_text": "x = 5"}) # the page shows it by the right names
+    def test_going_in_circles(self):
+        """Caught writing the same lines over and over, the model would go on for minutes, until its limit."""
+        note = {"path": "n.md", "content": "The plan: \n" + "It says 5320?\n  Or does it say 5320?\n" * 120}
+        Engine.script = [[("write_file", note)], [("write_file", {"path": "n.md", "content": "It says 5320."})], "Noted."]
+        ev = self.send("go", mode="code", auto_edit=True)
+        self.assertEqual([(self.home / "n.md").read_text(), len(Engine.seen)], ["It says 5320.", 3])
+        call, answer = Engine.seen[1]["messages"][-2:]
+        self.assertEqual([call["tool_calls"][0]["function"]["arguments"], answer["content"][:44], Engine.seen[1]["temperature"], Engine.seen[2]["temperature"]], ["{}", "Not run: you wrote the same lines over and o", 1.0, 0.6])
+        Engine.script = [[("write_file", note)], [("write_file", {**note, "content": note["content"] * 2})], "not asked for"]; Engine.seen.clear()
+        ev = self.send("go", mode="code", auto_edit=True); self.assertEqual(len(Engine.seen), 2); self.assertIn("kept repeating", str([d for t, d in ev if t == "error"]))
+        Engine.script = [[("write_file", note)], [("write_file", {**note, "content": "0, " * 700})], "ok"] # more often is fine if it insists
+        self.send("go", mode="code", auto_edit=True); self.assertEqual((self.home / "n.md").read_text(), "0, " * 700)
+        Engine.script = ["So: é " + "so it is é. " * 200 + "The end."]
+        ev = self.send("tell me"); chat = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"][-1]
+        self.assertEqual([[d["text"] for t, d in ev if t == "cut"], chat["content"], chat["cut"]], [["So: é so it is é."], "So: é so it is é.", True])
+        Engine.script = [{"think": "Wait. " * 400}, "It is."]
+        ev = self.send("why", think="short"); self.assertEqual([d["text"] for t, d in ev if t == "text"], ["It is."])
+        table = "".join(f"| {i} | - | - | - |\n" for i in range(200)) + "-" * 900 # long, but no circle
+        Engine.script = [table]; self.assertEqual("".join(d["text"] for t, d in self.send("a table") if t == "text"), table)
     def test_windows_line_ends_stay(self):
         f = self.home / "w.txt"; f.write_bytes(b"one\r\ntwo\r\nthree\r\n")
         Engine.script = [[("read_file", {"path": "w.txt"}), ("edit_file", {"path": "w.txt", "old_text": "one\ntwo", "new_text": "1\n2\n2b"})], "ok"]
@@ -387,9 +410,9 @@ class TestTasks(Server):
         c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual((c["messages"], c["run"]), ([], a["run"])) # the rest comes from the task
         self.until(lambda: "text" in [k for k, d in self.peek(a["run"])]); Engine.slow = False; ev = self.join(a["run"]); kinds = [k for k, d in ev]
         self.assertEqual(kinds[:2], ["chat", "user"]); self.assertEqual(ev[1][1], {"text": "count", "pictures": []}); self.assertIn("live", kinds); self.assertEqual(kinds[-1], "done")
-        self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "word " * 200 + "ok")
-        self.assertEqual("".join(d["text"] for k, d in self.join(a["run"]) if k == "text"), "word " * 200 + "ok") # again, after the end
-        c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual([m["content"] for m in c["messages"]], ["count", "word " * 200 + "ok"]); self.assertNotIn("run", c)
+        self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), WORDS + "ok")
+        self.assertEqual("".join(d["text"] for k, d in self.join(a["run"]) if k == "text"), WORDS + "ok") # again, after the end
+        c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual([m["content"] for m in c["messages"]], ["count", WORDS + "ok"]); self.assertNotIn("run", c)
         self.assertEqual(self.req("GET", "/api/run", id="0" * 16)[0], 404)
     def test_a_question_waits_its_turn(self):
         Engine.slow = True; a = self.start("long one"); self.until(lambda: Engine.seen); b = self.start("short one")

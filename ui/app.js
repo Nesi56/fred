@@ -210,7 +210,7 @@ function toolTitle(name, a) {
     github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}` }[name] || name;
 }
 function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.append(s); return add(d); }
-function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
+function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped|Not run)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
 
 function lines(pre, text, cls, mark) { for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", cls, `${mark} ${l}\n`)); }
 function showDiff(pre, text) { pre.replaceChildren(); for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", /^\+(?!\+\+ )/.test(l) ? "add" : /^-(?!-- )/.test(l) ? "del" : "", l + "\n")); }
@@ -266,6 +266,7 @@ function shot(path, project = $("project").value) {
 function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p)) add(shot(p)); add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
 function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; room.used = 0; showContext(); }
 function compacted(text) { const d = el("details"); d.append(el("summary", "", "Fred summed up everything above to make room"), el("pre", "", text)); return d; }
+function cutNote() { return el("p", "note", "Fred began to write the same lines over and over, so the rest was left out."); }
 function thoughts(text) { const d = el("details"); d.append(el("summary", "", "Fred's reasoning"), el("pre", "", text)); return d; }
 /* ---- tasks go on in the background; the page shows the one in the open chat ---- */
 let run = "", look = 0; /* the task shown, and a number that changes when something else is shown */
@@ -295,7 +296,7 @@ async function openChat(id, again = 0) {
       if (m.role === "user") userMsg(m);
       else if (m.role === "assistant") {
         if (m.thinking) add(thoughts(m.thinking));
-        if (m.content) markdown(add(el("div", "msg")), m.content);
+        if (m.content) { markdown(add(el("div", "msg")), m.content); if (m.cut) add(cutNote()); }
         for (const t of m.tool_calls || []) calls[t.id] = toolBox(t.function.name, t.function.arguments);
       } else if (calls[m.tool_call_id]) toolResult(calls[m.tool_call_id], m.content);
     }
@@ -330,6 +331,7 @@ async function watch(response, mine, sent) {
     context(d) { full = d; room.used = d.used; showContext(); },
     thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
     text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
+    cut(d) { cancelAnimationFrame(frame); src = d.text; paint(); closeText(); add(cutNote()); },
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
     approve(d) { ask?.remove(); ask = askBox(d, live); loadChats(); },
     answered() { ask?.remove(); ask = null; loadChats(); },
