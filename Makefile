@@ -1,6 +1,6 @@
 # make            build fred, fred-say and the engine
 # make test       run the tests
-# make install    copy them to ~/.local/bin
+# make install    copy fred and fred-say to ~/.local/bin
 CC     ?= cc
 CFLAGS ?= -O2
 FLAGS   = -std=gnu11 -D_GNU_SOURCE -Wall -Wextra -pthread
@@ -27,7 +27,7 @@ test: all
 
 install: all
 	install -d $(PREFIX)/bin
-	install -m 755 fred fred-say fred-engine $(PREFIX)/bin
+	install -m 755 fred fred-say $(PREFIX)/bin
 
 clean:
 	rm -f fred fred-say fred-engine

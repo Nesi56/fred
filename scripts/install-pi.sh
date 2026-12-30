@@ -23,7 +23,9 @@ say "Building Fred"
 make
 make install
 
-build_engine
+# Fred's own engine has no fast path for ARM processors yet, so the Pi still runs the older one.
+export FRED_ENGINE=tarkh
+build_tarkh
 get_model
 
 if [ ! -f "$CONF" ]; then
@@ -50,7 +52,7 @@ FRED_ENGINE_PORT=8080
 EOF
 else sed -i "s/^FRED_MODEL=.*/FRED_MODEL=$WEIGHTS/" "$CONF"; fi
 
-install -m 755 scripts/fred-engine "$HOME/.local/bin/fred-engine"
+install -m 755 scripts/tarkh-engine "$HOME/.local/bin/fred-engine"
 cat > "$HOME/.config/systemd/user/fred-engine.service" <<'EOF'
 [Unit]
 Description=Fred's language model
