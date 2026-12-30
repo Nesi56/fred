@@ -191,7 +191,7 @@ function toolBox(name, args) { const d = el("details"), s = el("summary", "", to
 function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
 
 function lines(pre, text, cls, mark) { for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", cls, `${mark} ${l}\n`)); }
-function askBox(a) {
+function askBox(a, focus) {
   const box = el("div", "ask"), pre = el("pre"), row = el("div", "row"), yes = el("button", "main", "Allow"), no = el("button", "", "Refuse"), g = a.args || {};
   const title = a.tool === "run_command" ? "Fred wants to run this command" : a.tool === "edit_file" ? `Fred wants to edit ${g.path}` : `Fred wants to ${a.before == null ? "create" : "replace"} ${g.path}`;
   if (a.tool === "run_command") pre.textContent = g.command;
@@ -200,7 +200,7 @@ function askBox(a) {
   const answer = async allow => { yes.disabled = no.disabled = true; try { await post("/api/approve", { id: a.id, allow }); box.remove(); } catch (e) { row.replaceChildren(e.message); } };
   yes.type = no.type = "button"; yes.onclick = () => answer(true); no.onclick = () => answer(false);
   row.append(yes, no); box.append(el("h3", "", title), pre, row);
-  add(box); box.scrollIntoView({ block: "nearest" }); no.focus({ preventScroll: true });
+  add(box); box.scrollIntoView({ block: "nearest" }); if (focus && !$("text").value) no.focus({ preventScroll: true });
   return box;
 }
 
@@ -242,12 +242,27 @@ function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p
 function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; room.used = 0; showContext(); }
 function compacted(text) { const d = el("details"); d.append(el("summary", "", "Fred summed up everything above to make room"), el("pre", "", text)); return d; }
 function thoughts(text) { const d = el("details"); d.append(el("summary", "", "Fred's reasoning"), el("pre", "", text)); return d; }
-async function openChat(id) {
-  if (busy) return;
+/* ---- tasks go on in the background; the page shows the one in the open chat ---- */
+let run = "", look = 0; /* the task shown, and a number that changes when something else is shown */
+const drafts = new Map(), unread = new Set();
+function leave() { /* before another chat is shown */
+  drafts.set(chat, { text: $("text").value, pictures });
+  look++; run = ""; speaker.stop(); clearLog(); showButtons();
+}
+function arrive(id) {
+  chat = id; unread.delete(id);
+  const d = drafts.get(id); drafts.delete(id); $("text").value = d?.text || ""; pictures = d?.pictures || []; showPictures();
+  document.body.classList.remove("side"); $("menu").setAttribute("aria-expanded", false);
+}
+function showButtons() { const b = !!run || busy; $("send").hidden = b; $("stop").hidden = !b; $("stop").disabled = !run; }
+
+async function openChat(id, again = 0) {
+  const mine = look + 1;
+  leave(); arrive(id);
   try {
     const c = await (await api("/api/chat?" + q({ id }))).json(), calls = {};
-    speaker.stop(); clearLog(); chat = id;
-    if ([...$("project").options].some(o => o.value === c.project)) { $("project").value = c.project; loadFiles(); }
+    if (mine !== look) return;
+    if ([...$("project").options].some(o => o.value === c.project) && $("project").value !== c.project) { $("project").value = c.project; loadFiles(); }
     if (c.source) add(el("p", "note", `Imported from ${c.source.replace(/^A/, "a")}.${c.used > 6000 && !c.messages.some(m => m.tokens) ? ` It has about ${short(c.used)} tokens. Fred reads them when you send your next message, which can take a while the first time.` : ""}`));
     room.used = c.used || 0; showContext();
     for (const m of c.messages) {
@@ -260,62 +275,85 @@ async function openChat(id) {
       } else if (calls[m.tool_call_id]) toolResult(calls[m.tool_call_id], m.content);
     }
     log.scrollTop = log.scrollHeight;
-    document.body.classList.remove("side");
-    loadChats();
-  } catch (e) { problem(e.message); }
+    showChats();
+    if (!c.run) return;
+    run = c.run; showButtons();
+    let r;
+    try { r = await api("/api/run?" + q({ id: run })); } catch (e) { if (mine === look && again < 3) return openChat(id, again + 1); throw e; } /* it ended just now */
+    await watch(r, mine, false);
+  } catch (e) { if (mine === look) problem(e.message); }
 }
-function setBusy(b) { busy = b; $("send").hidden = b; $("stop").hidden = !b; $("stop").disabled = false; for (const id of ["project", "new-chat", "new-project"]) $(id).disabled = b; }
 
-async function send(text) {
-  const sent = pictures, project = $("project").value;
-  pictures = []; showPictures();
-  const speak = $("speak").checked;
-  if (speak) speaker.start(); else speaker.stop();
-  setBusy(true);
-  for (const p of sent) { const i = add(el("img", "shot")); i.alt = p.name; i.src = p.url; }
-  add(el("div", "msg user", text)); log.scrollTop = log.scrollHeight;
-  const looking = sent.length ? "Looking at the picture…" : "Reading…", wait = add(el("p", "note", looking));
-  let body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading";
+/* Shows a task from its events until it ends or something else is shown. */
+async function watch(response, mine, sent) {
+  const project = $("project").value, wait = add(el("p", "note", "Reading…"));
+  let speak = sent && $("speak").checked, live = sent, body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading", ended = false;
   const paint = () => { frame = 0; if (body) follow(() => markdown(body, src)); };
   const closeText = () => { if (frame) { cancelAnimationFrame(frame); paint(); } body = null; src = ""; think = null; };
+  const show = text => { wait.textContent = text; wait.hidden = false; log.append(wait); };
   const on = {
-    chat(d) { const fresh = !chat; chat = d.id; if (fresh) loadChats(); },
+    chat(d) { const fresh = !chat; chat = d.id; run = d.run; showButtons(); if (fresh) loadChats(); },
+    user(d) { if (sent) return; for (const p of d.pictures) wait.before(shot(p, project)); wait.before(el("div", "msg user", d.text)); log.scrollTop = log.scrollHeight; },
+    live() { live = true; if ($("speak").checked) { speaker.start(); speak = true; } },
+    queued(d) { show(`Waiting for Fred to finish a step in “${d.title}”…`); loadChats(); },
+    go() { show("Reading…"); loadChats(); },
     sources(d) { wait.before(el("p", "note", "From your files: " + d.files.join(", "))); },
     reading(d) { if (d.total) { wait.textContent = `${stage} ${Math.round(100 * d.processed / d.total)}%`; wait.hidden = false; } },
-    compacting() { closeText(); stage = "Making room: rereading the chat"; wait.textContent = "Making room: summing up the earlier part of this chat…"; wait.hidden = false; log.append(wait); },
+    compacting() { closeText(); stage = "Making room: rereading the chat"; show("Making room: summing up the earlier part of this chat…"); },
     summary() { wait.textContent = "Making room: writing the summary…"; },
     compacted(d) { stage = "Reading"; wait.before(compacted(d.summary)); wait.textContent = "Reading…"; },
     context(d) { full = d; room.used = d.used; showContext(); },
     thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
     text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
-    approve(d) { ask = askBox(d); },
-    result(d) { ask?.remove(); ask = null; toolResult(tool, d.result); log.append(wait); wait.textContent = "Reading…"; wait.hidden = false; if (/^(write_file|edit_file|run_command)$/.test(d.name)) loadFiles(); },
+    approve(d) { ask?.remove(); ask = askBox(d, live); loadChats(); },
+    answered() { ask?.remove(); ask = null; loadChats(); },
+    result(d) { toolResult(tool, d.result); show("Reading…"); if (live && /^(write_file|edit_file|run_command)$/.test(d.name)) loadFiles(); },
     speed(d) { if (d.predicted_per_second) speed = d.predicted_per_second; },
     error(d) { closeText(); problem(d.text); },
-    done() { },
+    done() { ended = true; },
   };
+  const rd = response.body.pipeThrough(new TextDecoderStream()).getReader();
   try {
-    for (const p of sent) await api("/api/file?" + q({ project, path: p.path }), { method: "PUT", body: p.blob });
-    if (sent.length) loadFiles();
-    const r = await post("/api/send", { chat, pictures: sent.map(p => p.path), project: $("project").value, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked });
-    const rd = r.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buf = "";
-    for (;;) {
+    for (let buf = ""; ;) {
       const { value, done } = await rd.read();
+      if (mine !== look) { rd.cancel().catch(() => { }); return; }
       if (done) break;
       buf += value;
-      let n;
-      while ((n = buf.indexOf("\n\n")) >= 0) { const e = parse(buf.slice(6, n)); buf = buf.slice(n + 2); on[e.type]?.(e.data); }
+      let n, at = 0;
+      while ((n = buf.indexOf("\n\n", at)) >= 0) { const e = parse(buf.slice(at + 6, n)); at = n + 2; on[e.type]?.(e.data); }
+      buf = buf.slice(at);
     }
-  } catch (e) { problem(e.message); if (!$("text").value) $("text").value = text; if (!pictures.length) { pictures = sent; showPictures(); } }
-  closeText(); ask?.remove(); wait.remove();
+  } catch { } finally { if (mine !== look && frame) cancelAnimationFrame(frame); }
+  if (mine !== look) return;
+  closeText(); ask?.remove(); wait.remove(); run = "";
+  if (!ended) problem("The connection to Fred was lost.");
   if (speak) speaker.feed("", true);
   const facts = [];
   if (speed) facts.push(`${speed.toFixed(1)} tokens per second`);
   if (full) facts.push(`${Math.round(full.used).toLocaleString()} of ${full.of.toLocaleString()} tokens of context used`);
   if (facts.length) add(el("p", "note", facts.join(" · ")));
-  setBusy(false); loadChats(); $("text").focus();
+}
+
+async function send(text) {
+  const sent = pictures, project = $("project").value, mine = look, to = chat;
+  pictures = []; showPictures();
+  if ($("speak").checked) speaker.start(); else speaker.stop();
+  busy = true; showButtons();
+  for (const p of sent) { const i = add(el("img", "shot")); i.alt = p.name; i.src = p.url; }
+  add(el("div", "msg user", text)); log.scrollTop = log.scrollHeight;
+  try {
+    for (const p of sent) await api("/api/file?" + q({ project, path: p.path }), { method: "PUT", body: p.blob });
+    if (sent.length) loadFiles();
+    const r = await post("/api/send", { chat: to, pictures: sent.map(p => p.path), project, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked });
+    busy = false; loadChats();
+    if (mine === look) await watch(r, mine, true); else r.body.cancel().catch(() => { });
+  } catch (e) {
+    busy = false;
+    if (mine === look) { problem(e.message); if (!$("text").value) $("text").value = text; if (!pictures.length) { pictures = sent; showPictures(); } }
+    else { drafts.set(to, { text, pictures: sent }); problem(`Your message “${text.slice(0, 60)}” was not sent: ${e.message}`); }
+  }
+  showButtons(); loadChats(); if (mine === look) $("text").focus();
 }
 
 /* ---- side panel ---- */
@@ -340,18 +378,38 @@ async function loadFiles() {
   for (const f of files.slice(0, 500)) row(list, f.path, () => view(f.path), async () => { await api("/api/file?" + q({ project, path: f.path }), { method: "DELETE" }); loadFiles(); }, "file");
   if (files.length > 500) list.append(el("li", "none", `and ${files.length - 500} more`));
 }
-let chats = [];
+const DOING = { working: "Working", waiting: "Waiting", asking: "Needs your answer" };
+let chats = [], timer = 0, shown = "";
 async function loadChats() {
-  try { chats = await (await api("/api/chats")).json(); } catch { chats = []; }
+  const before = new Map(chats.filter(c => c.state).map(c => [c.id, c]));
+  try { chats = await (await api("/api/chats")).json(); } catch { return; }
+  for (const c of chats) if (before.has(c.id) && !c.state && c.id !== chat) unread.add(c.id);
   showChats();
+  clearTimeout(timer);
+  if (chats.some(c => c.state)) timer = setTimeout(loadChats, 2000);
+}
+/* A line above the open chat about what goes on in others. */
+function showOthers() {
+  const list = chats.filter(c => c.id !== chat && (c.state || unread.has(c.id))), c = list.find(c => c.state === "asking") || list.find(c => c.state === "working") || list.find(c => c.state) || list[0], bar = $("others");
+  document.title = chats.some(c => c.state === "asking") ? "Fred needs your answer" : chats.some(c => c.state) ? "Fred is working…" : "Fred";
+  bar.hidden = !c;
+  if (!c) return;
+  const text = (c.state === "asking" ? `Fred needs your answer in “${c.title}”` : c.state ? `Fred is ${c.state === "waiting" ? "about to start" : "working"} in “${c.title}”` : `Fred is done in “${c.title}”`) + (list.length > 1 ? `, and ${list.length - 1} more` : "");
+  if (bar.firstElementChild.textContent !== text) bar.firstElementChild.textContent = text;
+  $("others-open").onclick = () => openChat(c.id);
 }
 function showChats() {
   const list = $("chats"), find = $("find-chat").value.trim().toLowerCase(), c = chats.filter(x => x.title.toLowerCase().includes(find));
   $("find-chat").hidden = chats.length < 13 && !find;
+  showOthers();
+  const now = JSON.stringify([c, chat, [...unread], find]);
+  if (now === shown) return; /* a new list would swallow a click that is under way */
+  shown = now;
   list.replaceChildren();
   if (!c.length) list.append(el("li", "none", find ? "No chat has that in its title." : "No chats yet."));
   for (const x of c) {
-    const b = row(list, x.title, () => openChat(x.id), async () => { await api("/api/chat?" + q({ id: x.id }), { method: "DELETE" }); if (x.id === chat && !busy) newChat(); loadChats(); }, "chat");
+    const b = row(list, x.title, () => openChat(x.id), async () => { await api("/api/chat?" + q({ id: x.id }), { method: "DELETE" }); if (x.id === chat) { chat = ""; newChat(); } drafts.delete(x.id); loadChats(); }, "chat");
+    if (x.state || unread.has(x.id)) b.after(el("span", "state" + (x.state === "asking" ? " asking" : ""), DOING[x.state] || "Done"));
     if (x.id === chat) b.setAttribute("aria-current", "true");
   }
 }
@@ -378,7 +436,7 @@ async function upload(list) {
   if (bad.length) alert("Not added:\n" + bad.slice(0, 10).join("\n"));
   loadFiles();
 }
-function newChat() { chat = ""; speaker.stop(); clearLog(); loadChats(); document.body.classList.remove("side"); $("text").focus(); }
+function newChat() { leave(); arrive(""); showChats(); $("text").focus(); }
 
 /* ---- chats from other assistants ---- */
 let found = [];
@@ -444,8 +502,8 @@ $("voice-reset").onclick = () => { Object.assign(voice, VOICE); store.set("voice
 const demo = () => { speaker.start(); speaker.feed("Hello, I am Fred. I run entirely on this computer.", true); };
 $("voice-test").onclick = demo; $("say-hello").onclick = demo;
 for (const r of document.getElementsByName("mode")) r.onchange = () => document.body.classList.toggle("coding", document.querySelector("[name=mode]:checked").value === "code");
-$("stop").onclick = () => { speaker.stop(); $("stop").disabled = true; post("/api/stop", {}).catch(() => { }); };
-$("composer").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : ""); if (!t || busy) return; $("text").value = ""; send(t); };
+$("stop").onclick = () => { if (!run) return; speaker.stop(); $("stop").disabled = true; post("/api/stop", { run }).catch(() => { }); };
+$("composer").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : ""); if (!t || busy || run) return; $("text").value = ""; send(t); };
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } };
 for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); if ($("importer").open) { if (t === "drop" && e.dataTransfer.files.length && !$("import-pick").disabled) readExport([...e.dataTransfer.files]); return; } document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
   const f = [...e.dataTransfer.files]; if (vision && e.target.closest?.("#composer") && f.every(x => x.type.startsWith("image/"))) addPictures(f); else upload(f); });
@@ -455,5 +513,5 @@ async function status() {
   try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, offline` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; $("add-picture").hidden = !vision; Object.assign(room, { size: j.context, most: j.engine ? j.context_most : 0, at: j.compact_at }); for (const id of ["context-size", "context-exact"]) $(id).disabled = !j.engine; if (!choosing) showContext(); }
   catch (e) { s.textContent = e.message; s.className = "bad"; }
 }
-status(); setInterval(() => { if (!busy && !document.hidden) status(); }, 15000);
+status(); setInterval(() => { if (!document.hidden) { status(); if (!chats.some(c => c.state)) loadChats(); } }, 15000);
 loadProjects().catch(e => problem(e.message)); loadChats();
