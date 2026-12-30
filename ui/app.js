@@ -284,35 +284,36 @@ async function openChat(id, again = 0) {
   } catch (e) { if (mine === look) problem(e.message); }
 }
 
-async function send(text) {
-  const sent = pictures, project = $("project").value;
-  pictures = []; showPictures();
-  const speak = $("speak").checked;
-  if (speak) speaker.start(); else speaker.stop();
-  setBusy(true);
-  for (const p of sent) { const i = add(el("img", "shot")); i.alt = p.name; i.src = p.url; }
-  add(el("div", "msg user", text)); log.scrollTop = log.scrollHeight;
-  const looking = sent.length ? "Looking at the picture…" : "Reading…", wait = add(el("p", "note", looking));
-  let body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading";
+/* Shows a task from its events until it ends or something else is shown. */
+async function watch(response, mine, sent) {
+  const project = $("project").value, wait = add(el("p", "note", "Reading…"));
+  let speak = sent && $("speak").checked, live = sent, body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading", ended = false;
   const paint = () => { frame = 0; if (body) follow(() => markdown(body, src)); };
   const closeText = () => { if (frame) { cancelAnimationFrame(frame); paint(); } body = null; src = ""; think = null; };
+  const show = text => { wait.textContent = text; wait.hidden = false; log.append(wait); };
   const on = {
-    chat(d) { const fresh = !chat; chat = d.id; if (fresh) loadChats(); },
+    chat(d) { const fresh = !chat; chat = d.id; run = d.run; showButtons(); if (fresh) loadChats(); },
+    user(d) { if (sent) return; for (const p of d.pictures) wait.before(shot(p, project)); wait.before(el("div", "msg user", d.text)); log.scrollTop = log.scrollHeight; },
+    live() { live = true; if ($("speak").checked) { speaker.start(); speak = true; } },
+    queued(d) { show(`Waiting for Fred to finish a step in “${d.title}”…`); loadChats(); },
+    go() { show("Reading…"); loadChats(); },
     sources(d) { wait.before(el("p", "note", "From your files: " + d.files.join(", "))); },
     reading(d) { if (d.total) { wait.textContent = `${stage} ${Math.round(100 * d.processed / d.total)}%`; wait.hidden = false; } },
-    compacting() { closeText(); stage = "Making room: rereading the chat"; wait.textContent = "Making room: summing up the earlier part of this chat…"; wait.hidden = false; log.append(wait); },
+    compacting() { closeText(); stage = "Making room: rereading the chat"; show("Making room: summing up the earlier part of this chat…"); },
     summary() { wait.textContent = "Making room: writing the summary…"; },
     compacted(d) { stage = "Reading"; wait.before(compacted(d.summary)); wait.textContent = "Reading…"; },
     context(d) { full = d; room.used = d.used; showContext(); },
     thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
     text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
-    approve(d) { ask = askBox(d); },
-    result(d) { ask?.remove(); ask = null; toolResult(tool, d.result); log.append(wait); wait.textContent = "Reading…"; wait.hidden = false; if (/^(write_file|edit_file|run_command)$/.test(d.name)) loadFiles(); },
+    approve(d) { ask?.remove(); ask = askBox(d, live); loadChats(); },
+    answered() { ask?.remove(); ask = null; loadChats(); },
+    result(d) { toolResult(tool, d.result); show("Reading…"); if (live && /^(write_file|edit_file|run_command)$/.test(d.name)) loadFiles(); },
     speed(d) { if (d.predicted_per_second) speed = d.predicted_per_second; },
     error(d) { closeText(); problem(d.text); },
-    done() { },
+    done() { ended = true; },
   };
+  const rd = response.body.pipeThrough(new TextDecoderStream()).getReader();
   try {
     for (const p of sent) await api("/api/file?" + q({ project, path: p.path }), { method: "PUT", body: p.blob });
     if (sent.length) loadFiles();
