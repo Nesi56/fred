@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fred</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2'/%3E%3Cpath fill='%23fff' d='M4 4h2v3H4zM10 4h2v3h-2zM4 10h8v2H4z'/%3E%3C/svg%3E">
+<link rel="icon" id="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2'/%3E%3Cpath fill='%23fff' d='M4 4h2v3H4zM10 4h2v3h-2zM4 10h8v2H4z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/style.css">
 <script src="/import.js" defer></script>
 <script src="/app.js" defer></script>
@@ -12,14 +12,20 @@
 <body>
 <header>
   <button id="menu" class="plain" aria-label="Show files and chats" aria-expanded="false">☰</button>
+  <canvas id="logo" width="32" height="32" aria-hidden="true"></canvas>
   <strong>Fred</strong>
   <span id="status" role="status">Checking the engine…</span>
   <button type="button" id="context-open" aria-expanded="false" aria-controls="context">Context</button>
+  <button type="button" id="settings-open">Settings</button>
 </header>
 <aside id="side">
   <section>
     <label for="project">Project</label>
-    <div class="row"><select id="project"></select><button id="new-project">New</button></div>
+    <div class="row"><select id="project"></select><button id="new-project">New</button><button id="hub-open">GitHub</button></div>
+    <div id="git" hidden>
+      <p class="note"><span></span><br><span id="git-note" role="status"></span></p>
+      <div class="row"><button id="git-save">Save to GitHub</button><button id="git-update">Get updates</button></div>
+    </div>
   </section>
   <section class="grow">
     <div class="row head"><h2>Files</h2><button id="add-files">Add files</button><button id="add-folder">Add folder</button></div>
@@ -50,12 +56,14 @@
   <form id="composer">
     <ul id="pictures" aria-label="Pictures to send" hidden></ul>
     <p id="picture-tip" class="note" hidden>Crop to the part you mean. Fred can misread small print, so check numbers that matter.</p>
+    <p id="online-tip" class="note" hidden>Fred can search the web. What he searches for goes to the search site, and sites he opens see your internet address.</p>
     <textarea id="text" rows="2" placeholder="Message Fred" aria-label="Message Fred"></textarea>
     <div class="row">
       <fieldset class="switch"><legend class="hide">Mode</legend>
         <label><input type="radio" name="mode" value="chat" checked><span>Chat</span></label>
         <label><input type="radio" name="mode" value="code"><span>Code</span></label>
       </fieldset>
+      <label class="check"><input type="checkbox" id="online"> Online</label>
       <label class="check"><input type="checkbox" id="speak"> Speak replies</label>
       <label class="check">Think first <select id="think"><option value="">No</option><option value="short">Briefly</option><option value="long">At length</option></select></label>
       <label class="check code-only"><input type="checkbox" id="auto-edit"> Edit files without asking</label>
@@ -96,6 +104,43 @@
       <div class="row"><label class="check">Add to project <select id="import-project"></select></label><span class="space"></span><button type="button" class="main" id="import-go">Import</button></div>
     </div>
   </div>
+</dialog>
+<dialog id="settings" aria-labelledby="settings-title">
+  <div class="bar"><strong id="settings-title">Settings</strong><button type="button" class="close">Close</button></div>
+  <div class="body">
+    <fieldset id="looks"><legend>Logo</legend></fieldset>
+    <div class="row" id="own-look" hidden><label class="check">Inside <input type="color" id="look-inside"></label><label class="check">Lines <input type="color" id="look-lines"></label></div>
+    <h3>Web search</h3>
+    <p id="search-how">When Online is ticked, Fred searches with DuckDuckGo, which needs no key but sometimes turns programs away. Then he uses Wikipedia. With a key for the Brave Search API he uses that first.</p>
+    <form class="row" id="search-form"><label class="hide" for="search-key">Brave Search key</label><input type="password" id="search-key" placeholder="Brave Search key" autocomplete="off"><button class="main">Save</button><button type="button" id="search-forget" hidden>Remove key</button></form>
+    <p class="note" id="search-note" role="status"></p>
+  </div>
+</dialog>
+<dialog id="hub" aria-labelledby="hub-title">
+  <div class="bar"><strong id="hub-title">GitHub</strong><button type="button" class="close">Close</button></div>
+  <div class="body">
+    <div id="hub-out">
+      <p>Connect your account to work on your own projects, private ones too. Fred needs an access token: <a href="https://github.com/settings/personal-access-tokens/new?name=Fred&amp;description=Fred+on+my+computer&amp;expires_in=90&amp;contents=write&amp;issues=read&amp;pull_requests=read" target="_blank" rel="noreferrer">make one on GitHub</a>, choose there which projects he may use, and paste it here. It stays on this computer.</p>
+      <form class="row" id="hub-form"><label class="hide" for="hub-token">Access token</label><input type="password" id="hub-token" placeholder="github_pat_…" autocomplete="off"><button class="main">Connect</button><button type="button" id="hub-gh" hidden>Use the login of the gh program</button></form>
+    </div>
+    <div class="row" id="hub-in" hidden><span></span><span class="space"></span><button type="button" id="hub-forget">Disconnect</button></div>
+    <p class="note" id="hub-note" role="status"></p>
+    <input type="search" id="hub-find" placeholder="Find a project, or type owner/name" aria-label="Find a project, or type owner/name">
+    <ul id="hub-list" class="picks"></ul>
+  </div>
+</dialog>
+<dialog id="saver" aria-labelledby="saver-title">
+  <div class="bar"><strong id="saver-title">Save to GitHub</strong><button type="button" class="close">Close</button></div>
+  <form class="body" id="saver-form">
+    <label for="saver-message">What changed</label>
+    <input type="text" id="saver-message" maxlength="200" required autocomplete="off">
+    <label for="saver-branch">Branch</label>
+    <input type="text" id="saver-branch" autocomplete="off" spellcheck="false">
+    <p class="note" id="saver-tip"></p>
+    <ul id="saver-files" class="picks"></ul>
+    <div class="row"><span id="saver-note" class="note" role="status"></span><span class="space"></span><button class="main">Save</button></div>
+    <pre id="saver-diff" tabindex="0" hidden></pre>
+  </form>
 </dialog>
 <dialog id="viewer"><div class="bar"><strong></strong><button>Close</button></div><pre tabindex="0"></pre><img alt="" hidden></dialog>
 </body>

@@ -29,18 +29,39 @@ $("speak").checked = store.get("speak", false); $("speak").onchange = () => { st
 $("think").value = store.get("effort", ""); $("think").onchange = () => store.set("effort", $("think").value);
 
 /* ---- Fred's face: a 16 by 16 grid; the mouth follows the sound ---- */
-const face = $("face").getContext("2d");
-function drawFace(open = 0, blink = false) {
-  const css = getComputedStyle(document.documentElement), ink = css.getPropertyValue("--ink"), paper = css.getPropertyValue("--paper"), s = 6;
-  const box = (x, y, w, h, c) => { face.fillStyle = c; face.fillRect(x * s, y * s, w * s, h * s); };
-  face.clearRect(0, 0, 96, 96);
-  box(1, 0, 14, 16, ink); box(0, 1, 16, 14, ink); box(2, 2, 12, 12, paper);
-  if (blink) { box(4, 6, 2, 1, ink); box(10, 6, 2, 1, ink); } else { box(4, 4, 2, 3, ink); box(10, 4, 2, 3, ink); }
-  const h = Math.round(open * 3);
-  box(4, 10, 8, 1, ink);
-  if (h) { box(4, 11, 1, h, ink); box(11, 11, 1, h, ink); box(5, 10 + h, 6, 1, ink); }
+const LOOKS = { original: { name: "Original" }, pea: { name: "Pea soup", inside: "#9bbc0f", lines: "#000000" }, amber: { name: "Amber", inside: "#ffb000", lines: "#2b1600" }, blue: { name: "Blueprint", inside: "#2f6fd0", lines: "#0b1f42" }, own: { name: "Your own" } };
+const look0 = store.get("look", {}), logo = { look: LOOKS[look0.look] ? look0.look : "original", inside: look0.inside || "#f2a7c3", lines: look0.lines || "#40102a" };
+function colours(look = logo.look) {
+  const css = getComputedStyle(document.documentElement);
+  return look === "original" ? { lines: css.getPropertyValue("--ink"), inside: css.getPropertyValue("--paper") } : look === "own" ? logo : LOOKS[look];
 }
-drawFace();
+function paintFace(canvas, { lines, inside }, open = 0, blink = false) {
+  const face = canvas.getContext("2d"), s = canvas.width / 16;
+  const box = (x, y, w, h, c) => { face.fillStyle = c; face.fillRect(x * s, y * s, w * s, h * s); };
+  face.clearRect(0, 0, canvas.width, canvas.height);
+  box(1, 0, 14, 16, lines); box(0, 1, 16, 14, lines); box(2, 2, 12, 12, inside);
+  if (blink) { box(4, 6, 2, 1, lines); box(10, 6, 2, 1, lines); } else { box(4, 4, 2, 3, lines); box(10, 4, 2, 3, lines); }
+  const h = Math.round(open * 3);
+  box(4, 10, 8, 1, lines);
+  if (h) { box(4, 11, 1, h, lines); box(11, 11, 1, h, lines); box(5, 10 + h, 6, 1, lines); }
+}
+function drawFace(open = 0, blink = false) { const c = colours(); paintFace($("face"), c, open, blink); paintFace($("logo"), c, open, blink); }
+const icon0 = $("icon").href;
+function showLook() {
+  drawFace();
+  $("icon").href = logo.look === "original" ? icon0 : $("logo").toDataURL();
+  $("own-look").hidden = logo.look !== "own"; $("look-inside").value = logo.inside; $("look-lines").value = logo.lines;
+  for (const i of $("looks").querySelectorAll("input")) { i.checked = i.value === logo.look; paintFace(i.nextElementSibling.firstChild, colours(i.value)); }
+}
+for (const [k, v] of Object.entries(LOOKS)) {
+  const label = el("label"), i = el("input"), words = el("span"), c = el("canvas");
+  i.type = "radio"; i.name = "look"; i.value = k; c.width = c.height = 64;
+  i.onchange = () => { logo.look = k; store.set("look", logo); showLook(); };
+  words.append(c, v.name); label.append(i, words); $("looks").append(label);
+}
+for (const [id, k] of [["look-inside", "inside"], ["look-lines", "lines"]]) $(id).oninput = () => { logo[k] = $(id).value; store.set("look", logo); showLook(); };
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", showLook);
+showLook();
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => { if (!speaker.source) { drawFace(0, true); setTimeout(() => speaker.source || drawFace(), 130); } }, 4200);
 
 /* ---- speech: sentences are spoken as soon as they are complete ---- */
@@ -185,16 +206,20 @@ const problem = t => add(el("div", "bad-note", t));
 const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 function toolTitle(name, a) {
   return { list_files: `Looked in ${a.folder || "the project"}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${a.path}${a.start > 1 ? ` from line ${a.start}` : ""}`,
-    write_file: `Write ${a.path}`, edit_file: `Edit ${a.path}`, run_command: `Run ${a.command}` }[name] || name;
+    write_file: `Write ${a.path}`, edit_file: `Edit ${a.path}`, run_command: `Run ${a.command}`, web_search: `Searched the web for “${a.query}”`, read_page: `Read ${a.url}`,
+    github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}` }[name] || name;
 }
 function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.append(s); return add(d); }
 function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
 
 function lines(pre, text, cls, mark) { for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", cls, `${mark} ${l}\n`)); }
+function showDiff(pre, text) { pre.replaceChildren(); for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", /^\+(?!\+\+ )/.test(l) ? "add" : /^-(?!-- )/.test(l) ? "del" : "", l + "\n")); }
 function askBox(a, focus) {
   const box = el("div", "ask"), pre = el("pre"), row = el("div", "row"), yes = el("button", "main", "Allow"), no = el("button", "", "Refuse"), g = a.args || {};
-  const title = a.tool === "run_command" ? "Fred wants to run this command" : a.tool === "edit_file" ? `Fred wants to edit ${g.path}` : `Fred wants to ${a.before == null ? "create" : "replace"} ${g.path}`;
+  const title = a.tool === "save_to_github" ? `Fred wants to send this to ${g.repo} on GitHub` : a.tool === "read_page" ? "Fred wants to open this address. It was not in a search result or your messages" : a.tool === "run_command" ? "Fred wants to run this command" : a.tool === "edit_file" ? `Fred wants to edit ${g.path}` : `Fred wants to ${a.before == null ? "create" : "replace"} ${g.path}`;
   if (a.tool === "run_command") pre.textContent = g.command;
+  else if (a.tool === "read_page") pre.textContent = g.url;
+  else if (a.tool === "save_to_github") showDiff(pre, a.before);
   else if (a.tool === "edit_file") { lines(pre, g.old || "", "del", "-"); lines(pre, g.new || "", "add", "+"); }
   else { if (a.before != null) lines(pre, a.before, "del", "-"); lines(pre, g.content || "", "add", "+"); }
   const answer = async allow => { yes.disabled = no.disabled = true; try { await post("/api/approve", { id: a.id, allow }); box.remove(); } catch (e) { row.replaceChildren(e.message); } };
@@ -308,7 +333,7 @@ async function watch(response, mine, sent) {
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
     approve(d) { ask?.remove(); ask = askBox(d, live); loadChats(); },
     answered() { ask?.remove(); ask = null; loadChats(); },
-    result(d) { toolResult(tool, d.result); show("Reading…"); if (live && /^(write_file|edit_file|run_command)$/.test(d.name)) loadFiles(); },
+    result(d) { toolResult(tool, d.result); show("Reading…"); if (live && /^(write_file|edit_file|run_command|save_to_github)$/.test(d.name)) loadFiles(); },
     speed(d) { if (d.predicted_per_second) speed = d.predicted_per_second; },
     error(d) { closeText(); problem(d.text); },
     done() { ended = true; },
@@ -345,7 +370,7 @@ async function send(text) {
   try {
     for (const p of sent) await api("/api/file?" + q({ project, path: p.path }), { method: "PUT", body: p.blob });
     if (sent.length) loadFiles();
-    const r = await post("/api/send", { chat: to, pictures: sent.map(p => p.path), project, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked });
+    const r = await post("/api/send", { chat: to, pictures: sent.map(p => p.path), project, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked, online: $("online").checked });
     busy = false; loadChats();
     if (mine === look) await watch(r, mine, true); else r.body.cancel().catch(() => { });
   } catch (e) {
@@ -377,7 +402,116 @@ async function loadFiles() {
   if (!files.length) list.append(el("li", "none", "Drop files here to add them."));
   for (const f of files.slice(0, 500)) row(list, f.path, () => view(f.path), async () => { await api("/api/file?" + q({ project, path: f.path }), { method: "DELETE" }); loadFiles(); }, "file");
   if (files.length > 500) list.append(el("li", "none", `and ${files.length - 500} more`));
+  loadGit();
 }
+
+/* ---- projects from GitHub ---- */
+let git = {}, repos = null;
+async function loadGit() {
+  const project = $("project").value;
+  let g = {};
+  try { g = await (await api("/api/git?" + q({ project }))).json(); } catch { }
+  if (project !== $("project").value) return;
+  if (g.repo !== git.repo) $("git-note").textContent = "";
+  git = g; $("git").hidden = !g.repo;
+  if (!g.repo) return;
+  const n = g.files.length;
+  $("git").querySelector("span").textContent = [g.repo, `branch ${g.branch}`, n ? `${n} changed file${n === 1 ? "" : "s"}` : g.ahead ? "changes not on GitHub yet" : "no changes"].join(" · ");
+  $("git-save").disabled = !n && !g.ahead && !!g.main;
+}
+async function working(ids, note, text, fn) {
+  for (const id of ids) $(id).disabled = true;
+  $(note).textContent = text;
+  try { $(note).replaceChildren(...await fn()); } catch (e) { $(note).textContent = e.message; } finally { for (const id of ids) $(id).disabled = false; }
+}
+/* The server's words, with an address in them as a link. */
+function linked(text) {
+  const m = /^(.*?) ?([^:.]*): (https?:\S+)$/.exec(text);
+  if (!m) return [text];
+  const a = el("a", "", m[2]); a.href = m[3]; a.target = "_blank"; a.rel = "noreferrer";
+  return [m[1] + " ", a];
+}
+$("git-update").onclick = () => working(["git-update", "git-save"], "git-note", "Asking GitHub…", async () => { const r = await (await post("/api/git/update", { project: $("project").value })).json(); setTimeout(loadFiles); return [r.text]; });
+$("git-save").onclick = async () => {
+  await loadGit();
+  const project = $("project").value;
+  $("saver-branch").value = git.branch; $("saver-note").textContent = ""; $("saver-diff").hidden = true;
+  $("saver-message").required = git.files.length > 0;
+  $("saver-tip").textContent = "Type a new name to put the changes on their own branch, which you can look over on GitHub before they join the others." + (git.files.some(f => f.secret) ? " Files that may hold a password are not ticked." : "");
+  $("saver-files").replaceChildren(...git.files.map(f => {
+    const li = el("li"), label = el("label"), box = el("input"), words = el("span"), see = el("button", "", "View");
+    box.type = "checkbox"; box.value = f.path; box.checked = !f.secret && f.state !== "conflict"; box.disabled = f.state === "conflict";
+    words.append(el("span", "name", f.path), el("small", "", { new: "New", deleted: "Deleted", changed: "Changed", conflict: "Conflict: put this right first" }[f.state]));
+    see.type = "button"; see.setAttribute("aria-label", `View ${f.path}`);
+    see.onclick = async () => { const d = $("saver-diff"); try { showDiff(d, await (await api("/api/git/diff?" + q({ project, path: f.path }))).text()); d.hidden = false; d.scrollIntoView({ block: "nearest" }); } catch (e) { $("saver-note").textContent = e.message; } };
+    label.append(box, words); li.append(label, see); return li;
+  }));
+  $("saver").showModal(); $("saver-message").focus();
+};
+$("saver-form").onsubmit = async e => {
+  e.preventDefault();
+  const project = $("project").value, files = [...$("saver-files").querySelectorAll("input:checked")].map(i => i.value), go = $("saver-form").querySelector("button.main");
+  if (git.files.length && !files.length && !git.ahead) { $("saver-note").textContent = "Tick at least one file."; return; }
+  go.disabled = true; $("saver-note").textContent = "Sending to GitHub…";
+  try {
+    const r = await (await post("/api/git/save", { project, files, branch: $("saver-branch").value.trim(), message: $("saver-message").value.trim() || "Update" })).json();
+    $("saver-message").value = ""; $("saver").close(); await loadGit(); $("git-note").replaceChildren(...linked(r.text));
+  } catch (x) { $("saver-note").textContent = x.message; loadGit(); }
+  go.disabled = false;
+};
+function showRepos() {
+  const list = $("hub-list"), typed = $("hub-find").value.trim(), t = typed.toLowerCase(), m = (repos || []).filter(r => (r.repo + " " + r.about).toLowerCase().includes(t)).slice(0, 200);
+  const named = /^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?([\w-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(typed);
+  if (named && !m.some(r => r.repo.toLowerCase() === named[1].toLowerCase())) m.unshift({ repo: named[1], about: "" });
+  list.replaceChildren(...m.map(r => {
+    const li = el("li"), what = el("div", "what"), b = el("button", "", "Open");
+    what.append(el("span", "name", r.repo), el("small", "", [r.private ? "Private" : "", r.about, r.pushed ? new Date(r.pushed).toLocaleDateString(undefined, { dateStyle: "medium" }) : ""].filter(Boolean).join(" · ")));
+    b.type = "button"; b.setAttribute("aria-label", `Open ${r.repo}`); b.onclick = () => openRepo(r.repo);
+    li.append(what, b); return li;
+  }));
+  if (!m.length && repos) list.append(el("li", "none", typed ? "None of your projects matches." : "This access token includes no projects."));
+}
+async function openRepo(repo) {
+  for (const b of $("hub-list").querySelectorAll("button")) b.disabled = true;
+  $("hub-note").textContent = `Getting ${repo}. A large project can take a few minutes…`;
+  try {
+    const p = (await (await post("/api/github/open", { repo })).json()).project;
+    await loadProjects(p); newChat(); $("hub-note").textContent = ""; $("hub").close();
+    document.querySelector("[name=mode][value=code]").click(); /* what one usually wants here */
+  } catch (e) { $("hub-note").textContent = e.message; }
+  showRepos();
+}
+async function showHub(state) {
+  $("hub-out").hidden = state.connected; $("hub-in").hidden = !state.connected; $("hub-gh").hidden = !state.gh;
+  $("hub-in").firstElementChild.textContent = `Connected as ${state.login}`; $("hub-token").value = "";
+  repos = null; showRepos();
+  if (!state.connected) return;
+  $("hub-note").textContent = "Asking GitHub for your projects…";
+  try { repos = await (await api("/api/github/repos")).json(); $("hub-note").textContent = ""; } catch (e) { $("hub-note").textContent = e.message; }
+  showRepos();
+}
+async function connect(body) {
+  $("hub-note").textContent = "Asking GitHub…";
+  try { const s = await (await post("/api/github", body)).json(); $("hub-note").textContent = ""; await showHub(s); } catch (e) { $("hub-note").textContent = e.message; }
+}
+$("hub-open").onclick = async () => { $("hub-find").value = ""; $("hub-note").textContent = ""; $("hub").showModal(); try { await showHub(await (await api("/api/github")).json()); } catch (e) { $("hub-note").textContent = e.message; } };
+$("hub-form").onsubmit = e => { e.preventDefault(); const token = $("hub-token").value.trim(); if (token) connect({ token }); };
+$("hub-gh").onclick = () => connect({ gh: true });
+$("hub-forget").onclick = () => connect({ forget: true });
+$("hub-find").oninput = showRepos;
+$("hub-find").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("hub-list").querySelector("button")?.click(); } };
+
+/* ---- settings ---- */
+async function showKey() { try { const k = (await (await api("/api/search-key")).json()).key; $("search-forget").hidden = !k; $("search-key").value = ""; $("search-key").placeholder = k ? "A key is saved" : "Brave Search key"; } catch { } }
+$("settings-open").onclick = () => { $("search-note").textContent = ""; showLook(); showKey(); $("settings").showModal(); };
+async function saveKey(key, text) { try { await post("/api/search-key", { key }); $("search-note").textContent = text; } catch (e) { $("search-note").textContent = e.message; } showKey(); }
+$("search-form").onsubmit = e => { e.preventDefault(); const k = $("search-key").value.trim(); if (k) saveKey(k, "Saved."); };
+$("search-forget").onclick = () => saveKey("", "Removed.");
+for (const id of ["settings", "hub", "saver"]) $(id).querySelector(".close").onclick = () => $(id).close();
+$("online").checked = store.get("online", false);
+const showOnline = () => { $("online-tip").hidden = !$("online").checked; };
+$("online").onchange = () => { store.set("online", $("online").checked); showOnline(); status(); };
+showOnline();
 const DOING = { working: "Working", waiting: "Waiting", asking: "Needs your answer" };
 let chats = [], timer = 0, shown = "";
 async function loadChats() {
@@ -505,12 +639,12 @@ for (const r of document.getElementsByName("mode")) r.onchange = () => document.
 $("stop").onclick = () => { if (!run) return; speaker.stop(); $("stop").disabled = true; post("/api/stop", { run }).catch(() => { }); };
 $("composer").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : ""); if (!t || busy || run) return; $("text").value = ""; send(t); };
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } };
-for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); if ($("importer").open) { if (t === "drop" && e.dataTransfer.files.length && !$("import-pick").disabled) readExport([...e.dataTransfer.files]); return; } document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
+for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); if ($("settings").open || $("hub").open || $("saver").open) return; if ($("importer").open) { if (t === "drop" && e.dataTransfer.files.length && !$("import-pick").disabled) readExport([...e.dataTransfer.files]); return; } document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
   const f = [...e.dataTransfer.files]; if (vision && e.target.closest?.("#composer") && f.every(x => x.type.startsWith("image/"))) addPictures(f); else upload(f); });
 
 async function status() {
   const s = $("status");
-  try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, offline` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; $("add-picture").hidden = !vision; Object.assign(room, { size: j.context, most: j.engine ? j.context_most : 0, at: j.compact_at }); for (const id of ["context-size", "context-exact"]) $(id).disabled = !j.engine; if (!choosing) showContext(); }
+  try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, ${$("online").checked ? "online" : "offline"}` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; $("add-picture").hidden = !vision; Object.assign(room, { size: j.context, most: j.engine ? j.context_most : 0, at: j.compact_at }); for (const id of ["context-size", "context-exact"]) $(id).disabled = !j.engine; if (!choosing) showContext(); }
   catch (e) { s.textContent = e.message; s.className = "bad"; }
 }
 status(); setInterval(() => { if (!document.hidden) { status(); if (!chats.some(c => c.state)) loadChats(); } }, 15000);

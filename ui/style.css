@@ -9,6 +9,7 @@ header strong { font-size: 18px; }
 #status { color: var(--mute); font-size: 14px; }
 #status.bad { color: var(--ink); font-weight: 600; }
 #menu { display: none; }
+#logo { width: 24px; height: 24px; image-rendering: pixelated; margin-right: -4px; }
 aside, main { background: var(--paper); border: 1.5px solid var(--line); border-radius: 4px; box-shadow: 2px 2px 0 var(--line); min-height: 0; }
 aside { display: flex; flex-direction: column; font-size: 14px; }
 aside section { padding: 10px 12px; min-height: 0; }
@@ -26,7 +27,7 @@ aside li > button[aria-current], aside li > button[aria-current]:hover { backgro
 aside li.none { color: var(--mute); padding: 4px 6px; }
 .x { border: 0; background: none; padding: 5px 8px; color: var(--mute); }
 .x:hover { color: var(--ink); background: var(--soft); }
-button, select, textarea, input[type=search], input[type=number] { font: inherit; color: inherit; background: var(--paper); border: 1.5px solid var(--line); border-radius: 6px; }
+button, select, textarea, input[type=search], input[type=number], input[type=text], input[type=password] { font: inherit; color: inherit; background: var(--paper); border: 1.5px solid var(--line); border-radius: 6px; }
 button { padding: 4px 10px; cursor: pointer; font-size: 14px; }
 button:hover { background: var(--soft); }
 button:active, button.main { background: var(--ink); color: var(--paper); }
@@ -34,7 +35,7 @@ button.main { padding: 6px 18px; font-weight: 600; }
 button.main:hover { opacity: .85; }
 button:disabled { opacity: .45; cursor: default; }
 button.plain { border: 0; background: none; font-size: 18px; }
-select, input[type=search], input[type=number] { padding: 4px 6px; font-size: 14px; }
+select, input[type=search], input[type=number], input[type=text], input[type=password] { padding: 4px 6px; font-size: 14px; }
 :focus-visible { outline: 2.5px solid var(--focus); outline-offset: 1px; }
 main { display: flex; flex-direction: column; }
 #log { flex: 1; overflow: auto; padding: 24px max(20px, calc((100% - 760px) / 2)); outline: 0; }
@@ -106,26 +107,56 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
 dialog img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; }
 dialog img[hidden], dialog pre[hidden] { display: none; }
 dialog pre { padding: 12px; height: 70vh; white-space: pre-wrap; }
-#importer .body { padding: 14px 16px 16px; }
-#importer p { margin: 0 0 10px; }
+dialog .body { padding: 14px 16px 16px; }
+dialog p { margin: 0 0 10px; }
 #importer details ul { margin: 6px 0 0; padding-left: 20px; }
-#importer .note { margin: 0; flex: 1; min-width: 12em; overflow-wrap: anywhere; }
+#importer .row .note { margin: 0; flex: 1; min-width: 12em; overflow-wrap: anywhere; }
 #import-found { margin-top: 14px; }
 #import-find { flex: 1; min-width: 0; }
-#import-list { list-style: none; margin: 10px 0; padding: 0; height: min(44vh, 420px); overflow: auto; border: 1.5px solid var(--line); border-radius: 4px; }
+.picks { list-style: none; margin: 10px 0; padding: 0; max-height: min(44vh, 420px); overflow: auto; border: 1.5px solid var(--line); border-radius: 4px; }
+#import-list { height: min(44vh, 420px); }
 #import-list li { content-visibility: auto; contain-intrinsic-size: auto 50px; }
-#import-list label { display: flex; gap: 10px; align-items: center; padding: 5px 10px; cursor: pointer; }
-#import-list label:hover { background: var(--soft); }
-#import-list input { accent-color: var(--ink); flex: none; }
-#import-list label > span { min-width: 0; flex: 1; }
-#import-list .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#import-list small { color: var(--mute); display: block; }
+.picks label { display: flex; gap: 10px; align-items: center; padding: 5px 10px; cursor: pointer; }
+.picks label:hover { background: var(--soft); }
+.picks input { accent-color: var(--ink); flex: none; }
+.picks label > span { min-width: 0; flex: 1; }
+.picks .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picks small { color: var(--mute); display: block; }
+.picks li { display: flex; align-items: center; gap: 8px; padding-right: 10px; }
+.picks li > label, .picks li > .what { flex: 1; min-width: 0; }
+.picks .what { padding: 6px 10px; }
+.picks li.none { padding: 8px 10px; color: var(--mute); }
+.picks:empty { display: none; }
+dialog h3 { font-size: 15px; margin: 18px 0 6px; }
+dialog form.row input { flex: 1; min-width: 180px; }
+#hub-find, #saver input[type=text] { width: 100%; }
+#hub-in, #hub-form { margin-bottom: 12px; }
+#hub-note:empty, #search-note:empty, #saver-tip:empty { display: none; }
+#saver-form > label { display: block; font-weight: 600; font-size: 14px; margin: 0 0 4px; }
+#saver input[type=text] { margin-bottom: 12px; }
+#saver pre { border: 1px solid var(--mute); border-radius: 4px; margin-top: 12px; height: auto; max-height: 46vh; white-space: pre; }
+#saver-note { overflow-wrap: anywhere; margin: 0; }
+#git { margin-top: 8px; }
+#git .note { margin: 0 0 6px; overflow-wrap: anywhere; }
+#git-note:empty { display: none; }
+#looks { border: 0; padding: 0; margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 8px; }
+#looks legend { font-weight: 600; font-size: 15px; margin-bottom: 6px; padding: 0; }
+#looks label { cursor: pointer; font-size: 13px; }
+#looks input { position: absolute; opacity: 0; }
+#looks span { display: grid; justify-items: center; gap: 6px; padding: 10px 12px; border: 1.5px solid transparent; border-radius: 6px; }
+#looks span:hover { background: var(--soft); }
+#looks canvas { width: 64px; height: 64px; image-rendering: pixelated; }
+#looks input:checked + span { border-color: var(--line); }
+#looks input:focus-visible + span { outline: 2.5px solid var(--focus); }
+#own-look input { width: 44px; height: 28px; padding: 2px; border: 1.5px solid var(--line); border-radius: 6px; background: var(--paper); }
 body.drop main { outline: 3px dashed var(--focus); outline-offset: -8px; }
 @media (max-width: 760px) {
   body { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); padding: 6px; gap: 6px; height: 100dvh; }
   #menu { display: block; }
+  header { gap: 8px; padding: 0; }
   aside { display: none; }
   body.side aside { display: flex; }
   body.side main { display: none; }
   .msg.user { margin-left: 4%; }
 }
+@media (max-width: 420px) { header strong { display: none; } }
