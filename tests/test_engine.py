@@ -4,26 +4,29 @@ These need the weights, so they are skipped where the model is not installed:
     FRED_MODEL=~/.local/share/fred/Qwen4-35B-A3B-Tarkh-v2-L.tarkh python3 -m unittest tests.test_engine
 Together they take a few minutes and about 7 GB of memory.
 """
-import json, os, socket, subprocess, tempfile, threading, time, unittest, urllib.error, urllib.request
+import base64, json, os, socket, struct, subprocess, tempfile, threading, time, unittest, urllib.error, urllib.request, zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 SHARE = Path(os.environ.get("FRED_SHARE", Path.home() / ".local/share/fred"))
 MODEL = Path(os.environ.get("FRED_MODEL", "")) if os.environ.get("FRED_MODEL") else next(iter(sorted(SHARE.glob("*-L.tarkh")) + sorted(SHARE.glob("*.tarkh"))), Path("none"))
 PAIRS = Path(os.environ.get("FRED_PAIRS", MODEL.parent / "qwen4_ple.tarkh"))
+EYE = Path(os.environ.get("FRED_PICTURES", MODEL.parent / "mmproj-Qwen4-35B-A3B-Q8_0.gguf"))
 HAVE = MODEL.is_file() and PAIRS.is_file() and (HERE / "fred-engine").is_file()
 
 def port():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
 
-@unittest.skipUnless(HAVE, f"the model is not installed ({MODEL})")
-class Engine(unittest.TestCase):
+class Base(unittest.TestCase):
+    """Starts the engine once for the tests under it. It has no tests of its own."""
+    more = []
+
     @classmethod
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp(); cls.port = port()
         cls.log = open(cls.dir + "/engine.log", "w+")
         cls.proc = subprocess.Popen([str(HERE / "fred-engine"), "--model", str(MODEL), "--pairs", str(PAIRS), "--port", str(cls.port),
-                                     "--context", "8192", "--chats", cls.dir + "/chats", "--keep", "2", "--memory", "6"], stdout=cls.log, stderr=cls.log)
+                                     "--context", "8192", "--chats", cls.dir + "/chats", "--keep", "2", "--memory", "6"] + cls.more, stdout=cls.log, stderr=cls.log)
         for _ in range(300):
             time.sleep(1)
             try: cls.get("/v1/models"); return
@@ -45,6 +48,9 @@ class Engine(unittest.TestCase):
         r = urllib.request.Request(f"http://127.0.0.1:{self.port}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
         with urllib.request.urlopen(r, timeout=900) as f: return json.load(f)
 
+
+@unittest.skipUnless(HAVE, f"the model is not installed ({MODEL})")
+class Engine(Base):
     def test_it_says_what_it_is(self):
         d = self.get("/v1/models")["data"][0]
         self.assertEqual(d["max_ctx"], 8192)
@@ -121,5 +127,60 @@ class Engine(unittest.TestCase):
             self.ask([{"role": "user", "content": "word " * 9000}])
         self.assertEqual(it.exception.code, 400)
         self.assertIn("context", json.loads(it.exception.read())["error"]["message"])
+
+def picture(width, height, colour):
+    """A PNG of this size. colour(x, y) gives red, green and blue."""
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    rows = b"".join(b"\0" + b"".join(bytes(colour(x, y)) for x in range(width)) for y in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
+
+
+def as_url(data):
+    return "data:image/png;base64," + base64.b64encode(data).decode()
+
+
+@unittest.skipUnless(HAVE and EYE.is_file(), f"the model or the picture weights are not installed ({EYE})")
+class Looking(Base):
+    """The same engine, with the weights that let Fred look at pictures."""
+    more = ["--pictures", str(EYE)]
+
+    def test_it_says_that_it_can_see(self):
+        self.assertTrue(self.get("/v1/models")["data"][0]["supports_vision"])
+
+    def test_it_sees_where_things_are(self):
+        half = picture(320, 160, lambda x, y: (220, 30, 30) if x < 160 else (30, 30, 220))
+        a = self.ask([{"role": "user", "content": [{"type": "image_url", "image_url": {"url": as_url(half)}},
+                                                   {"type": "text", "text": "The picture has a red half and a blue half. Which side is the red one on? Answer with one word."}]}])
+        said = a["choices"][0]["message"]["content"].lower()
+        self.assertIn("left", said, said)
+        self.assertGreater(a["usage"]["prompt_tokens"], 50)  # the picture itself takes 50 tokens
+
+    def test_it_reads_the_picture_only_once(self):
+        shot = picture(192, 128, lambda x, y: (20, 160, 60) if (x // 32 + y // 32) % 2 else (240, 240, 240))
+        first = [{"role": "user", "content": [{"type": "image_url", "image_url": {"url": as_url(shot)}},
+                                              {"type": "text", "text": "Name the two colours in this picture."}]}]
+        a = self.ask(first)
+        again = first + [a["choices"][0]["message"], {"role": "user", "content": "Is it a chequered pattern? Yes or no."}]
+        b = self.ask(again)
+        self.assertGreaterEqual(b["timings"]["cache_n"], a["usage"]["prompt_tokens"])  # the picture was not looked at again
+        self.assertLess(b["timings"]["prompt_ms"], 60000)
+
+    def test_a_picture_it_cannot_read_does_not_stop_the_answer(self):
+        a = self.ask([{"role": "user", "content": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,bm90IGEgcGljdHVyZQ=="}},
+                                                   {"type": "text", "text": "Say only: ready."}]}])
+        self.assertLess(a["usage"]["prompt_tokens"], 80)  # no picture was read, so no picture tokens
+        self.assertIn("ready", a["choices"][0]["message"]["content"].lower())
+
+    def test_two_pictures_in_one_message(self):
+        red = picture(96, 96, lambda x, y: (220, 30, 30))
+        blue = picture(96, 96, lambda x, y: (30, 30, 220))
+        a = self.ask([{"role": "user", "content": [{"type": "image_url", "image_url": {"url": as_url(red)}},
+                                                   {"type": "image_url", "image_url": {"url": as_url(blue)}},
+                                                   {"type": "text", "text": "Two pictures. Name the colour of the first, then of the second."}]}], max_tokens=60)
+        said = a["choices"][0]["message"]["content"].lower()
+        self.assertLess(said.find("red"), said.find("blue"), said)
+        self.assertNotEqual(said.find("red"), -1, said)
 
 if __name__ == "__main__": unittest.main()
