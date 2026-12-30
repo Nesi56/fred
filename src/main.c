@@ -744,25 +744,14 @@ static void route(Req *r) {
     } else if (get && !strcmp(p, "/api/files")) get_files(r);
     else if (!strcmp(p, "/api/file")) handle_file(r);
     else if (get && !strcmp(p, "/api/chats")) get_chats(r->fd);
-    else if (!strcmp(p, "/api/chat")) {
-        char *id = param(r, "id");
-        if (get) { Json *c = chat_load(id); if (c) { json_set_num(c, "used", chat_tokens(json_get(c, "messages"))); reply_json(r->fd, 200, c); } else fail(r->fd, 404, "No such chat."); json_free(c); }
-        else if (!strcmp(r->method, "DELETE") && id_ok(id)) { char *f = chat_file(id); if (unlink(f)) fail(r->fd, 404, "No such chat."); else done(r->fd); free(f); }
-        else fail(r->fd, 400, "Unknown request.");
-        free(id);
-    } else if (post && !strcmp(p, "/api/send")) handle_send(r);
+    else if (!strcmp(p, "/api/chat")) handle_chat(r);
+    else if (post && !strcmp(p, "/api/send")) handle_send(r);
     else if (post && !strcmp(p, "/api/import")) handle_import(r);
     else if (post && !strcmp(p, "/api/settings")) handle_settings(r);
-    else if (post && !strcmp(p, "/api/stop")) { stop_flag = 1; pthread_cond_broadcast(&ask_cond); done(r->fd); }
-    else if (post && !strcmp(p, "/api/approve")) {
-        Json *in = json_parse(r->body);
-        pthread_mutex_lock(&ask_lock);
-        int match = ask_id[0] && !strcmp(json_str(in, "id", ""), ask_id);
-        if (match) { ask_answer = json_true(in, "allow") ? 1 : 2; pthread_cond_broadcast(&ask_cond); }
-        pthread_mutex_unlock(&ask_lock);
-        if (match) done(r->fd); else fail(r->fd, 409, "That request is no longer waiting.");
-        json_free(in);
-    } else if (post && !strcmp(p, "/api/speak")) handle_speak(r);
+    else if (get && !strcmp(p, "/api/run")) handle_run(r);
+    else if (post && !strcmp(p, "/api/stop")) handle_stop(r);
+    else if (post && !strcmp(p, "/api/approve")) handle_approve(r);
+    else if (post && !strcmp(p, "/api/speak")) handle_speak(r);
     else fail(r->fd, 404, "Not found.");
 }
 
@@ -858,14 +847,13 @@ int main(int argc, char **argv) {
     if (cfg.token) printf("Fred is ready. On another device, open http://<this machine>:%s/?key=%s\n", cfg.port, cfg.token);
     else printf("Fred is ready at http://localhost:%s\n", cfg.port);
     fflush(stdout);
-    pthread_attr_t at;
-    pthread_attr_init(&at);
-    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-    pthread_attr_setstacksize(&at, 1u << 20);
+    pthread_attr_init(&thread_attr);
+    pthread_attr_setdetachstate(&thread_attr, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&thread_attr, 1u << 20);
     for (;;) {
         int c = accept4(s, NULL, NULL, SOCK_CLOEXEC);
         if (c < 0) { if (errno == EMFILE || errno == ENFILE) usleep(100000); continue; }
         pthread_t t;
-        if (__atomic_add_fetch(&clients, 1, __ATOMIC_SEQ_CST) > MAX_CLIENTS || pthread_create(&t, &at, client, (void *)(intptr_t)c)) { __atomic_sub_fetch(&clients, 1, __ATOMIC_SEQ_CST); close(c); }
+        if (__atomic_add_fetch(&clients, 1, __ATOMIC_SEQ_CST) > MAX_CLIENTS || pthread_create(&t, &thread_attr, client, (void *)(intptr_t)c)) { __atomic_sub_fetch(&clients, 1, __ATOMIC_SEQ_CST); close(c); }
     }
 }
