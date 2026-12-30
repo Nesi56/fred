@@ -1,0 +1,110 @@
+"""The scripts that start Fred.
+
+run-on-pc.sh is run for real, with a stand-in engine in place of the 12 GB model, so that a
+mistake in it shows up here and not the first time somebody tries to start Fred.
+"""
+import json, os, re, signal, socket, subprocess, sys, tempfile, time, unittest, urllib.error, urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+SCRIPTS = sorted(p for p in (HERE / "scripts").iterdir() if p.is_file() and (p.suffix == ".sh" or p.name in ("fred-engine", "tarkh-engine")))
+
+STAND_IN = r'''#!/usr/bin/env python3
+"""Stands in for the engine: answers like it does, with no model."""
+import json, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+port = 8485
+for i, a in enumerate(sys.argv):
+    if a == "--port": port = int(sys.argv[i + 1])
+print("fred-engine: ready after 0.0 seconds, 1 thread, http://127.0.0.1:%d" % port, flush=True)
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, o):
+        b = json.dumps(o).encode()
+        self.send_response(200); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        if self.path == "/v1/models": self.send({"data": [{"id": "Fred", "supports_vision": True, "max_ctx": 8192}]})
+        elif self.path == "/state": self.send({"engine": "Fred", "threads": 1, "context": 8192})
+        else: self.send({})
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.send({"choices": [{"message": {"role": "assistant", "content": "hello."}, "finish_reason": "stop"}],
+                   "usage": {"prompt_tokens": 9, "completion_tokens": 2},
+                   "timings": {"prompt_n": 9, "cache_n": 0, "prompt_ms": 1, "prompt_per_second": 9,
+                               "predicted_n": 2, "predicted_ms": 1, "predicted_per_second": 2}})
+HTTPServer(("127.0.0.1", port), H).serve_forever()
+'''
+
+
+def free_port():
+    s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
+
+
+class Shell(unittest.TestCase):
+    def test_every_script_is_valid_shell(self):
+        for p in SCRIPTS:
+            with self.subTest(script=p.name):
+                self.assertEqual(subprocess.run(["bash", "-n", str(p)], capture_output=True, text=True).returncode, 0)
+
+    @unittest.skipUnless(subprocess.run(["sh", "-c", "command -v shellcheck"], capture_output=True).returncode == 0, "shellcheck is not installed")
+    def test_shellcheck_is_happy(self):
+        out = subprocess.run(["shellcheck", "-x", "-e", "SC1091", *[str(p) for p in SCRIPTS]], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout)
+
+    def test_no_variable_is_used_before_it_is_set(self):
+        """set -u turns a misspelt name into a crash at the worst moment, so look for the ones we can."""
+        for p in SCRIPTS:
+            text = p.read_text()
+            if "set -u" not in text and "set -euo" not in text: continue
+            set_here = set(re.findall(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=", text, re.M))
+            set_here |= set(re.findall(r"export ([A-Za-z_][A-Za-z0-9_]*)=", text))
+            set_here |= set(re.findall(r"for ([A-Za-z_][A-Za-z0-9_]*) in", text)) | {"PWD", "HOME", "PATH", "IFS", "BASH_SOURCE", "DISPLAY", "SHARE", "WEIGHTS", "PLE", "EYE", "UNCENSORED", "DRAFT", "TARKH_TAG", "TARKH_COMMIT", "HF", "EYE_HF"}
+            for name in re.findall(r'"\$\{?([A-Z][A-Z0-9_]{2,})\}?"', text):
+                if name in set_here or re.search(r"\$\{%s[:\-+]" % name, text): continue
+                with self.subTest(script=p.name, name=name):
+                    self.fail(f"{p.name} uses ${name} but never sets it, and the script stops on an unset name")
+
+
+@unittest.skipIf(os.geteuid() == 0, "run-on-pc.sh refuses to run as root, as it should")
+@unittest.skipUnless(sys.platform.startswith("linux"), "the start script is for Linux")
+class Starting(unittest.TestCase):
+    """Really runs ./scripts/run-on-pc.sh, with a stand-in engine, and stops it with Ctrl+C."""
+
+    def test_it_starts_and_stops(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            share = Path(tmp) / ".local/share/fred"
+            share.mkdir(parents=True)
+            for name in ("Qwen4-35B-A3B-Tarkh-v2-L.tarkh", "qwen4_ple.tarkh", "mmproj-Qwen4-35B-A3B-Q8_0.gguf"):
+                (share / name).write_bytes(b"stand-in")
+            engine = Path(tmp) / "stand-in-engine"
+            engine.write_text(STAND_IN)
+            engine.chmod(0o755)
+            port, engine_port = free_port(), free_port()
+            env = {**os.environ, "HOME": tmp, "FRED_PORT": str(port), "FRED_ENGINE_PORT": str(engine_port),
+                   "FRED_ENGINE_BIN": str(engine), "FRED_CTX": "8192", "FRED_DATA": tmp + "/fred-data",
+                   "FRED_CACHE": tmp + "/.cache/fred", "DISPLAY": "", "WAYLAND_DISPLAY": ""}
+            run = subprocess.Popen(["bash", "scripts/run-on-pc.sh"], cwd=HERE, env=env, start_new_session=True,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            try:
+                page = None
+                for _ in range(240):
+                    time.sleep(1)
+                    if run.poll() is not None: break
+                    try:
+                        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=5) as f: page = json.load(f)
+                        break
+                    except Exception: pass
+                self.assertIsNotNone(page, "the page never answered")
+                with urllib.request.urlopen(f"http://127.0.0.1:{engine_port}/v1/models", timeout=5) as f:
+                    self.assertEqual(json.load(f)["data"][0]["id"], "Fred")
+                os.killpg(run.pid, signal.SIGINT)        # what Ctrl+C does
+                out = run.communicate(timeout=60)[0]
+            finally:
+                if run.poll() is None:
+                    os.killpg(run.pid, signal.SIGKILL); run.wait(30)
+            self.assertIn("Fred has stopped", out, out[-2000:])
+            self.assertNotIn("stopped by himself", out, out[-2000:])   # Ctrl+C is not a fault
+            self.assertNotIn("unbound variable", out, out[-2000:])
+
+if __name__ == "__main__": unittest.main()
