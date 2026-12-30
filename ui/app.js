@@ -205,8 +205,8 @@ function follow(fn) { const low = log.scrollHeight - log.scrollTop - log.clientH
 const problem = t => add(el("div", "bad-note", t));
 const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 function toolTitle(name, a) {
-  return { list_files: `Looked in ${a.folder || "the project"}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${a.path}${a.start > 1 ? ` from line ${a.start}` : ""}`,
-    write_file: `Write ${a.path}`, edit_file: `Edit ${a.path}`, run_command: `Run ${a.command}`, web_search: `Searched the web for “${a.query}”`, read_page: `Read ${a.url}`,
+  return { list_files: `Looked in ${/^[.\/]*$/.test(a.folder || "") ? "the project" : a.folder}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${a.path || "a file"}${a.start > 1 ? ` from line ${a.start}` : ""}`,
+    write_file: `Write ${a.path || "a file"}`, edit_file: `Edit ${a.path || "a file"}`, run_command: `Run ${a.command || "a command"}`, web_search: `Searched the web for “${a.query}”`, read_page: `Read ${a.url}`,
     github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}` }[name] || name;
 }
 function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.append(s); return add(d); }
@@ -220,7 +220,7 @@ function askBox(a, focus) {
   if (a.tool === "run_command") pre.textContent = g.command;
   else if (a.tool === "read_page") pre.textContent = g.url;
   else if (a.tool === "save_to_github") showDiff(pre, a.before);
-  else if (a.tool === "edit_file") { lines(pre, g.old || "", "del", "-"); lines(pre, g.new || "", "add", "+"); }
+  else if (a.tool === "edit_file") { lines(pre, g.old_text || "", "del", "-"); lines(pre, g.new_text || "", "add", "+"); }
   else { if (a.before != null) lines(pre, a.before, "del", "-"); lines(pre, g.content || "", "add", "+"); }
   const answer = async allow => { yes.disabled = no.disabled = true; try { await post("/api/approve", { id: a.id, allow }); box.remove(); } catch (e) { row.replaceChildren(e.message); } };
   yes.type = no.type = "button"; yes.onclick = () => answer(true); no.onclick = () => answer(false);

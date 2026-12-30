@@ -45,7 +45,8 @@ class Engine(http.server.BaseHTTPRequestHandler):
                     delta({"tool_calls": [{"index": i, "id": f"c{i}", "type": "function", "function": {"name": name, "arguments": ""}}]})
                     for k in range(0, len(a), 9): delta({"tool_calls": [{"index": i, "function": {"arguments": a[k:k + 9]}}]})
                 delta({}, "tool_calls")
-            ev({"choices": [], "timings": {"predicted_per_second": 9.5}, **({"usage": {"prompt_tokens": size, "completion_tokens": 5}} if size else {})})
+            speed = {"timings": {"prompt_n": 100, "prompt_ms": 2000, "predicted_n": 19, "predicted_ms": 2000, "predicted_per_second": 9.5}}
+            ev({"choices": [], **speed}); ev({"choices": [], **speed, **({"usage": {"prompt_tokens": size, "completion_tokens": 5}} if size else {})}) # Tarkh says it twice, too
             self.wfile.write(b"data: [DONE]\n\n")
         except (BrokenPipeError, ConnectionResetError): pass
 
@@ -143,7 +144,7 @@ class TestChat(Server):
 class TestAgent(Server):
     def test_edit_needs_permission(self):
         f = self.home / "a.py"; f.write_text("x = 1\ny = 2\n"); f.chmod(0o755)
-        edit = [("edit_file", {"path": "a.py", "old": "x = 1", "new": "x = 5"})]
+        edit = [("edit_file", {"path": "a.py", "old_text": "x = 1", "new_text": "x = 5"})]
         Engine.script = [edit, "ok"]
         ev = self.send("change x", allow=False, mode="code")
         self.assertEqual(f.read_text(), "x = 1\ny = 2\n")
@@ -151,7 +152,7 @@ class TestAgent(Server):
         Engine.script = [edit, "done"]
         self.send("change x", allow=True, mode="code")
         self.assertEqual((f.read_text(), f.stat().st_mode & 0o777), ("x = 5\ny = 2\n", 0o755))
-        Engine.script = [[("edit_file", {"path": "a.py", "old": "y = 2", "new": "y = 3"})], "done"]
+        Engine.script = [[("edit_file", {"path": "a.py", "old_text": "y = 2", "new_text": "y = 3"})], "done"]
         ev = self.send("change y", mode="code", auto_edit=True)
         self.assertNotIn("approve", [t for t, _ in ev]); self.assertIn("y = 3", f.read_text())
     def test_commands_and_parallel_calls(self):
@@ -168,13 +169,30 @@ class TestAgent(Server):
         secret = Path(self.dir, "secret.txt"); secret.write_text("s3cret")
         (self.home / "link").symlink_to(self.dir); (self.home / "twice.txt").write_text("a a")
         calls = [("read_file", {"path": "../../../secret.txt"}), ("read_file", {"path": "link/secret.txt"}), ("read_file", {"path": str(secret)}), ("write_file", {"path": "link/evil", "content": "x"}),
-                 ("edit_file", {"path": "twice.txt", "old": "a", "new": "b"}), ("read_file", "{broken"), ("nonsense", {}), ("write_file", {"path": "twice.txt"})]
+                 ("edit_file", {"path": "twice.txt", "old_text": "a", "new_text": "b"}), ("read_file", "{broken"), ("nonsense", {}), ("write_file", {"path": "twice.txt"})]
         Engine.script = [calls, "ok"]
         self.send("x", allow=True, mode="code")
         got = [m["content"] for m in Engine.seen[1]["messages"] if m["role"] == "tool"]
         self.assertEqual(len(got), 8); self.assertTrue(all(g.startswith("Error") for g in got), got)
         self.assertFalse(Path(self.dir, "evil").exists()); self.assertEqual((self.home / "twice.txt").read_text(), "a a")
         (self.home / "link").unlink()
+    def test_arguments_under_other_names(self):
+        """After a few steps the model mixes up the names of its tools' arguments with those of other programs."""
+        (self.home / "a.py").write_text("x = 1\ny = 2\n")
+        Engine.script = [[("edit_file", {"file_path": "a.py", "old_string": "x = 1", "new_string": "x = 5"}), ("search_files", {"query_str": "y"}), ("list_files", {"path": "."}), ("edit_file", {"path": "a.py", "before": "y"}),
+                          ("write_file", {"path": "a.py"}), ("edit_file", {"path": "a.py", "old": "", "new": "z"})], "ok"]
+        ev = self.send("go", mode="code", auto_edit=True)
+        got = [m["content"] for m in Engine.seen[1]["messages"] if m["role"] == "tool"]
+        self.assertEqual((self.home / "a.py").read_text(), "x = 5\ny = 2\n"); self.assertIn("y = 2", got[1]); self.assertIn("a.py (", got[2])
+        self.assertEqual(got[3:5], ["Error: old_text is missing. edit_file takes path, old_text, new_text.", "Error: content is missing. write_file takes path, content."]); self.assertIn("old_text is empty", got[5])
+        self.assertEqual(json.loads([d for t, d in ev if t == "tool"][0]["arguments"]), {"path": "a.py", "old_text": "x = 1", "new_text": "x = 5"}) # the page shows it by the right names
+    def test_windows_line_ends_stay(self):
+        f = self.home / "w.txt"; f.write_bytes(b"one\r\ntwo\r\nthree\r\n")
+        Engine.script = [[("read_file", {"path": "w.txt"}), ("edit_file", {"path": "w.txt", "old_text": "one\ntwo", "new_text": "1\n2\n2b"})], "ok"]
+        self.send("go", mode="code", auto_edit=True)
+        self.assertEqual([f.read_bytes(), Engine.seen[1]["messages"][-2]["content"]], [b"1\r\n2\r\n2b\r\nthree\r\n", "1\tone\n2\ttwo\n3\tthree\n"])
+        Engine.script = [[("write_file", {"path": "w.txt", "content": "a\nb\n"})], "ok"]
+        self.send("go", mode="code", auto_edit=True); self.assertEqual(f.read_bytes(), b"a\r\nb\r\n")
     def test_chat_mode_cannot_change_things(self):
         (self.home / "k.txt").write_text("keep")
         Engine.script = [[("write_file", {"path": "k.txt", "content": "gone"}), ("run_command", {"command": "rm k.txt"})], "ok"]
