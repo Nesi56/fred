@@ -25,5 +25,9 @@ void files_free(FileInfo *f, int n);
 /* The passages that best match the query, formatted with file and line. */
 int project_search(const char *root, const char *query, int hits, size_t each, Buf *out, Json *sources);
 
+/* The pieces of one text that best match the query, in their order, up to
+ * about max bytes. 0 if nothing in it matches. */
+int text_passages(const char *text, const char *query, size_t each, size_t max, Buf *out);
+
 void files_cache_dir(const char *dir);
 #endif

@@ -233,8 +233,9 @@ static int by_score(const void *a, const void *b) {
     return x->file != y->file ? x->file - y->file : x->line - y->line;
 }
 
-int project_search(const char *root, const char *query, int hits, size_t each, Buf *out, Json *sources) {
-    char q[TERMS][TLEN], t[TLEN];
+/* Words of the query worth looking for. */
+static int terms_of(const char *query, char q[TERMS][TLEN]) {
+    char t[TLEN];
     int nq = 0;
     for (const char *p = query; *p && nq < TERMS;) {
         if (!next_term(&p, t) || stop_word(t)) continue;
@@ -242,58 +243,70 @@ int project_search(const char *root, const char *query, int hits, size_t each, B
         for (int i = 0; i < nq; i++) dup |= !strcmp(q[i], t);
         if (!dup) strcpy(q[nq++], t);
     }
+    return nq;
+}
+typedef struct { Chunk *c; size_t n, cap; double words; int df[TERMS]; } Index;
+/* Cuts a text near every "each" bytes, on a line end when there is one, and counts the terms in each piece. */
+static void index_text(Index *x, int file, const char *text, size_t each, const char *name, char q[TERMS][TLEN], int nq) {
+    char t[TLEN];
+    size_t len = strlen(text), at = 0;
+    int line = 1;
+    while (at < len) {
+        size_t n = len - at;
+        if (n > each) {
+            size_t k = each;
+            while (k > each / 2 && text[at + k - 1] != '\n') k--;
+            n = k > each / 2 ? k : utf8_cut(text + at, each);
+            if (!n) n = each;
+        }
+        if (x->n == x->cap) { x->cap = x->cap ? x->cap * 2 : 256; x->c = xrealloc(x->c, x->cap * sizeof *x->c); }
+        Chunk *k = &x->c[x->n++];
+        memset(k, 0, sizeof *k);
+        k->file = file; k->line = line; k->at = at; k->len = n;
+        char *part = xstrndup(text + at, n);
+        for (const char *p = part; *p;) {
+            if (!next_term(&p, t)) continue;
+            k->words++;
+            for (int j = 0; j < nq; j++) if (!strcmp(q[j], t) && k->tf[j] < UINT16_MAX) k->tf[j]++;
+        }
+        for (const char *p = name; *p;) if (next_term(&p, t)) for (int j = 0; j < nq; j++) if (!strcmp(q[j], t) && k->tf[j] < 60000) k->tf[j] += 1;
+        for (int j = 0; j < nq; j++) x->df[j] += k->tf[j] > 0;
+        x->words += k->words;
+        for (size_t i = 0; i < n; i++) line += text[at + i] == '\n';
+        free(part);
+        at += n;
+    }
+}
+static void rank(Index *x, int nq) { /* best first */
+    double avg = x->n ? x->words / (double)x->n : 1;
+    if (avg < 1) avg = 1;
+    for (size_t i = 0; i < x->n; i++) for (int j = 0; j < nq; j++) if (x->c[i].tf[j]) {
+        double idf = log(1 + ((double)x->n - x->df[j] + 0.5) / (x->df[j] + 0.5)), tf = x->c[i].tf[j];
+        x->c[i].score += idf * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * x->c[i].words / avg));
+    }
+    if (x->n) qsort(x->c, x->n, sizeof *x->c, by_score);
+}
+
+int project_search(const char *root, const char *query, int hits, size_t each, Buf *out, Json *sources) {
+    char q[TERMS][TLEN];
+    int nq = terms_of(query, q), nf = 0, found = 0;
     if (!nq) return 0;
-    int nf = 0;
     FileInfo *f = project_files(root, &nf);
-    Chunk *c = NULL;
-    size_t nc = 0, cap = 0, scanned = 0;
-    double words = 0;
-    int df[TERMS] = { 0 };
+    Index x = { 0 };
+    size_t scanned = 0;
     for (int i = 0; i < nf && scanned < MAX_SCAN; i++) {
         Buf path = { 0 };
         buf_fmt(&path, "%s/%s", root, f[i].path);
         char *text = file_text(path.s, NULL);
         buf_free(&path);
         if (!text) continue;
-        size_t len = strlen(text), at = 0;
-        scanned += len;
-        int line = 1;
-        while (at < len) { /* cut near "each" bytes, on a line end when there is one */
-            size_t n = len - at;
-            if (n > each) {
-                size_t k = each;
-                while (k > each / 2 && text[at + k - 1] != '\n') k--;
-                n = k > each / 2 ? k : utf8_cut(text + at, each);
-                if (!n) n = each;
-            }
-            if (nc == cap) { cap = cap ? cap * 2 : 256; c = xrealloc(c, cap * sizeof *c); }
-            Chunk *k = &c[nc++];
-            memset(k, 0, sizeof *k);
-            k->file = i; k->line = line; k->at = at; k->len = n;
-            char *part = xstrndup(text + at, n);
-            for (const char *p = part; *p;) {
-                if (!next_term(&p, t)) continue;
-                k->words++;
-                for (int j = 0; j < nq; j++) if (!strcmp(q[j], t) && k->tf[j] < UINT16_MAX) k->tf[j]++;
-            }
-            for (const char *p = f[i].path; *p;) if (next_term(&p, t)) for (int j = 0; j < nq; j++) if (!strcmp(q[j], t) && k->tf[j] < 60000) k->tf[j] += 1;
-            for (int j = 0; j < nq; j++) df[j] += k->tf[j] > 0;
-            words += k->words;
-            for (size_t x = 0; x < n; x++) line += text[at + x] == '\n';
-            free(part);
-            at += n;
-        }
+        scanned += strlen(text);
+        index_text(&x, i, text, each, f[i].path, q, nq);
         free(text);
     }
-    double avg = nc ? words / (double)nc : 1;
-    if (avg < 1) avg = 1;
-    for (size_t i = 0; i < nc; i++) for (int j = 0; j < nq; j++) if (c[i].tf[j]) {
-        double idf = log(1 + ((double)nc - df[j] + 0.5) / (df[j] + 0.5)), tf = c[i].tf[j];
-        c[i].score += idf * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * c[i].words / avg));
-    }
-    if (nc) qsort(c, nc, sizeof *c, by_score);
-    int found = 0;
-    for (size_t i = 0; i < nc && found < hits && c[i].score > 0; i++) {
+    rank(&x, nq);
+    Chunk *c = x.c;
+    for (size_t i = 0; i < x.n && found < hits && c[i].score > 0; i++) {
         if (found && c[i].score < c[0].score * 0.35) break;
         Buf path = { 0 };
         buf_fmt(&path, "%s/%s", root, f[c[i].file].path);
@@ -311,4 +324,26 @@ int project_search(const char *root, const char *query, int hits, size_t each, B
     free(c);
     files_free(f, nf);
     return found;
+}
+
+static int by_place(const void *a, const void *b) { const Chunk *x = a, *y = b; return (x->at > y->at) - (x->at < y->at); }
+int text_passages(const char *text, const char *query, size_t each, size_t max, Buf *out) {
+    char q[TERMS][TLEN];
+    int nq = terms_of(query, q);
+    if (!nq) return 0;
+    Index x = { 0 };
+    index_text(&x, 0, text, each, "", q, nq);
+    rank(&x, nq);
+    size_t n = 0, sum = 0;
+    while (n < x.n && x.c[n].score > 0 && (!n || (sum + x.c[n].len <= max && x.c[n].score >= x.c[0].score * 0.25))) sum += x.c[n++].len;
+    if (n) qsort(x.c, n, sizeof *x.c, by_place);
+    size_t end = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (x.c[i].at != end) buf_str(out, "\n[...]\n");
+        buf_add(out, text + x.c[i].at, x.c[i].len);
+        end = x.c[i].at + x.c[i].len;
+    }
+    if (n && text[end]) buf_str(out, "\n[...]\n");
+    free(x.c);
+    return n > 0;
 }
