@@ -315,13 +315,19 @@ const Arch = (() => {
   }
   function drawModel() {
     const e = model.engine, m = model.experts;
+    const gb = n => `${(n / 1e9).toFixed(1)} GB`;
     $("model-facts").replaceChildren(...e ? [
-      e.last_tg_tps > 0 && tile("Writes", e.last_tg_tps.toFixed(1), "tokens per second"),
-      e.last_pp_tps > 0 && tile("Reads", e.last_pp_tps.toFixed(1), "tokens per second"),
-      e.spec_drafted > 0 && tile("Guesses ahead", `${Math.round(100 * e.spec_accepted / e.spec_drafted)}%`, "of them were right", e.spec_accepted / e.spec_drafted),
-      e.rss_mib > 0 && e.mem_total_mib > 0 && tile("Memory", `${(e.rss_mib / 1024).toFixed(1)} GB`, `of ${(e.mem_total_mib / 1024).toFixed(1)} GB`, e.rss_mib / e.mem_total_mib),
-      e.max_ctx > 0 && tile("Chat in mind", short(e.kv_used), `of ${short(e.max_ctx)} tokens`, e.kv_used / e.max_ctx),
-      e.temp_c > 0 && tile("Processor", `${Math.round(e.temp_c)} °C`, e.thermal_throttled ? "slowed down by the heat" : `${e.threads} threads`),
+      e.writes_per_second > 0 && tile("Writes", e.writes_per_second.toFixed(1), "tokens per second"),
+      e.reads_per_second > 0 && tile("Reads", e.reads_per_second.toFixed(0), "tokens per second"),
+      e.guessed > 0 && tile("Guesses ahead", `${Math.round(100 * e.guessed_right / e.guessed)}%`, "of them were right", e.guessed_right / e.guessed),
+      e.experts_all > 0 && tile("Model in memory", gb(e.experts_bytes), `of ${gb(e.experts_all)}`, e.experts_bytes / e.experts_all),
+      e.experts_found + e.experts_fetched > 0 && tile("Read from disk", `${Math.round(100 * e.experts_fetched / (e.experts_found + e.experts_fetched))}%`, "of the experts it needed", e.experts_fetched / (e.experts_found + e.experts_fetched)),
+      e.memory_bytes > 0 && e.memory_all > 0 && tile("Memory", gb(e.memory_bytes), `of ${gb(e.memory_all)}`, e.memory_bytes / e.memory_all),
+      e.memory_free > 0 && tile("Free memory", gb(e.memory_free), "for other programs"),
+      e.not_read_again > 0 && tile("Not read again", short(e.not_read_again), "tokens of earlier messages"),
+      e.context > 0 && tile("Chat in mind", short(e.chat_tokens), `of ${short(e.context)} tokens`, e.chat_tokens / e.context),
+      e.heat > 0 && tile("Processor", `${Math.round(e.heat)} °C`, e.too_hot ? "slowed down by the heat" : `${e.threads} threads`),
+      e.open > 0 && tile("Opened", e.open.toFixed(1), "refusals taken out"),
     ].filter(Boolean) : []);
     $("model-note").textContent = m ? "" : e ? "The engine on this computer is older than this page and does not count its experts yet. The script that starts Fred renews it." : room.most ? "This engine does not say how it is doing." : "The engine is not running.";
     if (m) $("model-about").textContent = `The model is ${m.layers} layers of ${num(m.experts)} experts each: small networks that have learned different things. For every word, each layer picks the ${m.active} that fit best, and only those do any work. That is ${Math.round(100 * m.active / m.experts)}% of them, which is why it can run without a graphics card.`;

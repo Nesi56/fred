@@ -288,10 +288,17 @@ class TestCodeAndModel(Project):
     def test_model_page(self):
         m = self.req("GET", "/api/model")[1]
         self.assertEqual([m["engine"], m["experts"], m["busy"]], [None, None, False]) # an engine without these pages
-        Engine.pages = {"/tarkh/telemetry": {"last_tg_tps": 17.5}, "/tarkh/experts": {"layers": 1, "experts": 2, "active": 1, "uses": [3, 4]}}
+        Engine.pages = {"/tarkh/telemetry": {"last_tg_tps": 17.5, "threads": 4}, "/tarkh/experts": {"layers": 1, "experts": 2, "active": 1, "uses": [3, 4]}}
         Engine.script = ["a"]; self.send("hi", project=self.name)
         m = self.req("GET", "/api/model")[1]
-        self.assertEqual([m["engine"]["last_tg_tps"], m["experts"]["uses"], m["runs"][-1]["kind"], m["runs"][-1]["result"]], [17.5, [3, 4], "chat", "ok"])
+        self.assertEqual([m["engine"]["writes_per_second"], m["engine"]["engine"], m["engine"]["threads"], m["experts"]["uses"], m["runs"][-1]["kind"], m["runs"][-1]["result"]], [17.5, "Tarkh", 4, [3, 4], "chat", "ok"])
+
+    def test_the_model_page_reads_fred_s_own_engine(self):
+        Engine.pages = {"/state": {"engine": "Fred", "writes_per_second": 19.4, "experts_bytes": 7e9, "experts_all": 1.08e10},
+                        "/experts": {"layers": 1, "experts": 2, "active": 1, "uses": [3, 4]}}
+        Engine.script = ["a"]; self.send("hi", project=self.name)
+        m = self.req("GET", "/api/model")[1]
+        self.assertEqual([m["engine"]["engine"], m["engine"]["writes_per_second"], m["experts"]["uses"]], ["Fred", 19.4, [3, 4]])
     def test_fred_proposes_with_the_guide(self):
         Engine.script = ["I propose these."]
         ev = self.send("Propose experts.", mode="code", guide=True, project=self.name)

@@ -16,7 +16,7 @@ class Engine(http.server.BaseHTTPRequestHandler):
     script, seen, slow, vision, ctx, count, pages = [], [], False, True, 32768, None, {}
     def log_message(self, *a): pass
     def do_GET(self):
-        if self.path.startswith("/tarkh/"):
+        if self.path.startswith("/tarkh/") or self.path in ("/state", "/experts"):
             b = json.dumps(Engine.pages.get(self.path, {})).encode()
             self.send_response(200 if self.path in Engine.pages else 404); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
         b = json.dumps({"data": [{"id": "test-model", "supports_vision": Engine.vision, "max_ctx": Engine.ctx}]}).encode()

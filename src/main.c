@@ -875,9 +875,32 @@ static void get_map(Req *r) { /* how the project is built, how its experts are d
     }
     free(pn); free(only); free(root);
 }
+/* The older engine answers elsewhere and with other names. Both become the one shape the page reads. */
+static Json *old_state(void) {
+    char *a = engine_get(&cfg.engine, "/tarkh/telemetry");
+    Json *x = a ? json_parse(a) : NULL;
+    free(a);
+    if (!x) return NULL;
+    Json *o = json_obj();
+    json_set_num(o, "writes_per_second", json_num(x, "last_tg_tps", 0));
+    json_set_num(o, "reads_per_second", json_num(x, "last_pp_tps", 0));
+    json_set_num(o, "memory_bytes", json_num(x, "rss_mib", 0) * 1048576.0);
+    json_set_num(o, "memory_all", json_num(x, "mem_total_mib", 0) * 1048576.0);
+    json_set_num(o, "context", json_num(x, "max_ctx", 0));
+    json_set_num(o, "chat_tokens", json_num(x, "kv_used", 0));
+    json_set_num(o, "heat", json_num(x, "temp_c", 0));
+    json_set_num(o, "threads", json_num(x, "threads", 0));
+    json_set_num(o, "guessed", json_num(x, "spec_drafted", 0)); json_set_num(o, "guessed_right", json_num(x, "spec_accepted", 0));
+    if (json_true(x, "thermal_throttled")) json_set(o, "too_hot", json_parse("true"));
+    json_set_str(o, "engine", "Tarkh");
+    json_free(x);
+    return o;
+}
 static void get_model(int fd) { /* what the engine says about itself, and how it did so far */
-    char *a = engine_get(&cfg.engine, "/tarkh/telemetry"), *b = engine_get(&cfg.engine, "/tarkh/experts");
+    char *a = engine_get(&cfg.engine, "/state"), *b = engine_get(&cfg.engine, "/experts");
     Json *o = json_obj(), *x = a ? json_parse(a) : NULL, *y = b ? json_parse(b) : NULL;
+    if (x && !*json_str(x, "engine", "")) { json_free(x); x = NULL; } /* some other engine answered /state */
+    if (!x) { x = old_state(); if (!y) { free(b); b = engine_get(&cfg.engine, "/tarkh/experts"); y = b ? json_parse(b) : NULL; } }
     json_set(o, "engine", x ? x : json_parse("null")); json_set(o, "experts", y ? y : json_parse("null"));
     json_set(o, "runs", log_read(NULL, 400));
     pthread_mutex_lock(&run_lock);
