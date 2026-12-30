@@ -69,9 +69,10 @@ class Shell(unittest.TestCase):
 @unittest.skipIf(os.geteuid() == 0, "run-on-pc.sh refuses to run as root, as it should")
 @unittest.skipUnless(sys.platform.startswith("linux"), "the start script is for Linux")
 class Starting(unittest.TestCase):
-    """Really runs ./scripts/run-on-pc.sh, with a stand-in engine, and stops it with Ctrl+C."""
+    """Really runs ./scripts/run-on-pc.sh, with a stand-in engine."""
 
-    def test_it_starts_and_stops(self):
+    def start(self, end):
+        """Starts Fred, waits for his page, calls end(script, engine) and gives back all that was said."""
         with tempfile.TemporaryDirectory() as tmp:
             share = Path(tmp) / ".local/share/fred"
             share.mkdir(parents=True)
@@ -95,16 +96,35 @@ class Starting(unittest.TestCase):
                         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=5) as f: page = json.load(f)
                         break
                     except Exception: pass
+                if page is None and run.poll() is not None: self.fail("the script ended early:\n" + run.communicate()[0][-2000:])
                 self.assertIsNotNone(page, "the page never answered")
                 with urllib.request.urlopen(f"http://127.0.0.1:{engine_port}/v1/models", timeout=5) as f:
                     self.assertEqual(json.load(f)["data"][0]["id"], "Fred")
-                os.killpg(run.pid, signal.SIGINT)        # what Ctrl+C does
+                time.sleep(2)                            # the script looks once more before it settles down to wait
+                pid = int(subprocess.run(["pgrep", "-f", str(engine)], capture_output=True, text=True).stdout.split()[0])
+                end(run.pid, pid)
                 out = run.communicate(timeout=60)[0]
             finally:
                 if run.poll() is None:
                     os.killpg(run.pid, signal.SIGKILL); run.wait(30)
             self.assertIn("Fred has stopped", out, out[-2000:])
-            self.assertNotIn("stopped by himself", out, out[-2000:])   # Ctrl+C is not a fault
             self.assertNotIn("unbound variable", out, out[-2000:])
+            return run.returncode, out
+
+    def test_ctrl_c_is_not_a_fault(self):
+        code, out = self.start(lambda script, engine: os.killpg(script, signal.SIGINT))
+        self.assertNotIn("stopped by himself", out, out[-2000:])
+        self.assertIn(code, (0, 130))
+
+    def test_it_says_so_when_memory_runs_out(self):
+        code, out = self.start(lambda script, engine: os.kill(engine, signal.SIGKILL))  # what Linux does then
+        self.assertIn("memory ran out", out, out[-2000:])
+        self.assertNotEqual(code, 0)
+
+    def test_it_says_so_when_the_engine_crashes(self):
+        code, out = self.start(lambda script, engine: os.kill(engine, signal.SIGSEGV))
+        self.assertIn("Fred stopped by himself", out, out[-2000:])
+        self.assertIn("engine.log", out, out[-2000:])
+        self.assertNotEqual(code, 0)
 
 if __name__ == "__main__": unittest.main()

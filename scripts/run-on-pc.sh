@@ -76,9 +76,11 @@ sleep 1
 kill -0 "$fred" 2>/dev/null || die "Fred did not start."
 echo "Press Ctrl+C here to stop him."
 if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null; then setsid -f xdg-open "http://localhost:$FRED_PORT" >/dev/null 2>&1 || true; fi
-wait -n "$engine" "$fred"; why=$?
+why=0
+wait -n "$engine" "$fred" || why=$?   # "|| " because a plain failure would end this script here, without a word
 # Ctrl+C reaches Fred and the engine as well as this script, and they stop quietly, so a
 # clean ending or a signal is a normal stop. Anything else means something went wrong.
 case $why in 0 | 130 | 143) exit 0;; esac
 tail -n 5 "$log" >&2
+if [ "$why" = 137 ]; then die "Linux stopped Fred, most likely because the memory ran out. Close other programs and start him again, or use the smaller model: MODEL=M ./scripts/run-on-pc.sh"; fi
 die "Fred stopped by himself. The engine's messages are in $log."
