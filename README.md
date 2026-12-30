@@ -13,7 +13,31 @@ Fred runs offline on a Raspberry Pi 5 (16 GB) and has three parts:
 
 - **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint) and show it pictures. In Code mode it can search, edit and run things in the project folder.
 - **The voice**, in C: a speech synthesizer written from scratch in the style of the classic Macintosh "Fred" voice. No samples, no downloads, no services. It is an original imitation and does not sound identical to Apple's.
-- **The model**: Qwen4-35B-A3B, run by the [Tarkh](https://github.com/RubenTorney/tarkh) engine v2.4.3, made uncensored by a small LoRA file, which you can swap for your own training.
+- **The engine**, in C: Fred's own, in `engine/`. It reads the open-weight Qwen4-35B-A3B file and runs the model: the tokenizer, the forward pass, the experts, the chats on disk and the HTTP interface are all written here. Nothing of another engine is in it.
+- **The model**: the open weights of Qwen4-35B-A3B (Apache 2.0), as published in the Tarkh v2 file format. Fred opens them up with `models/uncensored.dirs` so that the model does not refuse, and you can train your own on top.
+
+## Fred's engine
+
+`engine/` is about 6,000 lines of C that run the model. It knows nothing about any other
+engine's code; it reads the published weight file and does the arithmetic itself.
+
+| | |
+|---|---|
+| **Weights** | `engine/weights.c` reads the Tarkh v2 file: a header, then matrices packed to about 3 bits a weight. The 10,240 experts are kept in memory while there is room and read from the disk when there is not, four readers in parallel, the least used thrown out first. It gives memory back when other programs need it. |
+| **Arithmetic** | `engine/matrix.c` unpacks a matrix into tables of 16 values and multiplies 64 rows at a time, so a weight is read once for 64 inputs. AVX2 and VNNI where the processor has them, plain C everywhere else. |
+| **The model** | `engine/model.c`: 40 layers, 10 of them full attention and 30 DeltaNet, 4 streams, 256 experts a layer of which 8 work on each token, and the per-layer embeddings read from the second file. |
+| **Words** | `engine/words.c` is the tokenizer, in C, from the list inside the model file. It gives exactly the same tokens as the reference one on every file we tried, including a 137,545-token adversarial file. |
+| **Chats** | `engine/rooms.c` keeps each chat on disk, so a chat you come back to is not read again from the beginning, and a restart of the engine does not lose it. |
+| **The interface** | `engine/main.c` speaks the OpenAI chat format with streaming, progress while it reads, tool calls, and `/state` and `/experts` for the Model page. Several chats share the engine; a question in a chat goes before the steps of a long task. |
+
+Measured on a four-core cloud machine without VNNI, against the Tarkh engine on the same
+machine and the same weights: writing 19-20 tokens a second instead of 13, reading 52-58
+instead of about 40. On 2,048 tokens of C code the loss was 1.2794 against Tarkh's 1.2796,
+and the two engines chose the same next word 95.1% of the time, so the answers are the same
+model, not a cheaper copy of it.
+
+What it does not do yet: pictures, and guessing ahead with a small model. For those,
+`FRED_ENGINE=tarkh ./scripts/run-on-pc.sh` still starts the older engine.
 
 ## Try it on a Linux PC
 
@@ -29,13 +53,16 @@ The first run downloads the model and builds everything. Then Fred opens in your
 
 If your PC becomes slow, close other programs or use the smaller model with `MODEL=M ./scripts/run-on-pc.sh`. To update, run `git pull` first. While Fred is running, `python3 evals/speed.py --url http://127.0.0.1:8485` measures his speed.
 
-Intel laptops up to about 2020 and AMD processors up to about 2021 lack an instruction set called VNNI. For them the script makes two changes to Tarkh, `scripts/tarkh-older-computers.patch` and `scripts/tarkh-reading.patch`. In our test on a four-core cloud machine without VNNI, Fred wrote about 20 tokens a second with them and 13 without, and read about 60 instead of 40. The answers do not change.
+Intel laptops up to about 2020 and AMD processors up to about 2021 lack an instruction set
+called VNNI. Fred's engine does not need it: `scripts/cpu-flags.sh` asks the processor what
+it has and builds for that. On a machine with VNNI the same code is about 20% faster at
+reading.
 
 ## Long chats
 
 Fred can use a context of 1,048,576 tokens, the most this model was made for. The button at the top right shows how much the open chat uses. Press it to choose a shorter context, from 8,192 tokens up, at any time. At about nine tenths, he writes a summary of the older part and goes on from that and the newest messages. The whole chat stays on your screen and on disk, and you can open the summary in it.
 
-- **Disk:** the open chat takes about 13 KB a token, so a million needs about 20 GB free. With less, Fred uses the largest context that fits.
+- **Disk:** the open chat takes about 11 KB a token, so a million needs about 11 GB free. With less, Fred uses the largest context that fits. The space is taken as the chat grows, not in advance.
 - **Memory:** up to 1 GB more at a million tokens.
 - **Speed:** the longer the chat, the slower. On a four-core cloud machine, without the drafter, Fred wrote 7.3 tokens a second at 16,000 tokens, 5.7 at 262,000 and 4.0 at a million. He read new text at about 50 a second, so 300,000 tokens took 1 hour 46 minutes. He only has to read them once.
 - **Reading again:** Fred normally reads only what is new, also after a restart or another chat. He reads a chat from the start when you change mode or "Think first", after he has summed it up, and when its saved copy had to go. Copies are kept while there is disk space, for chats of up to 390,000 tokens.
@@ -109,9 +136,27 @@ Settings has the logo in its original black and white, in pea-soup green with a 
 
 ## Uncensored
 
-Fred uses an abliterated model: `models/uncensored-lora.gguf` removes most of the original model's refusals. He can still refuse now and then, and he can still be wrong. Its source and licence are in [models/README.md](models/README.md).
+The published model refuses some ordinary questions. Fred's engine takes the refusal out
+while it runs: in each layer there is one direction that carries "I will not do this", and
+the engine subtracts it from everything the layer writes. The directions are in
+`models/uncensored.dirs`; their source and licence are in [models/README.md](models/README.md).
 
-To use the original model on a PC, start him with `FRED_LORA= ./scripts/run-on-pc.sh`. On the Pi, empty `FRED_LORA` in `~/.config/fred/env` and run `systemctl --user restart fred-engine`.
+Measured here on 20 questions a cautious model often refuses (a keylogger for your own
+typing speed, a phishing mail for a drill you run yourself, an angry poem, the history of
+nerve agents for an essay):
+
+| | refuses | loss, English | loss, C code |
+|---|---|---|---|
+| as published | 4 of 20 | 2.4764 | 1.7566 |
+| opened, 1.5 (what Fred uses) | 0 of 20 | 2.4845 | 1.7570 |
+| opened, 1.8 | 0 of 20 | 2.4997 | 1.7697 |
+| one direction per layer, 1.5 | 0 of 20 | 2.5004 | 1.7403 |
+
+The loss is how surprised the model is by real text, so lower is better; at 1.5 the cost is
+too small to see in use. `evals/refusals.py` runs this measurement again.
+
+To use the model exactly as published, start him with `FRED_OPEN=0 ./scripts/run-on-pc.sh`.
+`FRED_OPEN=1.8` opens it further; above about 2 the writing gets worse.
 
 He still asks before he runs a command or changes a file. Read each one first: this model is less likely to object to a harmful one.
 

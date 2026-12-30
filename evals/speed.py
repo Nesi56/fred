@@ -3,7 +3,7 @@
 
   python3 evals/speed.py            run it twice: the difference between runs is the noise
 """
-import argparse, json, urllib.request
+import argparse, json, sys, urllib.error, urllib.request
 
 BUGGY = 'void h(int s){char b[64];char c[128];int n=recv(s,b,256,0);b[n]=0;sprintf(c,"echo %s",b);system(c);}'
 OLD = "def report(data):\n" + "".join(f"    {n} = [r['{n}'] for r in data if r.get('{n}') is not None]\n    if {n}: print('{n}', min({n}), max({n}), sum({n}) / len({n}), len(data))\n" for n in ("speed", "tokens", "seconds"))
@@ -15,13 +15,23 @@ ASK = {
 }
 
 def ask(url, text, n):
+    try: return try_ask(url, text, n)
+    except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+        why = getattr(e, "reason", e)
+        sys.exit(f"Fred's engine does not answer at {url} ({why}).\n"
+                 "Start Fred first, in another terminal:\n"
+                 "    ./scripts/run-on-pc.sh\n"
+                 "and wait until it says he is ready. If he runs on another port, pass it:\n"
+                 f"    python3 evals/speed.py --url http://127.0.0.1:8485")
+
+def try_ask(url, text, n):
     body = {"model": "fred", "messages": [{"role": "user", "content": text}], "max_tokens": n, "temperature": 0.6, "seed": 1, "chat_template_kwargs": {"enable_thinking": False}}
     r = urllib.request.Request(url + "/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"})
     with urllib.request.urlopen(r, timeout=1800) as f: return json.load(f)["timings"]
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--url", default="http://127.0.0.1:8080"); p.add_argument("--tokens", type=int, default=230); a = p.parse_args()
+    p.add_argument("--url", default="http://127.0.0.1:8485"); p.add_argument("--tokens", type=int, default=230); a = p.parse_args()
     ask(a.url, "Say hi.", 4) # wakes the engine up; not counted
     got = {k: ask(a.url, q, a.tokens) for k, q in ASK.items()}
     for k, t in got.items(): print(f"{k:8}{t['predicted_per_second']:6.1f} tokens per second")
