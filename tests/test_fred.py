@@ -13,9 +13,12 @@ def port():
 
 class Engine(http.server.BaseHTTPRequestHandler):
     """Replays scripted replies in the engine's streaming format."""
-    script, seen, slow, vision, ctx, count = [], [], False, True, 32768, None
+    script, seen, slow, vision, ctx, count, pages = [], [], False, True, 32768, None, {}
     def log_message(self, *a): pass
     def do_GET(self):
+        if self.path.startswith("/tarkh/"):
+            b = json.dumps(Engine.pages.get(self.path, {})).encode()
+            self.send_response(200 if self.path in Engine.pages else 404); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
         b = json.dumps({"data": [{"id": "test-model", "supports_vision": Engine.vision, "max_ctx": Engine.ctx}]}).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
@@ -75,7 +78,7 @@ class Server(unittest.TestCase):
         cls.proc.terminate(); cls.proc.wait(); cls.proc.stdout.close(); cls.engine.shutdown(); cls.engine.server_close()
         cls.err.seek(0); err = cls.err.read(); cls.err.close(); shutil.rmtree(cls.dir)
         assert alive and not err, "server crashed or complained: " + err
-    def setUp(self): Engine.script, Engine.seen, Engine.slow, Engine.vision, Engine.ctx, Engine.count = [], [], False, True, 32768, None
+    def setUp(self): Engine.script, Engine.seen, Engine.slow, Engine.vision, Engine.ctx, Engine.count, Engine.pages = [], [], False, True, 32768, None, {}
     def req(self, method, url, body=None, headers=None, raw=False, **query):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         if query: url += "?" + urllib.parse.urlencode(query)
