@@ -793,7 +793,7 @@ static void *serve(void *x) {
     body[len] = 0;
     if (!strcmp(method, "GET") && !strcmp(path, "/v1/models")) {
         Json *o = json_obj(), *a = json_arr(), *m = json_obj();
-        json_set_str(m, "id", set.name); json_set(m, "supports_vision", json_parse(set.eye ? "true" : "false")); json_set_num(m, "max_ctx", rooms_most());
+        json_set_str(m, "id", set.name); json_set_str(m, "engine", "fred"); json_set(m, "supports_vision", json_parse(set.eye ? "true" : "false")); json_set_num(m, "max_ctx", rooms_most());
         json_push(a, m); json_set(o, "data", a);
         reply_json(fd, o);
     } else if (!strcmp(method, "GET") && !strcmp(path, "/state")) reply_json(fd, state());
