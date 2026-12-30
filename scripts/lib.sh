@@ -31,8 +31,8 @@ build_engine() {
   got=$(git -C "$SHARE/tarkh" rev-parse HEAD)
   case $got in "$TARKH_COMMIT"*) ;; *) die "Tarkh $TARKH_TAG is not the version Fred was checked with ($got). Stopping.";; esac
   # Small changes to Tarkh: do not work through the same picture again for every reply, save long chats less often,
-  # and write faster on Intel and AMD processors without VNNI.
-  local p changes=("$PWD"/scripts/tarkh-pictures.patch "$PWD"/scripts/tarkh-saves.patch)
+  # count which experts are used, and write faster on Intel and AMD processors without VNNI.
+  local p changes=("$PWD"/scripts/tarkh-pictures.patch "$PWD"/scripts/tarkh-saves.patch "$PWD"/scripts/tarkh-experts.patch)
   if [ "$(uname -m)" = x86_64 ]; then changes+=("$PWD"/scripts/tarkh-older-computers.patch); fi
   for p in "${changes[@]}"; do
     if git -C "$SHARE/tarkh" apply --check "$p" 2>/dev/null; then

@@ -1,0 +1,62 @@
+Qwen4-35B-A3B is made of 40 layers with 256 experts each, of which every layer picks 8 for a word.
+This change lets Tarkh v2.4.3 count how often each one was picked, and gives the counts at
+GET /tarkh/experts, for the page on which Fred shows them at work. It counts and changes nothing else.
+It is a change to Tarkh and is covered by Tarkh's licence, AGPL-3.0.
+
+--- a/quanta_core/http_server.hpp
++++ b/quanta_core/http_server.hpp
+@@ -5628,4 +5628,9 @@ private:
+         }
+ 
++        if (method == "GET" && path == "/tarkh/experts") { // Fred
++            if constexpr (std::is_same_v<EngineT, Qwen4ExpEngine>) send_json(fd, 200, engine_.expert_uses_json());
++            else send_json(fd, 404, R"({"error":{"message":"Experts are counted for Qwen4 only"}})");
++            return;
++        }
+         if (method == "GET" && (path == "/v1/models" || path == "/models")) {
+             std::ostringstream oss;
+--- a/quanta_core/qwen4exp.hpp
++++ b/quanta_core/qwen4exp.hpp
+@@ -2797,4 +2797,18 @@ public:
+     int hot_head_tarkh_size() const { return tarkh_hot_head_.n_valid; }
+     int64_t hot_head_hits() const { return tarkh_hot_hits_; }
++    // Fred: how often each expert was chosen since the start, for the page that shows them at work.
++    // One thread counts and others may read meanwhile.
++    std::string expert_uses_json() const {
++        const int nl = std::min(cfg_.n_layer, kUseLayers), ne = std::min(cfg_.n_expert, kUseExperts);
++        std::string s = "{\"layers\":" + std::to_string(nl) + ",\"experts\":" + std::to_string(ne) +
++                        ",\"active\":" + std::to_string(cfg_.n_expert_used) + ",\"uses\":[";
++        for (int l = 0; l < nl; ++l) {
++            for (int e = 0; e < ne; ++e) {
++                if (l || e) s += ',';
++                s += std::to_string(expert_uses_[static_cast<size_t>(l * kUseExperts + e)].load(std::memory_order_relaxed));
++            }
++        }
++        return s + "]}";
++    }
+     int64_t hot_head_fallbacks() const { return tarkh_cold_fallbacks_; }
+     void set_exact_spec_greedy(bool g) { exact_spec_greedy_ = g; }
+@@ -6391,4 +6405,11 @@ private:
+     std::vector<int> decode_layer_steps_;
+     std::vector<std::vector<uint16_t>> decode_exp_hits_;
++    static constexpr int kUseLayers = 64, kUseExperts = 512;
++    std::unique_ptr<std::atomic<uint32_t>[]> expert_uses_{ new std::atomic<uint32_t>[kUseLayers * kUseExperts]() };
++    void count_expert(int l, int e, int n) {
++        if (l >= kUseLayers || e >= kUseExperts) return;
++        auto & uses = expert_uses_[static_cast<size_t>(l * kUseExperts + e)];
++        uses.store(uses.load(std::memory_order_relaxed) + static_cast<uint32_t>(n), std::memory_order_relaxed);
++    }
+     int64_t cached_decode_mem_avail_mib_ = -1;
+     int64_t cached_decode_mem_free_mib_ = -1;
+@@ -18882,4 +18903,5 @@ private:
+         float top_w[64];
+         const int ka = tarkh_route_topk(l, router_logits_.data(), E, K, top_e, top_w);
++        for (int k = 0; k < ka; ++k) count_expert(l, top_e[k], 1); // Fred
+ 
+         const bool fused_gu = !ly.f_exp_gate_up.empty();
+@@ -19372,4 +19394,5 @@ private:
+                 ba_.active_exps.push_back(e);
+                 running += cnt;
++                count_expert(l, e, cnt); // Fred
+             }
+         }
