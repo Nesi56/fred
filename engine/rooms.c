@@ -15,7 +15,7 @@ int rooms_n;
 static int most_tokens;
 static char *home, boot[40];
 
-typedef struct { char magic[8], boot[40], name[64]; int tokens, parts, stops, clean, at[STOPS]; long long used_at; } Page;
+typedef struct { char magic[8], boot[40], name[64]; int tokens, parts, stops, clean, at[STOPS], pics; long long used_at; } Page;
 
 int rooms_most(void) { return most_tokens; }
 static char *path_of(const Room *r, const char *what, int at) { Buf b = { 0 }; buf_fmt(&b, "%s/%d/%s", home, r->id, what); if (at >= 0) buf_fmt(&b, "-%d", at); return buf_take(&b); }
@@ -39,11 +39,12 @@ static uint8_t *a_state(void) { uint8_t *p = aligned_alloc(64, (state_bytes + 63
 
 static void note(Room *r, int clean) {
     if (!home) return;
-    Page g = { .clean = clean, .tokens = r->t.n, .parts = r->parts, .stops = r->stops, .used_at = r->used_at };
-    memcpy(g.magic, "FREDCHT1", 8); memcpy(g.boot, boot, sizeof boot); memcpy(g.name, r->name, sizeof g.name);
+    Page g = { .clean = clean, .tokens = r->t.n, .parts = r->parts, .stops = r->stops, .pics = r->pics, .used_at = r->used_at };
+    memcpy(g.magic, "FREDCHT2", 8); memcpy(g.boot, boot, sizeof boot); memcpy(g.name, r->name, sizeof g.name);
     for (int i = 0; i < r->stops; i++) g.at[i] = r->stop[i].state ? -1 : r->stop[i].at; /* only those that are on disk */
     Buf b = { 0 };
     buf_add(&b, &g, sizeof g); buf_add(&b, r->t.t, sizeof(int) * (size_t)r->t.n); buf_add(&b, r->part, sizeof(Part) * (size_t)r->parts);
+    for (int i = 0; i < r->pics; i++) { Pic q = r->pic[i]; q.vec = NULL; buf_add(&b, &q, sizeof q); }
     char *p = path_of(r, "chat", -1);
     file_write(p, b.s, b.n);
     free(p); buf_free(&b);
@@ -59,9 +60,42 @@ static void to_disk(Room *r, int i) {
     if (!put(p, r->stop[i].state, state_bytes)) { free(r->stop[i].state); r->stop[i].state = NULL; } else unlink(p);
     free(p);
 }
+static void pics_cut(Room *r, int upto) { /* the pictures from this token on are no longer part of the chat */
+    while (r->pics && r->pic[r->pics - 1].at >= upto) {
+        free(r->pic[r->pics - 1].vec);
+        if (home) gone(r, "pic", r->pic[r->pics - 1].at);
+        r->pics--;
+    }
+}
+static void room_picture_keep(Room *r, Pic p) { /* one that is already written down */
+    if (r->pics == r->pics_room) r->pic = xrealloc(r->pic, sizeof(Pic) * (size_t)(r->pics_room = r->pics_room * 2 + 4));
+    p.vec = NULL;
+    r->pic[r->pics++] = p;
+}
+void room_picture(Room *r, int at, int rows, int wide, int high, float *vec) {
+    room_picture_keep(r, (Pic){ at, rows, wide, high, NULL });
+    r->pic[r->pics - 1].vec = vec;
+    if (!home) return;
+    char *p = path_of(r, "pic", at);
+    if (put(p, vec, (size_t)rows * DIM * sizeof *vec)) unlink(p); /* no room for it: it stays in memory alone */
+    free(p);
+}
+Pic *room_picture_at(Room *r, int token) {
+    for (int i = 0; i < r->pics; i++) if (token >= r->pic[i].at && token < r->pic[i].at + r->pic[i].rows) return &r->pic[i];
+    return NULL;
+}
+const float *room_picture_rows(Room *r, Pic *p) {
+    if (p->vec || !home) return p->vec;
+    float *v = malloc((size_t)p->rows * DIM * sizeof *v);
+    char *path = path_of(r, "pic", p->at);
+    if (v && take(path, v, (size_t)p->rows * DIM * sizeof *v)) { free(v); v = NULL; }
+    free(path);
+    return p->vec = v;
+}
 static void empty(Room *r) { /* forget it, but keep its place */
     while (r->stops) drop_stop(r, 0);
     if (r->awake) { chat_free(&r->c); r->awake = 0; }
+    pics_cut(r, 0);
     r->t.n = r->parts = 0; r->name[0] = 0; r->used_at = 0;
     if (home) { gone(r, "chat", -1); gone(r, "past", -1); }
 }
@@ -214,6 +248,11 @@ Room *room_for(const char *name, uint64_t rules, const uint64_t *marks, int n, i
                 for (int i = 0; i < cut; i++) token_add(&to->t, best->t.t[i]);
                 *known = 0;
                 for (int i = 0; i < best->parts && best->part[i].from < cut; i++) { int from = to->t.n; to->t.n = best->part[i].from; room_part(to, best->part[i].kind, best->part[i].mark); to->t.n = from; *known += best->part[i].kind == MESSAGE; }
+                for (int i = 0; i < best->pics; i++) if (best->pic[i].at + best->pic[i].rows <= cut) {
+                    const float *v = room_picture_rows(best, &best->pic[i]);
+                    float *copy = v ? malloc((size_t)best->pic[i].rows * DIM * sizeof *copy) : NULL;
+                    if (copy) { memcpy(copy, v, (size_t)best->pic[i].rows * DIM * sizeof *copy); room_picture(to, best->pic[i].at, best->pic[i].rows, best->pic[i].wide, best->pic[i].high, copy); }
+                }
                 snprintf(to->name, sizeof to->name, "%s", name);
                 room_note(to);
                 return to;
@@ -229,7 +268,8 @@ Room *room_for(const char *name, uint64_t rules, const uint64_t *marks, int n, i
         while (best->stops && best->stop[best->stops - 1].at > best->c.n) drop_stop(best, best->stops - 1);
         if (upto < best->t.n) best->t.n = upto;
         while (best->parts && best->part[best->parts - 1].from >= upto) best->parts--;
-        if (best->c.n > best->t.n) { chat_clear(&best->c); best->t.n = best->parts = 0; *known = 0; }
+        pics_cut(best, best->t.n);
+        if (best->c.n > best->t.n) { chat_clear(&best->c); best->t.n = best->parts = 0; *known = 0; pics_cut(best, 0); }
         if (*name) snprintf(best->name, sizeof best->name, "%s", name);
         room_note(best); /* before anything else is written into its past */
         return best;
@@ -260,7 +300,17 @@ int rooms_open(const char *folder, int most, int count) {
         if (!make_dirs(dir)) { free(dir); free(p); return -1; }
         a = file_read(p, 1u << 28, &n);
         const Page *g = (const Page *)a;
-        int good = a && n >= sizeof *g && !memcmp(g->magic, "FREDCHT1", 8) && (g->clean || !strcmp(g->boot, boot)) && g->stops >= 0 && g->stops <= STOPS && g->tokens >= 0 && g->parts >= 0 && n == sizeof *g + sizeof(int) * (size_t)g->tokens + sizeof(Part) * (size_t)g->parts;
+        int good = a && n >= sizeof *g && !memcmp(g->magic, "FREDCHT2", 8) && (g->clean || !strcmp(g->boot, boot)) && g->stops >= 0 && g->stops <= STOPS && g->tokens >= 0 && g->parts >= 0 && g->pics >= 0 && n == sizeof *g + sizeof(int) * (size_t)g->tokens + sizeof(Part) * (size_t)g->parts + sizeof(Pic) * (size_t)g->pics;
+        if (good) { /* every picture it used must still be there, or its tokens would mean nothing */
+            const Pic *pics = (const Pic *)(a + sizeof *g + sizeof(int) * (size_t)g->tokens + sizeof(Part) * (size_t)g->parts);
+            for (int j = 0; j < g->pics && good; j++) {
+                char *s2 = path_of(r, "pic", pics[j].at);
+                struct stat x;
+                good = pics[j].at >= 0 && pics[j].rows > 0 && pics[j].at + pics[j].rows <= g->tokens
+                    && !stat(s2, &x) && (size_t)x.st_size == (size_t)pics[j].rows * DIM * sizeof(float);
+                free(s2);
+            }
+        }
         if (good) {
             const int *t = (const int *)(a + sizeof *g);
             for (int j = 0; j < g->tokens; j++) token_add(&r->t, t[j]);
@@ -268,14 +318,17 @@ int rooms_open(const char *folder, int most, int count) {
             memcpy(r->part, a + sizeof *g + sizeof(int) * (size_t)g->tokens, sizeof(Part) * (size_t)g->parts);
             r->parts = g->parts; r->used_at = g->used_at;
             memcpy(r->name, g->name, sizeof r->name); r->name[sizeof r->name - 1] = 0;
+            const Pic *mine = (const Pic *)(a + sizeof *g + sizeof(int) * (size_t)g->tokens + sizeof(Part) * (size_t)g->parts);
+            for (int j = 0; j < g->pics; j++) room_picture_keep(r, mine[j]);
             for (int j = 0; j < g->stops; j++) { char *s = path_of(r, "state", g->at[j]); struct stat x; if (g->at[j] > 0 && !stat(s, &x) && (size_t)x.st_size == state_bytes) r->stop[r->stops++] = (Stop){ g->at[j], NULL }; free(s); }
         }
-        if (!r->stops) { r->t.n = r->parts = 0; }
+        if (!r->stops) { r->t.n = r->parts = 0; pics_cut(r, 0); }
         /* what is left of others */
         DIR *d = opendir(dir);
         for (struct dirent *e; d && (e = readdir(d)); ) {
             int at, mine = !strcmp(e->d_name, "chat") || !strcmp(e->d_name, "past");
             if (sscanf(e->d_name, "state-%d", &at) == 1) for (int j = 0; j < r->stops; j++) mine |= r->stop[j].at == at;
+            if (sscanf(e->d_name, "pic-%d", &at) == 1) for (int j = 0; j < r->pics; j++) mine |= r->pic[j].at == at;
             if (e->d_name[0] != '.' && (!mine || !r->stops)) { Buf f = { 0 }; buf_fmt(&f, "%s%s", dir, e->d_name); unlink(f.s); buf_free(&f); }
         }
         if (d) closedir(d);

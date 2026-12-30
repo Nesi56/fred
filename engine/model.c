@@ -1,6 +1,7 @@
 #include "model.h"
 #include "num.h"
 #include "team.h"
+#include "words.h"
 #include <fcntl.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -846,7 +847,7 @@ static const Batch *now;
 static void start(void *a, int i, int me) {
     float *h = H + (size_t)i * WIDE;
     (void)a; (void)me;
-    if (now->picture) memcpy(h, now->picture + (size_t)i * DIM, DIM * sizeof(float));
+    if (now->picture && now->token[i] == PICTURE) memcpy(h, now->picture + (size_t)i * DIM, DIM * sizeof(float)); /* a patch of a picture stands where a token would */
     else {
         uint8_t b[DIM];
         if (file_get(&model_file, embed_at + (uint64_t)now->token[i] * DIM, b, DIM)) memset(b, 128, DIM);

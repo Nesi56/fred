@@ -7,6 +7,7 @@
 
 enum { RULES, EFFORT, MESSAGE };   /* the first two are the engine's own and not part of the chat as Fred knows it */
 typedef struct { int from, kind; uint64_t mark; } Part; /* a message: its first token, and a number that tells it from others */
+typedef struct { int at, rows, wide, high; float *vec; } Pic; /* a picture: where its tokens start, and what the model reads in their place */
 typedef struct { int at; uint8_t *state; } Stop;        /* a moment to go back to; its state is in memory, or else on disk */
 #define STOPS 6
 
@@ -19,6 +20,8 @@ typedef struct Room {
     int parts, room_for;
     Stop stop[STOPS];
     int stops;
+    Pic *pic;                       /* the pictures of this chat, in the order they were read */
+    int pics, pics_room;
     long long used_at;
 } Room;
 
@@ -35,5 +38,9 @@ void room_rest(Room *r);                                 /* nothing to do for no
 void rooms_tidy(const Room *now);                         /* closes the chats that were not used for a while */
 void room_note(Room *r);                                 /* writes down what it holds */
 int room_kind(const Room *r, int kind, uint64_t *mark);  /* the last part of that kind: 1 if there is one */
+/* Keeps what the model reads in place of a picture's tokens. Takes vec, and writes it beside the chat. */
+void room_picture(Room *r, int at, int rows, int wide, int high, float *vec);
+Pic *room_picture_at(Room *r, int token);                /* the picture whose tokens cover this one, or NULL */
+const float *room_picture_rows(Room *r, Pic *p);         /* reads it back from the disk if need be; NULL if it is gone */
 double rooms_bytes(void);                                /* on disk */
 #endif

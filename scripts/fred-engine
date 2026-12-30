@@ -20,6 +20,9 @@ fi
 
 args=(--model "$share/$model" --pairs "$share/qwen4_ple.tarkh" --port "${FRED_ENGINE_PORT:-8485}"
       --context "$ctx" --chats "$cache/chats" --keep "$keep" --usage "$cache/experts.use" --name "Fred")
+# Pictures: their own file of weights, and how many pixels of a picture Fred looks at.
+eye=${FRED_PICTURES:-$share/mmproj-Qwen4-35B-A3B-Q8_0.gguf}
+if [ "${FRED_VISION:-1}" = 1 ] && [ -f "$eye" ]; then args+=(--pictures "$eye" --pixels "${FRED_PICTURE_PIXELS:-589824}"); fi
 # How far the model is opened: 0 leaves it exactly as its makers published it.
 open=${FRED_OPEN:-1.5}
 if [ "$open" != 0 ] && [ -f "$here/models/uncensored.dirs" ]; then args+=(--open "$here/models/uncensored.dirs" --open-by "$open"); fi

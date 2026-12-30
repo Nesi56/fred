@@ -334,7 +334,7 @@ async function watch(response, mine, sent) {
     queued(d) { show(`Waiting for Fred to finish a step in “${d.title}”…`); loadChats(); },
     go() { show("Reading…"); loadChats(); },
     sources(d) { wait.before(el("p", "note", "From your files: " + d.files.join(", "))); },
-    reading(d) { if (d.total) show(`${stage} ${Math.round(100 * d.processed / d.total)}%`); },
+    reading(d) { if (d.total) show(`${d.picture ? "Looking at the picture" : stage} ${Math.round(100 * d.processed / d.total)}%`); },
     compacting() { closeText(); stage = "Making room: rereading the chat"; show("Making room: summing up the earlier part of this chat…"); },
     summary() { show("Making room: writing the summary…"); },
     compacted(d) { stage = "Reading"; wait.before(compacted(d.summary)); show("Reading…"); },

@@ -1,5 +1,6 @@
 /* fred-engine: runs the model and answers over HTTP, for programs on this computer only. */
 #include "model.h"
+#include "picture.h"
 #include "rooms.h"
 #include "team.h"
 #include "../src/util.h"
@@ -45,7 +46,7 @@ typedef struct Job {
 } Job;
 
 static double open_by_now;
-static struct { char *name; int port, ctx, eye; } set = { "Fred", 8080, 1 << 20, 0 };
+static struct { char *name; int port, ctx, eye; long pixels; } set = { "Fred", 8080, 1 << 20, 0, 589824 };
 static pthread_mutex_t queue_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t queue_wake;
 static Job *queue;
@@ -111,6 +112,41 @@ static void spaced(Buf *b, const Json *j) { /* JSON as the model saw it in its t
     for (const Json *c = j->child; c; c = c->next) { if (j->type == J_OBJ) { json_quote(b, c->key); buf_str(b, ": "); } spaced(b, c); if (c->next) buf_str(b, ", "); }
     buf_str(b, j->type == J_ARR ? "]" : "}");
 }
+/* The bytes of a picture, out of a "data:image/png;base64,..." address. NULL if it is not one. */
+static char *picture_bytes(const char *url, size_t *n) {
+    static const signed char VAL[256] = {
+        ['A'] = 1, ['B'] = 2, ['C'] = 3, ['D'] = 4, ['E'] = 5, ['F'] = 6, ['G'] = 7, ['H'] = 8, ['I'] = 9, ['J'] = 10, ['K'] = 11, ['L'] = 12, ['M'] = 13,
+        ['N'] = 14, ['O'] = 15, ['P'] = 16, ['Q'] = 17, ['R'] = 18, ['S'] = 19, ['T'] = 20, ['U'] = 21, ['V'] = 22, ['W'] = 23, ['X'] = 24, ['Y'] = 25, ['Z'] = 26,
+        ['a'] = 27, ['b'] = 28, ['c'] = 29, ['d'] = 30, ['e'] = 31, ['f'] = 32, ['g'] = 33, ['h'] = 34, ['i'] = 35, ['j'] = 36, ['k'] = 37, ['l'] = 38, ['m'] = 39,
+        ['n'] = 40, ['o'] = 41, ['p'] = 42, ['q'] = 43, ['r'] = 44, ['s'] = 45, ['t'] = 46, ['u'] = 47, ['v'] = 48, ['w'] = 49, ['x'] = 50, ['y'] = 51, ['z'] = 52,
+        ['0'] = 53, ['1'] = 54, ['2'] = 55, ['3'] = 56, ['4'] = 57, ['5'] = 58, ['6'] = 59, ['7'] = 60, ['8'] = 61, ['9'] = 62, ['+'] = 63, ['/'] = 64
+    };
+    const char *at = strstr(url ? url : "", "base64,");
+    if (!at) return NULL;
+    at += 7;
+    size_t len = strlen(at);
+    char *out = malloc(len / 4 * 3 + 4);
+    if (!out) return NULL;
+    unsigned hold = 0;
+    int bits = 0;
+    *n = 0;
+    for (const char *p = at; *p; p++) {
+        int v = VAL[(unsigned char)*p];
+        if (!v) { if (*p == '=' || strchr(" \t\r\n", *p)) continue; free(out); return NULL; }
+        hold = hold << 6 | (unsigned)(v - 1);
+        if ((bits += 6) < 8) continue;
+        bits -= 8;
+        out[(*n)++] = (char)(hold >> bits & 255);
+    }
+    return out;
+}
+static const char *picture_url(const Json *part) { /* where a picture part of a message keeps its address */
+    const Json *u = json_get(part, "image_url");
+    if (u && u->type == J_OBJ) u = json_get(u, "url");
+    if (!u) u = json_get(part, "image");
+    if (!u) u = json_get(part, "url");
+    return u && u->type == J_STR ? u->str : NULL;
+}
 static void content_text(Buf *b, const Json *m) { /* pictures come later */
     const Json *c = json_get(m, "content");
     if (!c) return;
@@ -137,6 +173,11 @@ static uint64_t mark_of(const Json *m) { /* the same for a message that was writ
     uint64_t h = mix_in(14695981039346656037ull, role, strlen(role));
     if (!strcmp(role, "assistant")) trimmed(&b, &s, &n); else { s = b.s ? b.s : ""; n = b.n; }
     h = mix_in(h, s, n);
+    const Json *parts = json_get(m, "content");
+    for (const Json *p = parts && parts->type == J_ARR ? parts->child : NULL; p; p = p->next) { /* a different picture is a different message */
+        const char *url = picture_url(p);
+        if (url) h = mix_in(h, url, strlen(url));
+    }
     buf_free(&b);
     const Json *c = json_get(m, "tool_calls");
     for (c = c ? c->child : NULL; c; c = c->next) {
@@ -149,7 +190,9 @@ static uint64_t mark_of(const Json *m) { /* the same for a message that was writ
     return h;
 }
 static void add_text(Tokens *t, Buf *b) { if (b->n) words_add(t, b->s, b->n); buf_free(b); }
-static void add_message(Tokens *t, const Json *m) {
+static const char *add_picture(Room *r, Job *j, const char *url);
+static void add_message(Room *r, Job *j, const Json *m) {
+    Tokens *t = &r->t;
     const char *role = json_str(m, "role", "user"), *s;
     size_t n;
     Buf b = { 0 }, c = { 0 };
@@ -173,24 +216,37 @@ static void add_message(Tokens *t, const Json *m) {
             json_free(a);
         }
     } else {
+        const Json *part = json_get(m, "content");
         buf_fmt(&b, "%s\n", role);
-        content_text(&c, m);
-        if (c.n) buf_add(&b, c.s, c.n);
-        if (!strcmp(role, "tool")) buf_str(&b, "\n");
-        buf_free(&c);
-        add_text(t, &b);
+        if (!part || part->type != J_ARR) {
+            content_text(&c, m);
+            if (c.n) buf_add(&b, c.s, c.n);
+            if (!strcmp(role, "tool")) buf_str(&b, "\n");
+            buf_free(&c);
+            add_text(t, &b);
+        } else { /* text and pictures, each where it was put */
+            for (const Json *x = part->child; x; x = x->next) {
+                const char *url = picture_url(x);
+                if (!url) { buf_str(&b, json_str(x, "text", "")); continue; }
+                add_text(t, &b); /* what came before the picture */
+                const char *why = add_picture(r, j, url);
+                if (why) buf_fmt(&b, "[a picture could not be read: %s]\n", why);
+            }
+            if (!strcmp(role, "tool")) buf_str(&b, "\n");
+            add_text(t, &b);
+        }
     }
     token_add(t, TURN_END);
     words_add(t, "\n", 1);
 }
 static const char *const EFFORTS[] = { "off", "low", "high", "xhigh" };
 static void add_system(Tokens *t, const char *a, const char *b) { Buf s = { 0 }; buf_fmt(&s, "system\n%s%s", a, b); token_add(t, TURN_START); add_text(t, &s); token_add(t, TURN_END); words_add(t, "\n", 1); }
-static void add_rules(Room *r, const char *tools, const Json *system, uint64_t rules, int effort) {
+static void add_rules(Room *r, Job *j, const char *tools, const Json *system, uint64_t rules, int effort) {
     char line[64];
     snprintf(line, sizeof line, "Reasoning effort is set to %s.", EFFORTS[effort]);
     room_part(r, RULES, rules); room_part(r, EFFORT, (uint64_t)effort);
     add_system(&r->t, line, tools);
-    if (system) add_message(&r->t, system);
+    if (system) add_message(r, j, system);
 }
 
 /* ---- the next token ---- */
@@ -356,6 +412,42 @@ static void progress(Job *j, double done) {
     send_json(j, o);
 }
 static void at_layer(int l) { if (reading_job) progress(reading_job, reading_from + (double)reading_n * l / LAYERS); }
+static Job *looking;             /* the one whose picture is being looked at */
+static double looking_told;
+static void at_eye(int done, int all) {
+    double t = seconds();
+    if (!looking || (t - looking_told < 0.4 && done < all)) return;
+    looking_told = t;
+    Json *o = json_obj(), *p = json_obj();
+    json_set_num(p, "total", all); json_set_num(p, "processed", done); json_set_num(p, "picture", 1);
+    json_set_num(p, "time_ms", (t - looking->begun) * 1e3);
+    json_set(o, "prompt_progress", p);
+    send_json(looking, o);
+}
+/* Looks at one picture and puts its tokens into the chat. NULL if all is well, else why not. */
+static const char *add_picture(Room *r, Job *j, const char *url) {
+    size_t n = 0;
+    char *bytes = picture_bytes(url, &n);
+    const char *why = "a picture was sent in a form Fred does not know";
+    if (!bytes) return why;
+    int w = 0, h = 0, rows = 0, wide = 0, high = 0;
+    uint8_t *rgb = picture_read(bytes, n, &w, &h, &why);
+    free(bytes);
+    if (!rgb) return why;
+    looking = j;
+    looking_told = 0;
+    eye_progress = at_eye;
+    float *vec = eye_look(rgb, w, h, set.pixels, &rows, &wide, &high, &why);
+    eye_progress = NULL;
+    looking = NULL;
+    free(rgb);
+    if (!vec) return why;
+    token_add(&r->t, PICTURE_START);
+    room_picture(r, r->t.n, rows, wide, high, vec);
+    for (int i = 0; i < rows; i++) token_add(&r->t, PICTURE);
+    token_add(&r->t, PICTURE_END);
+    return NULL;
+}
 
 static int begin(Job *j) { /* 1: it has a room, 0: that chat is still busy, -1: refused */
     const Json *in = j->in, *ms = json_get(in, "messages"), *system = NULL, *m = ms && ms->type == J_ARR ? ms->child : NULL;
@@ -384,13 +476,13 @@ static int begin(Job *j) { /* 1: it has a room, 0: that chat is still busy, -1: 
     j->room = r; j->save_at[0] = j->save_at[1] = -1;
     int has = r->t.n;
     if (!room_kind(r, RULES, &old) || old != rules) {
-        add_rules(r, tools.s ? tools.s : "", system, rules, effort);
+        add_rules(r, j, tools.s ? tools.s : "", system, rules, effort);
         if (!has) j->save_at[0] = r->t.n; /* new chats with the same rules begin here */
     }
     uint64_t level = 0;
     if (effort && (!room_kind(r, EFFORT, &level) || (int)level != effort)) { Buf b = { 0 }; buf_fmt(&b, "Reasoning effort is set to %s.", EFFORTS[effort]); room_part(r, EFFORT, (uint64_t)effort); add_system(&r->t, b.s, ""); buf_free(&b); }
     for (int i = 0; i < known; i++) m = m->next;
-    for (int i = known; i < n; i++, m = m->next) { room_part(r, MESSAGE, marks[i]); add_message(&r->t, m); }
+    for (int i = known; i < n; i++, m = m->next) { room_part(r, MESSAGE, marks[i]); add_message(r, j, m); }
     if (r->t.n > r->c.n) j->save_at[1] = r->t.n;
     room_part(r, MESSAGE, 0); /* the answer: its number is known when it is there */
     token_add(&r->t, TURN_START); words_add(&r->t, "assistant\n", 10); token_add(&r->t, THINK_START);
@@ -458,9 +550,44 @@ static void end(Job *j, const char *why) {
     pthread_cond_signal(&j->wake);
     pthread_mutex_unlock(&j->lock);
 }
+static int place_at(const Room *r, int token) { /* the place the model gives this token */
+    int place = 0, i = 0;
+    for (int k = 0; k < r->pics && r->pic[k].at < token; k++) {
+        place += r->pic[k].at - i;
+        place += r->pic[k].wide > r->pic[k].high ? r->pic[k].wide : r->pic[k].high;
+        i = r->pic[k].at + r->pic[k].rows;
+    }
+    return place + token - i;
+}
+static int (*places)[3];
+static float *picture_rows;
+static int places_for;
 static void run(Job *j, int n, int want) {
     Room *r = j->room;
     Batch b = { .token = r->t.t + r->c.n, .n = n, .want = want, .out = j->next_word };
+    if (r->pics) {
+        if (places_for < n) {
+            places = xrealloc(places, sizeof *places * (size_t)n);
+            picture_rows = xrealloc(picture_rows, sizeof *picture_rows * DIM * (size_t)n);
+            places_for = n;
+        }
+        memset(picture_rows, 0, sizeof *picture_rows * DIM * (size_t)n);
+        int at = place_at(r, r->c.n);
+        for (int i = 0; i < n; i++) {
+            Pic *p = b.token[i] == PICTURE ? room_picture_at(r, r->c.n + i) : NULL;
+            if (!p) { places[i][0] = places[i][1] = places[i][2] = at++; continue; }
+            int k = r->c.n + i - p->at, row = p->wide ? k / p->wide : 0, col = p->wide ? k % p->wide : 0;
+            int from = at - k; /* where its first token sits, even when it began in an earlier batch */
+            places[i][0] = from;
+            places[i][1] = from + row;
+            places[i][2] = from + col;
+            const float *v = room_picture_rows(r, p);
+            if (v) memcpy(picture_rows + (size_t)i * DIM, v + (size_t)k * DIM, DIM * sizeof *v);
+            if (k == p->rows - 1) at = from + (p->wide > p->high ? p->wide : p->high);
+        }
+        b.place = (const int (*)[3])places;
+        b.picture = picture_rows;
+    }
     model_run(&r->c, &b);
 }
 static void step(Job *j, int alone) {
@@ -684,16 +811,18 @@ static void leave(int s) { (void)s; if (quit) _exit(1); quit = 1; }
 int main(int argc, char **v) {
     const char *model = NULL, *pairs = NULL, *chats = NULL, *usage = NULL, *host = "127.0.0.1", *open_ = NULL;
     double open_by = 1.5;
+    const char *eye = NULL;
     int threads = 0, count = 12;
     double limit = 0;
     for (int i = 1; i + 1 < argc; i += 2) {
         const char *a = v[i], *b = v[i + 1];
         if (!strcmp(a, "--model")) model = b; else if (!strcmp(a, "--pairs")) pairs = b; else if (!strcmp(a, "--port")) set.port = atoi(b); else if (!strcmp(a, "--context")) set.ctx = atoi(b);
         else if (!strcmp(a, "--threads")) threads = atoi(b); else if (!strcmp(a, "--chats")) chats = b; else if (!strcmp(a, "--keep")) count = atoi(b); else if (!strcmp(a, "--usage")) usage = b;
+        else if (!strcmp(a, "--pictures")) eye = b; else if (!strcmp(a, "--pixels")) set.pixels = atol(b);
         else if (!strcmp(a, "--memory")) limit = atof(b) * 1e9; else if (!strcmp(a, "--open")) open_ = b; else if (!strcmp(a, "--open-by")) open_by = atof(b); else if (!strcmp(a, "--name")) set.name = (char *)b;
         else { fprintf(stderr, "fred-engine: unknown option %s\n", a); return 2; }
     }
-    if (!model || !pairs) { fprintf(stderr, "usage: fred-engine --model FILE --pairs FILE [--port N] [--context TOKENS] [--threads N] [--chats FOLDER] [--keep CHATS] [--usage FILE] [--memory GB] [--name TEXT] [--open FILE] [--open-by HOW_MUCH]\n"); return 2; }
+    if (!model || !pairs) { fprintf(stderr, "usage: fred-engine --model FILE --pairs FILE [--port N] [--context TOKENS] [--threads N] [--chats FOLDER] [--keep CHATS] [--usage FILE] [--memory GB] [--name TEXT] [--open FILE] [--open-by HOW_MUCH] [--pictures FILE] [--pixels N]\n"); return 2; }
     signal(SIGPIPE, SIG_IGN); signal(SIGTERM, leave); signal(SIGINT, leave);
     pthread_condattr_t ca; pthread_condattr_init(&ca); pthread_condattr_setclock(&ca, CLOCK_MONOTONIC); pthread_cond_init(&queue_wake, &ca);
     int s = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0), one = 1;
@@ -710,6 +839,7 @@ int main(int argc, char **v) {
     uint64_t where = file_part(&model_file, "tiktoken.model", &n);
     char *list = xmalloc(n + 1);
     if (!n || file_get(&model_file, where, list, n) || words_open(list, n)) { fprintf(stderr, "fred-engine: %s has no list of words\n", model); return 1; }
+    if (eye) set.eye = eye_open(eye); /* a picture needs its own weights; without them Fred says he cannot see */
     if (set.ctx < 4096) set.ctx = 4096;
     if (rooms_open(chats, set.ctx, count < 2 ? 2 : count)) { fprintf(stderr, "fred-engine: cannot write to %s\n", chats); return 1; }
     model_layer = at_layer;

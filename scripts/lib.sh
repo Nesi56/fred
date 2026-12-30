@@ -67,9 +67,9 @@ fetch() { # file, address; resumes if interrupted, then checks the published SHA
 
 get_model() {
   fetch "$WEIGHTS"; fetch "$PLE"
+  if [ "$VISION" = 1 ]; then fetch "$EYE" "$EYE_HF"; fi   # both engines read pictures with these
   if [ "${FRED_ENGINE:-fred}" = tarkh ]; then
     install -m 644 "models/$UNCENSORED" "$SHARE/$UNCENSORED"
     fetch "$DRAFT"
-    if [ "$VISION" = 1 ]; then fetch "$EYE" "$EYE_HF"; fi
   fi
 }
