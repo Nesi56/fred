@@ -4,7 +4,7 @@
 #   MODEL=L ./scripts/run-on-pc.sh    the better model; MODEL=M needs less memory but makes more mistakes
 #   FRED_CTX=65536 ./scripts/run-on-pc.sh   a shorter context, which uses less disk space
 #   FRED_OPEN=0 ./scripts/run-on-pc.sh   the model exactly as published, with its refusals
-#   FRED_ENGINE=tarkh ./scripts/run-on-pc.sh   the old engine, which can also read pictures
+#   FRED_ENGINE=tarkh ./scripts/run-on-pc.sh   the old engine, which can guess ahead with a small model
 # Nothing is started at boot. To remove everything: rm -r ~/.local/share/fred ~/.cache/fred
 # Your chats and projects are in ~/fred-data.
 set -euo pipefail
@@ -76,6 +76,9 @@ sleep 1
 kill -0 "$fred" 2>/dev/null || die "Fred did not start."
 echo "Press Ctrl+C here to stop him."
 if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null; then setsid -f xdg-open "http://localhost:$FRED_PORT" >/dev/null 2>&1 || true; fi
-wait -n "$engine" "$fred" || true
+wait -n "$engine" "$fred"; why=$?
+# Ctrl+C reaches Fred and the engine as well as this script, and they stop quietly, so a
+# clean ending or a signal is a normal stop. Anything else means something went wrong.
+case $why in 0 | 130 | 143) exit 0;; esac
 tail -n 5 "$log" >&2
 die "Fred stopped by himself. The engine's messages are in $log."
