@@ -1,14 +1,17 @@
-# make            build fred and fred-say
+# make            build fred, fred-say and the engine
 # make test       run the tests
-# make install    copy both to ~/.local/bin
+# make install    copy them to ~/.local/bin
 CC     ?= cc
 CFLAGS ?= -O2
 FLAGS   = -std=gnu11 -D_GNU_SOURCE -Wall -Wextra -pthread
 PREFIX ?= $(HOME)/.local
 VOICE   = src/voice_synth.c src/voice_text.c
+ENGINE  = engine/main.c engine/matrix.c engine/team.c engine/weights.c engine/model.c engine/rooms.c engine/words.c src/util.c
+# The engine is all arithmetic, so it is built for this computer, as fast as the compiler can.
+FAST    = -O3 -fno-math-errno $(shell sh scripts/cpu-flags.sh)
 HEAD    = $(wildcard src/*.h) src/assets.S voice/lexicon.txt
 
-all: fred fred-say
+all: fred fred-say fred-engine
 
 fred: src/main.c src/agent.c src/experts.c src/files.c src/github.c src/util.c src/web.c $(VOICE) $(HEAD) $(wildcard ui/* experts/*)
 	$(CC) $(FLAGS) $(CFLAGS) -DLEXICON -DUI $(filter %.c,$^) src/assets.S -lm -o $@
@@ -16,14 +19,17 @@ fred: src/main.c src/agent.c src/experts.c src/files.c src/github.c src/util.c s
 fred-say: src/fred-say.c $(VOICE) $(HEAD)
 	$(CC) $(FLAGS) $(CFLAGS) -DLEXICON $(filter %.c,$^) src/assets.S -lm -o $@
 
+fred-engine: $(ENGINE) $(wildcard engine/*.h) src/util.h
+	$(CC) $(FLAGS) $(FAST) $(filter %.c,$^) -lm -o $@
+
 test: all
 	python3 -m unittest discover -s tests
 
 install: all
 	install -d $(PREFIX)/bin
-	install -m 755 fred fred-say $(PREFIX)/bin
+	install -m 755 fred fred-say fred-engine $(PREFIX)/bin
 
 clean:
-	rm -f fred fred-say
+	rm -f fred fred-say fred-engine
 
 .PHONY: all test install clean
