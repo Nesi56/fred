@@ -401,6 +401,43 @@ class TestTasks(Server):
         self.until(lambda: self.states() == {one["id"]: "asking"}); self.assertEqual((self.home / "two.txt").read_text(), "two"); self.assertFalse((self.home / "one.txt").exists())
         self.assertEqual(self.req("POST", "/api/approve", {"id": ask[one["id"]]["id"], "allow": False})[0], 200)
         ev = self.join(one["run"]); self.assertLess([k for k, d in ev].index("approve"), [k for k, d in ev].index("answered")); self.assertFalse((self.home / "one.txt").exists())
+    def peek(self, run):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30); c.request("GET", "/api/run?id=" + run); r = c.getresponse(); out = []
+        for line in r:
+            if line.startswith(b"data: "):
+                e = json.loads(line[6:])
+                if e["type"] == "live": break
+                out.append((e["type"], e["data"]))
+        c.close(); return out
+    def test_a_question_comes_between_the_steps_of_a_task(self):
+        (self.home / "n.txt").write_text("n\n" * 5000); order = []
+        def play(r):
+            first = r["messages"][1]["content"]; order.append(first); n = order.count("task")
+            if first == "task" and n == 2 and not self.streams: self.start("quick", leave=False); self.until(lambda: "waiting" in self.states().values())
+            Engine.script = [[("read_file", {"path": "n.txt", "start": n * 10})]] if first == "task" and n < 5 else ["done"]
+            return 0
+        Engine.count = play; a = self.start("task", mode="code"); self.join(a["run"])
+        self.assertEqual(order, ["task", "task", "quick", "task", "task", "task"])
+    def test_coding_tasks_take_turns(self):
+        order = []
+        def play(r):
+            first = r["messages"][1]["content"]; order.append(first); n = order.count(first); time.sleep(0.05)
+            Engine.script = [[("list_files", {"folder": "x" * n})]] if n < 3 else ["done"]
+            return 0
+        Engine.count = play; runs = [self.start(t, mode="code") for t in ("one", "two", "three")]
+        for r in runs: self.join(r["run"])
+        self.assertEqual(order, ["one"] * 3 + ["two"] * 3 + ["three"] * 3)
+    def test_steps_are_saved_as_they_come(self):
+        (self.home / "s.txt").write_text("s"); step = []
+        def play(r):
+            step.append(1)
+            if len(step) == 2: step.append(json.loads(Path(self.dir, f"d/chats/{chat[0]}.json").read_text()))
+            Engine.script = [[("read_file", {"path": "s.txt"})]] if len(step) == 1 else ["done"]
+            return 0
+        chat = [self.start("first")["id"]]; self.until(lambda: not self.states()); Engine.count = play
+        self.join(self.start("read s.txt", chat=chat[0], mode="code")["run"])
+        self.assertEqual([m["role"] for m in step[2]["messages"]], ["user", "assistant", "user", "assistant", "tool"])
+
 class TestVision(Server):
     def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
     def errors(self, ev): return [d["text"] for t, d in ev if t == "error"]
