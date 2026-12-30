@@ -1,0 +1,16 @@
+/fred
+/fred-say
+__pycache__/
+*.safetensors
+*.gguf
+!/models/uncensored-lora.gguf
+*.tarkh
+*.pack
+*.wav
+venv/
+/out/
+/evals/results/
+/fred-training/
+/training/data/*
+!/training/data/example.jsonl
+/mine.jsonl

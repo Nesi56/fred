@@ -1,0 +1,534 @@
+"""Tests for fred and fred-say. Standard library only.
+Set FRED_BIN / FRED_SAY to test other builds, for example with sanitizers."""
+import base64, http.client, http.server, io, json, os, shutil, socket, struct, subprocess, tempfile, threading, time, unittest, urllib.parse, wave, zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+FRED = os.environ.get("FRED_BIN", str(ROOT / "fred"))
+SAY = os.environ.get("FRED_SAY", str(ROOT / "fred-say"))
+
+def port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
+
+class Engine(http.server.BaseHTTPRequestHandler):
+    """Replays scripted replies in the engine's streaming format."""
+    script, seen, slow, vision, ctx, count = [], [], False, True, 32768, None
+    def log_message(self, *a): pass
+    def do_GET(self):
+        b = json.dumps({"data": [{"id": "test-model", "supports_vision": Engine.vision, "max_ctx": Engine.ctx}]}).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_POST(self):
+        Engine.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        if Engine.script[:1] == ["REFUSE"]:
+            Engine.script.pop(0); b = b'{"error":{"message":"stbi decode failed"}}'
+            self.send_response(400); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+        size = Engine.count(Engine.seen[-1]) if Engine.count else 0
+        if size > Engine.ctx: # as Tarkh v2.4.3 says it
+            b = json.dumps({"error": {"message": f"Prompt ({size} tokens) exceeds the available context size ({Engine.ctx} tokens)"}}).encode()
+            self.send_response(400); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+        def ev(d): self.wfile.write(b"data: " + json.dumps(d).encode() + b"\n\n"); self.wfile.flush()
+        def delta(d, fin=None): ev({"choices": [{"index": 0, "delta": d, "finish_reason": fin}]})
+        try:
+            delta({"role": "assistant"})
+            step = Engine.script.pop(0) if Engine.script else "ok"
+            if Engine.slow:
+                for _ in range(200): delta({"content": "word "}); time.sleep(0.05)
+            if step == "THINK ONLY": delta({"reasoning_content": "hmm"}); delta({}, "stop")
+            elif isinstance(step, str):
+                for i in range(0, len(step), 7): delta({"content": step[i:i + 7]})
+                delta({}, "stop")
+            else:
+                for i, (name, args) in enumerate(step):
+                    a = json.dumps(args) if not isinstance(args, str) else args
+                    delta({"tool_calls": [{"index": i, "id": f"c{i}", "type": "function", "function": {"name": name, "arguments": ""}}]})
+                    for k in range(0, len(a), 9): delta({"tool_calls": [{"index": i, "function": {"arguments": a[k:k + 9]}}]})
+                delta({}, "tool_calls")
+            ev({"choices": [], "timings": {"predicted_per_second": 9.5}, **({"usage": {"prompt_tokens": size, "completion_tokens": 5}} if size else {})})
+            self.wfile.write(b"data: [DONE]\n\n")
+        except (BrokenPipeError, ConnectionResetError): pass
+
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(250))
+def seen_pictures(request): return [p["image_url"]["url"] for m in request["messages"] if isinstance(m["content"], list) for p in m["content"] if p["type"] == "image_url"]
+
+class Server(unittest.TestCase):
+    extra = []
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.mkdtemp(); cls.port, ep = port(), port()
+        cls.engine = http.server.ThreadingHTTPServer(("127.0.0.1", ep), Engine); cls.engine.daemon_threads = True
+        threading.Thread(target=cls.engine.serve_forever, daemon=True).start()
+        env = {**os.environ, "FRED_ENGINE_PORT": str(ep), "FRED_KEY": "k" * 20}
+        cls.err = open(cls.dir + "/stderr", "w+")
+        cls.proc = subprocess.Popen([FRED, "--port", str(cls.port), "--data", cls.dir + "/d", *cls.extra], env=env, stdout=subprocess.PIPE, stderr=cls.err, text=True)
+        cls.banner = cls.proc.stdout.readline()
+        cls.home = Path(cls.dir, "d/projects/Home")
+    @classmethod
+    def tearDownClass(cls):
+        alive = cls.proc.poll() is None
+        cls.proc.terminate(); cls.proc.wait(); cls.proc.stdout.close(); cls.engine.shutdown(); cls.engine.server_close()
+        cls.err.seek(0); err = cls.err.read(); cls.err.close(); shutil.rmtree(cls.dir)
+        assert alive and not err, "server crashed or complained: " + err
+    def setUp(self): Engine.script, Engine.seen, Engine.slow, Engine.vision, Engine.ctx, Engine.count = [], [], False, True, 32768, None
+    def req(self, method, url, body=None, headers=None, raw=False, **query):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        if query: url += "?" + urllib.parse.urlencode(query)
+        if isinstance(body, dict): body = json.dumps(body)
+        c.request(method, url, body, {"X-Fred": "1"} if headers is None else headers)
+        r = c.getresponse(); b = r.read(); c.close()
+        return (r.status, b, r) if raw else (r.status, json.loads(b) if r.getheader("Content-Type") == "application/json" else b)
+    def send(self, text, allow=None, stop_after=None, **kw):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("POST", "/api/send", json.dumps({"text": text, "project": "Home", **kw}), {"X-Fred": "1"})
+        r, out = c.getresponse(), []
+        if r.status != 200: b = r.read(); c.close(); return r.status, json.loads(b)
+        for line in r:
+            if not line.startswith(b"data: "): continue
+            e = json.loads(line[6:]); out.append((e["type"], e["data"]))
+            if e["type"] == "approve": self.assertEqual(self.req("POST", "/api/approve", {"id": e["data"]["id"], "allow": bool(allow)})[0], 200)
+            if stop_after and len(out) == stop_after: self.req("POST", "/api/stop", {})
+        c.close()
+        return out
+
+class TestChat(Server):
+    def test_reply_is_streamed_and_saved(self):
+        Engine.script = ["Hello **there**, naïve ☃ \U0001F600."]
+        ev = self.send("Hi Fred")
+        self.assertEqual("".join(d["text"] for t, d in ev if t == "text"), "Hello **there**, naïve ☃ \U0001F600.")
+        self.assertEqual([d for t, d in ev if t == "speed"][0]["predicted_per_second"], 9.5)
+        chat = ev[0][1]["id"]
+        Engine.script = ["Again."]
+        self.send("More", chat=chat)
+        self.assertEqual([m["content"] for m in Engine.seen[1]["messages"][1:]], ["Hi Fred", "Hello **there**, naïve ☃ \U0001F600.", "More"])
+        saved = self.req("GET", "/api/chat", id=chat)[1]
+        self.assertEqual([len(saved["messages"]), saved["title"]], [4, "Hi Fred"])
+        self.assertIn(chat, [c["id"] for c in self.req("GET", "/api/chats")[1]])
+        self.assertEqual(self.req("DELETE", "/api/chat", id=chat)[0], 200)
+        self.assertEqual(self.req("GET", "/api/chat", id=chat)[0], 404)
+    def test_documents_reach_the_model(self):
+        z = io.BytesIO()
+        with zipfile.ZipFile(z, "w") as f: f.writestr("word/document.xml", "<w:p><w:t>The reactor code word is</w:t></w:p><w:p><w:t>marmalade &amp; toast.</w:t></w:p>")
+        self.assertEqual(self.req("PUT", "/api/file", z.getvalue(), project="Home", path="docs/plan.docx")[0], 200)
+        self.req("PUT", "/api/file", "Bananas are yellow.\n" * 200, project="Home", path="fruit.txt")
+        ev = self.send("What is the code word for the reactor?")
+        self.assertEqual([d["files"][0] for t, d in ev if t == "sources"], ["docs/plan.docx:1"])
+        self.assertIn("marmalade & toast.", Engine.seen[0]["messages"][-1]["content"])
+        self.send("Summarise fruit.txt please")
+        self.assertIn("[fruit.txt]", Engine.seen[1]["messages"][-1]["content"])
+        self.assertEqual({t["function"]["name"] for t in Engine.seen[0]["tools"]}, {"list_files", "search_files", "read_file"})
+        for p in ("docs/plan.docx", "fruit.txt"): self.req("DELETE", "/api/file", project="Home", path=p)
+    @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
+    def test_pdf(self):
+        text = b"BT /F1 24 Tf 72 700 Td (Quarterly marzipan report) Tj ET"
+        objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>", b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+                b"<</Length %d>>stream\n%s\nendstream" % (len(text), text), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+        pdf, off = b"%PDF-1.4\n", []
+        for i, o in enumerate(objs, 1): off.append(len(pdf)); pdf += b"%d 0 obj%s endobj\n" % (i, o)
+        x = len(pdf); pdf += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % o for o in off) + b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % x
+        self.req("PUT", "/api/file", pdf, project="Home", path="q.pdf")
+        self.assertIn(b"Quarterly marzipan report", self.req("GET", "/api/file", project="Home", path="q.pdf")[1])
+        self.req("DELETE", "/api/file", project="Home", path="q.pdf")
+    def test_stop_and_busy(self):
+        Engine.slow = True
+        res = {}
+        t = threading.Thread(target=lambda: res.update(ev=self.send("long", stop_after=12))); t0 = time.time(); t.start(); time.sleep(0.3)
+        busy = [c["id"] for c in self.req("GET", "/api/chats")[1] if c.get("state")]
+        self.assertEqual(len(busy), 1); self.assertEqual(self.send("second", chat=busy[0])[0], 409)
+        self.assertEqual(self.req("DELETE", "/api/chat", id=busy[0])[0], 409)
+        t.join()
+        self.assertLess(time.time() - t0, 6)
+        self.assertEqual(res["ev"][-1][0], "done")
+
+class TestAgent(Server):
+    def test_edit_needs_permission(self):
+        f = self.home / "a.py"; f.write_text("x = 1\ny = 2\n"); f.chmod(0o755)
+        edit = [("edit_file", {"path": "a.py", "old": "x = 1", "new": "x = 5"})]
+        Engine.script = [edit, "ok"]
+        ev = self.send("change x", allow=False, mode="code")
+        self.assertEqual(f.read_text(), "x = 1\ny = 2\n")
+        self.assertIn("refused", Engine.seen[1]["messages"][-1]["content"])
+        Engine.script = [edit, "done"]
+        self.send("change x", allow=True, mode="code")
+        self.assertEqual((f.read_text(), f.stat().st_mode & 0o777), ("x = 5\ny = 2\n", 0o755))
+        Engine.script = [[("edit_file", {"path": "a.py", "old": "y = 2", "new": "y = 3"})], "done"]
+        ev = self.send("change y", mode="code", auto_edit=True)
+        self.assertNotIn("approve", [t for t, _ in ev]); self.assertIn("y = 3", f.read_text())
+    def test_commands_and_parallel_calls(self):
+        Engine.script = [[("write_file", {"path": "src/new.txt", "content": "héllo\n"}), ("run_command", {"command": "cat src/new.txt; pwd; exit 3"})], "done"]
+        self.send("go", allow=True, mode="code")
+        out = Engine.seen[1]["messages"][-1]["content"]
+        self.assertIn("Exit code 3.\nhéllo", out); self.assertIn("projects/Home", out)
+        Engine.script = [[("run_command", {"command": "sleep 60 & echo started"})], "done"]
+        t = time.time(); self.send("bg", allow=True, mode="code"); self.assertLess(time.time() - t, 5)
+        self.assertIn("started", Engine.seen[-1]["messages"][-1]["content"])
+        Engine.script = [[("run_command", {"command": "touch no"})], "ok"]
+        self.send("x", allow=False, mode="code", auto_edit=True); self.assertFalse((self.home / "no").exists())
+    def test_bad_calls_do_no_harm(self):
+        secret = Path(self.dir, "secret.txt"); secret.write_text("s3cret")
+        (self.home / "link").symlink_to(self.dir); (self.home / "twice.txt").write_text("a a")
+        calls = [("read_file", {"path": "../../../secret.txt"}), ("read_file", {"path": "link/secret.txt"}), ("read_file", {"path": str(secret)}), ("write_file", {"path": "link/evil", "content": "x"}),
+                 ("edit_file", {"path": "twice.txt", "old": "a", "new": "b"}), ("read_file", "{broken"), ("nonsense", {}), ("write_file", {"path": "twice.txt"})]
+        Engine.script = [calls, "ok"]
+        self.send("x", allow=True, mode="code")
+        got = [m["content"] for m in Engine.seen[1]["messages"] if m["role"] == "tool"]
+        self.assertEqual(len(got), 8); self.assertTrue(all(g.startswith("Error") for g in got), got)
+        self.assertFalse(Path(self.dir, "evil").exists()); self.assertEqual((self.home / "twice.txt").read_text(), "a a")
+        (self.home / "link").unlink()
+    def test_chat_mode_cannot_change_things(self):
+        (self.home / "k.txt").write_text("keep")
+        Engine.script = [[("write_file", {"path": "k.txt", "content": "gone"}), ("run_command", {"command": "rm k.txt"})], "ok"]
+        self.send("hello", allow=True)
+        self.assertEqual((self.home / "k.txt").read_text(), "keep")
+    def test_repeating_itself_is_caught(self):
+        (self.home / "n.txt").write_text("")
+        go = [("run_command", {"command": "echo x >> n.txt"})]
+        Engine.script = [go] * 20
+        ev = self.send("go", allow=True, mode="code")
+        self.assertEqual((self.home / "n.txt").read_text(), "x\n"); self.assertIn("repeating", [d["text"] for t, d in ev if t == "error"][0]); self.assertEqual(len(Engine.seen), 5)
+        read, edit = [("read_file", {"path": "n.txt"})], [("write_file", {"path": "n.txt", "content": "y"})]
+        test = [("run_command", {"command": "cat n.txt"})]
+        Engine.script = [read, test, edit, test, read, "ok"]; Engine.seen = []
+        self.send("go", allow=True, mode="code")
+        self.assertFalse([m for m in Engine.seen[-1]["messages"] if "Not run" in m["content"]])
+    def test_empty_replies(self):
+        Engine.script = ["THINK ONLY", "Here."]
+        ev = self.send("go", mode="code", think="short")
+        self.assertEqual("".join(d["text"] for t, d in ev if t == "text"), "Here.")
+        self.assertEqual([r["messages"][-1]["content"] for r in Engine.seen], ["<think>", "<think></think>"])
+        Engine.script = ["THINK ONLY"] * 9
+        self.assertIn("empty", [d["text"] for t, d in self.send("go") if t == "error"][0])
+    def test_thinking_effort(self):
+        for think, word in (("short", "low"), ("long", "high")):
+            Engine.script, Engine.seen = [[("list_files", {})], "ok"], []
+            self.send("go", mode="code", think=think)
+            for r in Engine.seen:
+                self.assertEqual(r["messages"][0], {"role": "system", "content": f"Reasoning effort is set to {word}."}); self.assertEqual(r["messages"][1]["role"], "system")
+                self.assertEqual(r["messages"][-1], {"role": "assistant", "content": "<think>"}); self.assertTrue(r["continue_final_message"])
+        Engine.seen = []; self.send("go")
+        self.assertFalse(Engine.seen[0]["chat_template_kwargs"]["enable_thinking"]); self.assertNotIn("Reasoning effort", json.dumps(Engine.seen))
+    def test_long_file_is_paged(self):
+        (self.home / "big.txt").write_text("".join(f"line {i} é\n" for i in range(1, 3000)))
+        Engine.script = [[("read_file", {"path": "big.txt"}), ("read_file", {"path": "big.txt", "start": 2990})], "ok"]
+        self.send("read", mode="code")
+        a, b = [m["content"] for m in Engine.seen[1]["messages"] if m["role"] == "tool"]
+        self.assertIn("read again with start=", a); self.assertLess(len(a), 7500); self.assertTrue(b.startswith("2990\tline 2990 é"))
+
+def dense(request): return sum(len(m["content"] if isinstance(m["content"], str) else json.dumps(m["content"])) + len(json.dumps(m.get("tool_calls", ""))) for m in request["messages"]) # one token a byte: worse than any guess
+
+class TestCompact(Server):
+    """A chat that reaches the end of the context is summed up, not cut off or refused."""
+    def summaries(self): return [r for r in Engine.seen if "write a summary that will replace everything above" in str(r["messages"][-1]["content"])]
+    def test_long_chat_is_summed_up(self):
+        chat, note = "", "SUMMARY: the user counts and likes marmalade."
+        Engine.script = ["ok"] * 2 + [note, "fine"]
+        for i in range(3):
+            ev = self.send(f"{i} " + "x" * 30000, chat=chat); chat = ev[0][1]["id"]
+        self.assertEqual([k for k, d in ev if k in ("compacting", "compacted")], ["compacting", "compacted"]); self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "fine")
+        self.assertEqual(len(self.summaries()), 1); self.assertEqual(self.summaries()[0]["tools"] if "tools" in self.summaries()[0] else None, Engine.seen[0].get("tools"))
+        self.assertEqual(self.summaries()[0]["messages"][:-1], Engine.seen[1]["messages"] + [{"role": "assistant", "content": "ok"}]) # the same start, so the engine need not read it again
+        last = Engine.seen[-1]["messages"]
+        self.assertEqual([m["role"] for m in last], ["system", "user"]); self.assertIn(note, last[0]["content"]); self.assertTrue(last[1]["content"].startswith("2 "))
+        saved = self.req("GET", "/api/chat", id=chat)[1]["messages"]
+        self.assertEqual(len(saved), 6); self.assertTrue(saved[0]["content"].startswith("0 ")); self.assertEqual(saved[4]["summary"], note)
+        Engine.script = ["yes"]; self.send("more", chat=chat); last = Engine.seen[-1]["messages"]
+        self.assertIn(note, last[0]["content"]); self.assertEqual([m["content"][:4] for m in last[1:]], ["2 xx", "fine", "more"])
+    def test_the_engines_own_count_decides(self):
+        Engine.count = lambda r: 100 * len(r["messages"]); Engine.ctx = 1048576
+        ev = self.send("y" * 200000); chat = ev[0][1]["id"]
+        self.assertEqual([d for k, d in ev if k == "context"], [{"used": 205, "of": 1048576}]); self.assertNotIn("compacting", [k for k, d in ev])
+        self.assertNotIn("compacting", [k for k, d in self.send("z" * 200000, chat=chat)])
+    def test_wrong_guess_recovers(self):
+        Engine.count, chat = dense, ""
+        for i in range(12):
+            ev = self.send(f"{i} " + "7" * 6000, chat=chat); chat = ev[0][1]["id"]
+            self.assertNotIn("error", [k for k, d in ev], ev); self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "ok")
+        self.assertTrue(self.summaries())
+    def test_smaller_context_than_before(self):
+        chat = ""; Engine.ctx = 1048576; Engine.count = dense
+        for i in range(10): chat = self.send(f"{i} " + "w " * 10000, chat=chat)[0][1]["id"]
+        Engine.ctx, Engine.seen = 32768, []
+        ev = self.send("and now?", chat=chat)
+        self.assertNotIn("error", [k for k, d in ev], ev); self.assertGreater(len(self.summaries()), 1); self.assertEqual(Engine.seen[-1]["messages"][-1]["content"], "and now?")
+    def test_in_the_middle_of_a_task(self):
+        (self.home / "big.txt").write_text("".join(f"line {i} of a long file\n" for i in range(9000)))
+        Engine.count = dense; step = [0]
+        def play(r):
+            if "write a summary" in str(r["messages"][-1]["content"]): Engine.script = ["Read some of big.txt."]
+            elif step[0] < 12: Engine.script = [[("read_file", {"path": "big.txt", "start": 1 + 200 * step[0]})]]; step[0] += 1
+            else: Engine.script = ["All read."]
+            return dense(r)
+        Engine.count = play
+        ev = self.send("Read all of the big file", mode="code")
+        self.assertNotIn("error", [k for k, d in ev], ev[-3:]); self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "All read."); self.assertTrue(self.summaries())
+        for r in Engine.seen: # every result follows its call, and the question is never lost
+            m = [x for x in r["messages"] if x["role"] != "system"]
+            self.assertEqual(m[0]["role"], "user"); self.assertIn("Read all of the big file", m[0]["content"])
+            for a, b in zip(m, m[1:]): self.assertTrue(b["role"] != "tool" or a.get("tool_calls") or a["role"] == "tool")
+    def test_too_long_to_read_at_all(self):
+        ev = self.send("q" * 300000)
+        self.assertIn("longer than Fred can read", [d for k, d in ev if k == "error"][0]["text"])
+    def test_useless_summary_does_not_end_the_chat(self):
+        Engine.script = ["ok", "ok", "", "", " ", "", "still here"]; chat = ""
+        for i in range(3): ev = self.send(f"{i} " + "x" * 30000, chat=chat); chat = ev[0][1]["id"]
+        self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "still here"); self.assertIn("could not be summed up", Engine.seen[-1]["messages"][0]["content"])
+
+class TestImport(Server):
+    """Chats from other assistants. The browser reads the export (ui/import.js); the server keeps the chats."""
+    chat = {"id": "00000000000000aa", "title": "Old chat", "source": "ChatGPT", "updated": 1700000000.5, "project": "Home", "messages": [
+        {"role": "user", "content": "My boat is called Heron.", "display": "Boat"}, {"role": "tool", "content": "x"}, {"role": "assistant", "content": "Nice.", "thinking": "hm", "tokens": 5, "summary": "x"}, {"role": "assistant", "content": ""}]}
+    def put(self, **change): return self.req("POST", "/api/import", {**self.chat, **change})
+    def test_import_and_go_on(self):
+        self.assertEqual(self.put()[0], 200); self.assertEqual(self.put()[0], 409)
+        c = self.req("GET", "/api/chat", id=self.chat["id"])[1]
+        self.assertEqual(c["messages"], [{"role": "user", "content": "My boat is called Heron.", "display": "Boat"}, {"role": "assistant", "content": "Nice.", "thinking": "hm"}])
+        self.assertEqual((c["title"], c["source"], c["updated"]), ("Old chat", "ChatGPT", "1700000000")); self.assertGreater(c["used"], 1500)
+        Engine.script = ["Heron."]; self.send("What is my boat called?", chat=self.chat["id"])
+        self.assertEqual([m["content"] for m in Engine.seen[-1]["messages"][1:]], ["My boat is called Heron.", "Nice.", "What is my boat called?"])
+    def test_refuses_what_is_not_a_chat(self):
+        for change in ({"id": "../../etc/x"}, {"id": ""}, {"messages": []}, {"messages": "x"}, {"messages": [{"role": "assistant", "content": "a"}]}, {"messages": [{"role": "user", "content": {"a": 1}}]}):
+            self.assertEqual(self.put(**{"id": "00000000000000bb", **change})[0], 400, change)
+        self.assertEqual(self.put(id="00000000000000bb", project="Nope")[0], 404)
+        self.assertEqual(self.req("POST", "/api/import", self.chat, headers={})[0], 403)
+    def test_a_long_import_is_summed_up(self):
+        big = [{"role": r, "content": f"{i} " + "word " * 1500} for i in range(12) for r in ("user", "assistant")]
+        self.put(id="00000000000000cc", messages=big); Engine.script = []; Engine.count = dense; Engine.ctx = 32768
+        ev = self.send("Go on", chat="00000000000000cc")
+        self.assertNotIn("error", [k for k, d in ev]); self.assertIn("compacted", [k for k, d in ev])
+    def test_list_follows_changes(self):
+        ids = [f"{i:016x}" for i in range(1, 60)]
+        for i, x in enumerate(ids): self.put(id=x, title=f"t{i}", updated=1000 + i)
+        mine = lambda: [c["title"] for c in self.req("GET", "/api/chats")[1] if c["id"] in ids]
+        self.assertEqual(mine(), [f"t{i}" for i in range(58, -1, -1)]); self.assertEqual(mine()[0], "t58")
+        self.req("DELETE", "/api/chat", id=ids[58]); self.send("hello", chat=ids[3]); Path(self.dir, f"d/chats/{ids[4]}.json").write_text("{ broken"); Path(self.dir, "d/chats/.x").write_text("")
+        self.assertEqual(mine(), ["t3"] + [f"t{i}" for i in range(57, -1, -1) if i not in (3, 4)])
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_formats(self):
+        d = Path(self.dir); talk = lambda n, t: {"title": n, "id": n, "updated_at": t, "messages": [{"role": "user", "content": n + "?"}, {"role": "assistant", "content": "é" * 5000}]}
+        with zipfile.ZipFile(d / "packed.zip", "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("conversations-000.json", json.dumps([talk("One", 1)])); z.writestr("conversations-001.json", json.dumps([talk("Two", 2)])); z.writestr("user.json", '{"id":1}'); z.writestr("chat.html", "<p>no</p>"); z.writestr("__MACOSX/._x.json", "no")
+        with zipfile.ZipFile(d / "stored.zip", "w") as z:
+            for n in ("One", "Two"):
+                with z.open(zipfile.ZipInfo(f"a/{n}.json"), "w", force_zip64=True) as f: f.write(json.dumps(talk(n, 1 if n == "One" else 2)).encode())
+        (d / "broken.zip").write_bytes((d / "packed.zip").read_bytes()[:900])
+        r = subprocess.run(["node", ROOT / "tests/import_test.js", d / "packed.zip", d / "stored.zip", d / "broken.zip"], capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.returncode, r.stdout + r.stderr), (0, ""))
+
+class TestContext(Server):
+    """How long the context window is can be chosen while Fred runs."""
+    def size(self, n): return self.req("POST", "/api/settings", {"context": n})[0]
+    def tearDown(self): self.size(0)
+    def test_choose(self):
+        Engine.ctx = 1048576; now = lambda: [self.req("GET", "/api/status")[1][k] for k in ("context", "context_most")]
+        self.assertEqual(now(), [1048576, 1048576])
+        for n, want in ((131072, 131072), (100, 8192), (99999999, 1048576), (50000, 50000)): self.assertEqual(self.size(n), 200); self.assertEqual(now(), [want, 1048576])
+        self.assertEqual(json.loads(Path(self.dir, "d/settings.json").read_text()), {"context": 50000})
+        Engine.ctx = 32768; self.assertEqual(now(), [32768, 32768]) # never more than the engine has
+        self.assertEqual(self.size("x"), 400); self.assertEqual(self.size(None), 400); self.assertEqual(self.size(0), 200)
+        Path(self.dir, "d/settings.json").unlink()
+    def test_shorter_sums_up_in_one_go(self):
+        Engine.ctx = 1048576; Engine.count = dense; chat = ""
+        for i in range(10): chat = self.send(f"{i} " + "w " * 10000, chat=chat)[0][1]["id"]
+        self.size(32768); Engine.seen = []; ev = self.send("and now?", chat=chat)
+        self.assertNotIn("error", [k for k, d in ev], ev); self.assertEqual([d["of"] for k, d in ev if k == "context"], [32768])
+        self.assertEqual(len(Engine.seen), 2) # the engine still knew all of it: one summary, one reply
+        self.assertLess(dense(Engine.seen[-1]), 32768); self.assertEqual(Engine.seen[-1]["messages"][-1]["content"], "and now?")
+    def test_what_was_read_is_not_changed(self):
+        Engine.ctx = 1048576; Engine.count = lambda r: dense(r) // 4
+        chat = self.send("w " * 11000)[0][1]["id"]; read = Engine.seen[-1]["messages"]
+        self.size(8192); Engine.seen = []; self.send("and now?", chat=chat)
+        self.assertEqual(Engine.seen[0]["messages"][:len(read)], read) # so the engine can go on from there
+
+class TestTasks(Server):
+    """Tasks go on in the background while other chats are open."""
+    def setUp(self): super().setUp(); self.streams = []
+    def tearDown(self):
+        Engine.slow = False; self.req("POST", "/api/stop", {})
+        for c in self.streams: c.close()
+        self.until(lambda: not self.states())
+    def until(self, f):
+        for _ in range(200):
+            x = f()
+            if x: return x
+            time.sleep(0.03)
+        self.fail("waited too long")
+    def start(self, text, leave=True, **kw):
+        """Sends a message and reads only the first event."""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("POST", "/api/send", json.dumps({"text": text, "project": "Home", **kw}), {"X-Fred": "1"})
+        d = json.loads(c.getresponse().readline()[6:])["data"]
+        if leave: c.close()
+        else: self.streams.append(c)
+        return d
+    def join(self, run):
+        status, b, _ = self.req("GET", "/api/run", raw=True, id=run); self.assertEqual(status, 200, b)
+        return [(e["type"], e["data"]) for e in (json.loads(l[6:]) for l in b.decode().split("\n") if l.startswith("data: "))]
+    def states(self): return {c["id"]: c["state"] for c in self.req("GET", "/api/chats")[1] if c.get("state")}
+    def test_goes_on_when_the_page_leaves(self):
+        Engine.slow = True; a = self.start("count"); self.assertEqual(self.states(), {a["id"]: "working"})
+        c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual((c["messages"], c["run"]), ([], a["run"])) # the rest comes from the task
+        self.until(lambda: "text" in [k for k, d in self.peek(a["run"])]); Engine.slow = False; ev = self.join(a["run"]); kinds = [k for k, d in ev]
+        self.assertEqual(kinds[:2], ["chat", "user"]); self.assertEqual(ev[1][1], {"text": "count", "pictures": []}); self.assertIn("live", kinds); self.assertEqual(kinds[-1], "done")
+        self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "word " * 200 + "ok")
+        self.assertEqual("".join(d["text"] for k, d in self.join(a["run"]) if k == "text"), "word " * 200 + "ok") # again, after the end
+        c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual([m["content"] for m in c["messages"]], ["count", "word " * 200 + "ok"]); self.assertNotIn("run", c)
+        self.assertEqual(self.req("GET", "/api/run", id="0" * 16)[0], 404)
+    def test_a_question_waits_its_turn(self):
+        Engine.slow = True; a = self.start("long one"); self.until(lambda: Engine.seen); b = self.start("short one")
+        self.until(lambda: self.states() == {a["id"]: "working", b["id"]: "waiting"})
+        self.req("POST", "/api/stop", {"run": a["run"]}); Engine.slow = False # stops only that one
+        ev = self.join(b["run"]); self.assertEqual([(k, d.get("title")) for k, d in ev if k in ("queued", "go")], [("queued", "long one"), ("go", None)])
+        self.assertEqual([d["text"] for k, d in ev if k == "text"], ["ok"]); self.until(lambda: not self.states())
+        self.assertLess(len(self.req("GET", "/api/chat", id=a["id"])[1]["messages"][1]["content"]), 900)
+    def test_stopped_while_waiting(self):
+        Engine.slow = True; a = self.start("long one"); self.until(lambda: Engine.seen); b = self.start("never mind"); self.until(lambda: b["id"] in self.states())
+        self.req("POST", "/api/stop", {"run": b["run"]}); self.until(lambda: b["id"] not in self.states())
+        self.assertEqual(self.states(), {a["id"]: "working"}); self.assertEqual(len(Engine.seen), 1)
+        self.assertEqual(self.req("GET", "/api/chat", id=b["id"])[1]["messages"], [{"role": "user", "content": "never mind"}])
+    def test_questions_do_not_block_other_chats(self):
+        def play(r): # answers by chat, as two run at once
+            text = str(r["messages"][1]["content"])
+            Engine.script = ["fine"] if r["messages"][-1]["role"] == "tool" or text == "hello" else [[("write_file", {"path": text + ".txt", "content": text})]]
+            return 0
+        Engine.count = play
+        one, two = self.start("one", mode="code"), self.start("two", mode="code")
+        self.until(lambda: self.states() == {one["id"]: "asking", two["id"]: "asking"})
+        self.assertEqual("".join(d["text"] for k, d in self.send("hello") if k == "text"), "fine")
+        ask = {x["id"]: [d for k, d in self.peek(x["run"]) if k == "approve"][0] for x in (one, two)}
+        self.assertEqual(ask[one["id"]]["args"]["path"], "one.txt")
+        self.assertEqual(self.req("POST", "/api/approve", {"id": ask[two["id"]]["id"], "allow": True})[0], 200)
+        self.assertEqual(self.req("POST", "/api/approve", {"id": ask[two["id"]]["id"], "allow": True})[0], 409)
+        self.until(lambda: self.states() == {one["id"]: "asking"}); self.assertEqual((self.home / "two.txt").read_text(), "two"); self.assertFalse((self.home / "one.txt").exists())
+        self.assertEqual(self.req("POST", "/api/approve", {"id": ask[one["id"]]["id"], "allow": False})[0], 200)
+        ev = self.join(one["run"]); self.assertLess([k for k, d in ev].index("approve"), [k for k, d in ev].index("answered")); self.assertFalse((self.home / "one.txt").exists())
+    def peek(self, run):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30); c.request("GET", "/api/run?id=" + run); r = c.getresponse(); out = []
+        for line in r:
+            if line.startswith(b"data: "):
+                e = json.loads(line[6:])
+                if e["type"] == "live": break
+                out.append((e["type"], e["data"]))
+        c.close(); return out
+    def test_a_question_comes_between_the_steps_of_a_task(self):
+        (self.home / "n.txt").write_text("n\n" * 5000); order = []
+        def play(r):
+            first = r["messages"][1]["content"]; order.append(first); n = order.count("task")
+            if first == "task" and n == 2 and not self.streams: self.start("quick", leave=False); self.until(lambda: "waiting" in self.states().values())
+            Engine.script = [[("read_file", {"path": "n.txt", "start": n * 10})]] if first == "task" and n < 5 else ["done"]
+            return 0
+        Engine.count = play; a = self.start("task", mode="code"); self.join(a["run"])
+        self.assertEqual(order, ["task", "task", "quick", "task", "task", "task"])
+    def test_coding_tasks_take_turns(self):
+        order = []
+        def play(r):
+            first = r["messages"][1]["content"]; order.append(first); n = order.count(first); time.sleep(0.05)
+            Engine.script = [[("list_files", {"folder": "x" * n})]] if n < 3 else ["done"]
+            return 0
+        Engine.count = play; runs = [self.start(t, mode="code") for t in ("one", "two", "three")]
+        for r in runs: self.join(r["run"])
+        self.assertEqual(order, ["one"] * 3 + ["two"] * 3 + ["three"] * 3)
+    def test_steps_are_saved_as_they_come(self):
+        (self.home / "s.txt").write_text("s"); step = []
+        def play(r):
+            step.append(1)
+            if len(step) == 2: step.append(json.loads(Path(self.dir, f"d/chats/{chat[0]}.json").read_text()))
+            Engine.script = [[("read_file", {"path": "s.txt"})]] if len(step) == 1 else ["done"]
+            return 0
+        chat = [self.start("first")["id"]]; self.until(lambda: not self.states()); Engine.count = play
+        self.join(self.start("read s.txt", chat=chat[0], mode="code")["run"])
+        self.assertEqual([m["role"] for m in step[2]["messages"]], ["user", "assistant", "user", "assistant", "tool"])
+
+class TestVision(Server):
+    def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
+    def errors(self, ev): return [d["text"] for t, d in ev if t == "error"]
+    def test_attached_picture_reaches_the_engine_and_is_remembered(self):
+        for n in range(4): # every length of padding
+            data = PNG + b"x" * n; self.put("pictures/a.png", data)
+            ev = self.send("What is this?", pictures=["pictures/a.png"])
+            url = seen_pictures(Engine.seen[-1])[0]; self.assertTrue(url.startswith("data:image/png;base64,")); self.assertEqual(base64.b64decode(url.split(",")[1], validate=True), data)
+        self.send("And now?", chat=ev[0][1]["id"])
+        self.assertEqual(len(seen_pictures(Engine.seen[-1])), 1); self.assertIn("What is this?", json.dumps(Engine.seen[-1]))
+        saved = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]; self.assertEqual(saved["messages"][0]["images"], ["pictures/a.png"]); self.assertNotIn("base64", json.dumps(saved))
+        (self.home / "pictures/a.png").unlink(); self.send("Still there?", chat=ev[0][1]["id"])
+        self.assertFalse(seen_pictures(Engine.seen[-1])); self.assertIn("no longer in the project", json.dumps(Engine.seen[-1]))
+    def test_only_the_newest_four_are_sent(self):
+        chat = ""
+        for i in range(6): self.put(f"p{i}.png", PNG + bytes([i])); chat = self.send(f"look {i}", pictures=[f"p{i}.png"], chat=chat)[0][1]["id"]
+        got = [base64.b64decode(u.split(",")[1])[-1] for u in seen_pictures(Engine.seen[-1])]; self.assertEqual(got, [2, 3, 4, 5]); self.assertIn("shown earlier", json.dumps(Engine.seen[-1]))
+        self.assertIn("limit", self.errors(self.send("all", pictures=[f"p{i}.png" for i in range(5)]))[0])
+    def test_fred_opens_pictures_himself(self):
+        self.put("board.jpg", b"\xff\xd8\xff\xe0" + b"j" * 50)
+        for mode in "chat", "code":
+            Engine.script, Engine.seen = [[("read_file", {"path": "board.jpg"})], "ok"], []
+            self.send("check it", mode=mode)
+            tool = [m for m in Engine.seen[1]["messages"] if m["role"] == "tool"][0]; self.assertEqual(tool["content"][0]["type"], "image_url"); self.assertIn("tool_call_id", tool)
+        Engine.seen = []; self.send("What is in board.jpg?"); self.assertEqual(len(seen_pictures(Engine.seen[0])), 1)
+    def test_bad_pictures(self):
+        self.put("fake.png", b"not a picture"); self.put("big.png", PNG + bytes(12 << 20))
+        for path, why in (("fake.png", "not a PNG"), ("big.png", "12 MB"), ("none.png", "no such file"), ("../../../etc/passwd", "outside"), (7, "outside")):
+            self.assertIn(why, self.errors(self.send("look", pictures=[path]))[0], path)
+        self.assertFalse(Engine.seen)
+        Engine.script = [[("read_file", {"path": "fake.png"})], "ok"]; self.send("x", mode="code"); self.assertIn("Error", json.dumps(Engine.seen[-1]))
+    def test_picture_the_engine_refuses_does_not_spoil_the_chat(self):
+        self.put("odd.png"); Engine.script = ["REFUSE", "fine"]
+        ev = self.send("look", pictures=["odd.png"]); self.assertIn("stbi", self.errors(ev)[0])
+        ev = self.send("never mind", chat=ev[0][1]["id"]); self.assertFalse(self.errors(ev)); self.assertFalse(seen_pictures(Engine.seen[-1]))
+    def test_without_vision(self):
+        self.put("a.png"); chat = self.send("look", pictures=["a.png"])[0][1]["id"]; self.assertTrue(self.req("GET", "/api/status")[1]["vision"])
+        Engine.vision = False; self.assertFalse(self.req("GET", "/api/status")[1]["vision"])
+        self.assertIn("without vision", self.errors(self.send("look", pictures=["a.png"]))[0])
+        self.send("go on", chat=chat); self.assertFalse(seen_pictures(Engine.seen[-1]))
+        Engine.script = [[("read_file", {"path": "a.png"})], "ok"]; self.send("x", mode="code"); self.assertIn("set up without vision", json.dumps(Engine.seen[-1]))
+    def test_pictures_can_be_viewed(self):
+        self.put("a.png"); st, b, r = self.req("GET", "/api/file", raw=True, project="Home", path="a.png"); self.assertEqual((st, b, r.getheader("Content-Type")), (200, PNG, "image/png"))
+        self.put("evil.png", b"<html><script>1</script>"); self.assertTrue(self.req("GET", "/api/file", raw=True, project="Home", path="evil.png")[2].getheader("Content-Type").startswith("text/plain"))
+
+class TestSafety(Server):
+    def test_other_sites_are_refused(self):
+        self.assertEqual(self.req("GET", "/api/chats", headers={"Host": "evil.example"})[0], 403)
+        self.assertEqual(self.req("POST", "/api/stop", "{}", headers={})[0], 403)
+        self.assertEqual(self.req("GET", "/", raw=True)[0], 200)
+    def test_paths_and_names(self):
+        for p in ("../x", "/etc/passwd", "a/../../x", "", "."): self.assertEqual(self.req("PUT", "/api/file", "x", project="Home", path=p)[0], 400, p)
+        self.assertEqual(self.req("GET", "/api/files", project="../..")[0], 404)
+        self.assertEqual(self.req("POST", "/api/projects", {"name": "../up"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/projects", {"name": "My app"})[0], 200)
+        self.assertEqual(self.req("POST", "/api/projects", {"name": "My app"})[0], 409)
+        self.assertEqual(self.req("GET", "/api/chat", id="../../../../etc/passwd")[0], 404)
+    def test_odd_requests(self):
+        for raw in (b"GARBAGE\r\n\r\n", b"POST /api/send HTTP/1.1\r\nHost: localhost\r\nX-Fred: 1\r\nContent-Length: -5\r\n\r\n", b"GET / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 999999999999\r\n\r\n",
+                    b"POST /api/send HTTP/1.1\r\nHost: localhost\r\nX-Fred: 1\r\nContent-Length: 9\r\n\r\n[[[[[[[[["):
+            with socket.create_connection(("127.0.0.1", self.port), 5) as s: s.sendall(raw); self.assertRegex(s.recv(100), rb"HTTP/1.1 4\d\d")
+        self.assertEqual(self.req("POST", "/api/send", "[" * 100000)[0], 400)
+        self.assertEqual(self.req("GET", "/api/status")[1], {"engine": True, "vision": True, "model": "test-model", "context": 32768, "context_most": 32768, "compact_at": 27172})
+    def test_speak(self):
+        s, b, r = self.req("POST", "/api/speak", {"text": "# Hi\n```\nsecret code\n```\nDone."}, raw=True)
+        w = wave.open(io.BytesIO(b)); self.assertEqual((s, w.getframerate(), w.getnchannels()), (200, 22050, 1)); self.assertLess(w.getnframes() / 22050, 2.5)
+
+class TestNetwork(Server):
+    extra = ["--host", "0.0.0.0"]
+    def test_key_is_required(self):
+        self.assertIn("?key=" + "k" * 20, self.banner)
+        self.assertEqual(self.req("GET", "/api/chats")[0], 401); self.assertEqual(self.req("GET", "/", key="wrong")[0], 401)
+        s, _, r = self.req("GET", "/", raw=True, key="k" * 20)
+        self.assertEqual(s, 302)
+        self.assertEqual(self.req("GET", "/api/chats", headers={"Cookie": r.getheader("Set-Cookie").split(";")[0]})[0], 200)
+
+class TestVoice(unittest.TestCase):
+    def ph(self, t, *a): return " ".join(subprocess.run([SAY, "-P", *a, "--", t], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True).stdout.split())
+    def wav(self, *a):
+        w = wave.open(io.BytesIO(subprocess.run([SAY, "-o", "-", *a], stdin=subprocess.DEVNULL, capture_output=True, check=True).stdout)); n = w.getnframes()
+        return struct.unpack(f"<{n}h", w.readframes(n))
+    def test_reads_text_properly(self):
+        plain = lambda p: "".join(c for c in p.lower() if not c.isdigit())
+        for a, b in {"1,234": "one thousand two hundred thirty four", "$5.20": "five dollars and twenty cents", "1984": "nineteen eighty four", "3rd": "third", "7:05": "seven o five", "v 2.4": "v two point four",
+                     "main.c": "main dot c", "a == b": "a equals equals b", "Dr. Smith": "doctor smith", "50%": "fifty percent", "“it’s”": "it's", "-5": "minus five"}.items(): self.assertEqual(plain(self.ph(a)), plain(self.ph(b)), a)
+        self.assertEqual(plain(self.ph("parseUserID")), plain(self.ph("parse user I D"))); self.assertIn("F R EH1 D", self.ph("Fred"))
+    def test_sound(self):
+        s = self.wav("Hello, I am Fred.")
+        self.assertTrue(1 < len(s) / 22050 < 3, len(s)); self.assertTrue(12000 < max(map(abs, s)) < 32767); self.assertLess(abs(sum(s) / len(s)), 200)
+        self.assertEqual(s, self.wav("Hello, I am Fred.")); self.assertLess(len(self.wav("-r", "300", "Hello, I am Fred.")), len(s) * 0.75)
+    def test_any_input_is_safe(self):
+        for t in ("", " ", "...", "\xff\xfe", "é" * 50, "x" * 5000, "🙂🙂", "```\nunclosed", "9" * 400, "'''", "a'", "$", "1.", "--", "-", "B" * 200): self.wav("-m", "--", t); self.wav("--", t)
+
+if __name__ == "__main__": unittest.main()

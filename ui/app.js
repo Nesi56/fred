@@ -1,0 +1,517 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const log = $("log"), hello = $("hello");
+let chat = "", busy = false, files = [];
+const LEAST = 8192; /* the shortest context, in tokens */
+
+async function api(path, opt = {}) {
+  let r;
+  try { r = await fetch(path, { ...opt, headers: { "X-Fred": "1" } }); }
+  catch { throw new Error("Fred is not running."); }
+  if (!r.ok) { let m = "Something went wrong."; try { m = (await r.json()).error || m; } catch { } throw new Error(m); }
+  return r;
+}
+const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
+const q = o => new URLSearchParams(o).toString();
+
+/* 131072 is 128K, as these sizes are usually written */
+const short = n => n >= LEAST && n % 1024 === 0 ? n >= 1048576 ? `${+(n / 1048576).toFixed(2)}M` : `${n / 1024}K` : n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : `${Math.round(n)}`;
+
+/* ---- settings kept in this browser ---- */
+const VOICE = { rate: 200, pitch: 100, inflection: 0.55 };
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem("fred." + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("fred." + k, JSON.stringify(v)); } catch { } } };
+const voice = { ...VOICE, ...store.get("voice", {}) };
+function showVoice() { for (const k in VOICE) { $(k).value = voice[k]; $(k).nextElementSibling.value = voice[k]; } }
+for (const k in VOICE) $(k).oninput = () => { voice[k] = +$(k).value; store.set("voice", voice); showVoice(); };
+showVoice();
+$("speak").checked = store.get("speak", false); $("speak").onchange = () => { store.set("speak", $("speak").checked); if (!$("speak").checked) speaker.stop(); };
+$("think").value = store.get("effort", ""); $("think").onchange = () => store.set("effort", $("think").value);
+
+/* ---- Fred's face: a 16 by 16 grid; the mouth follows the sound ---- */
+const face = $("face").getContext("2d");
+function drawFace(open = 0, blink = false) {
+  const css = getComputedStyle(document.documentElement), ink = css.getPropertyValue("--ink"), paper = css.getPropertyValue("--paper"), s = 6;
+  const box = (x, y, w, h, c) => { face.fillStyle = c; face.fillRect(x * s, y * s, w * s, h * s); };
+  face.clearRect(0, 0, 96, 96);
+  box(1, 0, 14, 16, ink); box(0, 1, 16, 14, ink); box(2, 2, 12, 12, paper);
+  if (blink) { box(4, 6, 2, 1, ink); box(10, 6, 2, 1, ink); } else { box(4, 4, 2, 3, ink); box(10, 4, 2, 3, ink); }
+  const h = Math.round(open * 3);
+  box(4, 10, 8, 1, ink);
+  if (h) { box(4, 11, 1, h, ink); box(11, 11, 1, h, ink); box(5, 10 + h, 6, 1, ink); }
+}
+drawFace();
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => { if (!speaker.source) { drawFace(0, true); setTimeout(() => speaker.source || drawFace(), 130); } }, 4200);
+
+/* ---- speech: sentences are spoken as soon as they are complete ---- */
+const speaker = {
+  ctx: null, queue: [], source: null, run: 0, buf: "", fence: false,
+  start() { this.stop(); this.ctx ??= new AudioContext(); this.ctx.resume(); },
+  stop() { this.run++; this.queue = []; this.buf = ""; this.fence = false; if (this.source) { this.source.onended = null; try { this.source.stop(); } catch { } } this.source = null; drawFace(); },
+  feed(t, end) {
+    this.buf += t;
+    for (;;) {
+      if (this.fence) {
+        const m = /(^|\n)[ \t]*```[^\n]*(\n|$)/.exec(this.buf);
+        if (!m || (!end && m[2] === "")) { if (end) this.buf = ""; return; }
+        this.buf = this.buf.slice(m.index + m[0].length); this.fence = false; continue;
+      }
+      const f = /(^|\n)[ \t]*```[^\n]*\n/.exec(this.buf);
+      const s = /(?<!(?:^|\n)[ \t]*\d{1,3})[.!?:][)"'*_]*\s|\n/.exec(this.buf);
+      if (f && (!s || f.index <= s.index + s[0].length)) { this.say(this.buf.slice(0, f.index)); this.buf = this.buf.slice(f.index + f[0].length); this.fence = true; continue; }
+      if (s) { const n = s.index + s[0].length; if (/^[ \t]*`{1,3}$/.test(this.buf.slice(0, n).trim())) return; this.say(this.buf.slice(0, n)); this.buf = this.buf.slice(n); continue; }
+      if (end) { this.say(this.buf); this.buf = ""; }
+      return;
+    }
+  },
+  say(text) {
+    if (!/[\p{L}\p{N}]/u.test(text)) return;
+    const run = this.run;
+    const wav = post("/api/speak", { text, ...voice }).then(r => r.arrayBuffer()).then(b => this.ctx.decodeAudioData(b));
+    wav.catch(() => { });
+    this.queue.push(wav);
+    if (this.queue.length === 1 && !this.source) this.next(run);
+  },
+  async next(run) {
+    if (run !== this.run) return;
+    if (!this.queue.length) { this.source = null; drawFace(); return; }
+    let b;
+    try { b = await this.queue[0]; } catch { if (run === this.run) { this.queue.shift(); this.next(run); } return; }
+    if (run !== this.run) return;
+    this.queue.shift();
+    const s = this.source = this.ctx.createBufferSource(), a = this.ctx.createAnalyser(), d = new Uint8Array(256);
+    a.fftSize = 256; s.buffer = b; s.connect(a); a.connect(this.ctx.destination);
+    s.onended = () => this.next(run);
+    s.start();
+    const move = () => { if (this.source !== s) return; a.getByteTimeDomainData(d); let p = 0; for (const v of d) p = Math.max(p, Math.abs(v - 128)); drawFace(Math.min(1, p / 60)); requestAnimationFrame(move); };
+    move();
+  },
+};
+
+/* ---- Markdown, built as elements so nothing in a reply can run ---- */
+function inline(parent, s) {
+  const re = /(`+)([\s\S]*?[^`])\1(?!`)|\*\*([^\n]+?)\*\*|\*([^\s*][^\n*]*?)\*|\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g;
+  let at = 0, m;
+  while ((m = re.exec(s))) {
+    parent.append(s.slice(at, m.index));
+    if (m[1]) parent.append(el("code", "", m[2]));
+    else if (m[3]) { const b = el("strong"); inline(b, m[3]); parent.append(b); }
+    else if (m[4]) { const i = el("em"); inline(i, m[4]); parent.append(i); }
+    else { const a = el("a", "", m[5]); a.href = m[6]; a.target = "_blank"; a.rel = "noreferrer"; parent.append(a); }
+    at = re.lastIndex;
+  }
+  parent.append(s.slice(at));
+}
+function codeBox(text, lang) {
+  const box = el("div", "code"), bar = el("div", "bar"), b = el("button", "", "Copy"), pre = el("pre");
+  b.type = "button";
+  b.onclick = async () => { try { await navigator.clipboard.writeText(text); } catch { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy"); } b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1200); };
+  bar.append(el("span", "", lang || "text"), b);
+  pre.append(el("code", "", text));
+  box.append(bar, pre);
+  return box;
+}
+function markdown(root, src) {
+  root.replaceChildren();
+  const L = src.replace(/\r/g, "").split("\n");
+  const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+  for (let i = 0; i < L.length;) {
+    let m;
+    if (!L[i].trim()) { i++; continue; }
+    if ((m = /^\s*```\s*([\w+#.-]*)/.exec(L[i]))) { const c = []; for (i++; i < L.length && !/^\s*```\s*$/.test(L[i]); i++) c.push(L[i]); i++; root.append(codeBox(c.join("\n"), m[1])); continue; }
+    if ((m = /^(#{1,6})\s+(.*)$/.exec(L[i]))) { const h = el("h3"); inline(h, m[2]); root.append(h); i++; continue; }
+    if (/^\s*(---+|\*\*\*+)\s*$/.test(L[i])) { root.append(el("hr")); i++; continue; }
+    if (L[i].includes("|") && /^\s*\|?[\s:|-]*-[\s:|-]*$/.test(L[i + 1] || "") && L[i + 1].includes("|")) {
+      const t = el("table"), row = (s, tag) => { const r = el("tr"); for (const c of s.trim().replace(/^\||\|$/g, "").split("|")) { const d = el(tag); inline(d, c.trim()); r.append(d); } t.append(r); };
+      row(L[i], "th");
+      for (i += 2; i < L.length && L[i].includes("|"); i++) row(L[i], "td");
+      root.append(t); continue;
+    }
+    if (item.test(L[i])) {
+      const stack = [];
+      for (; i < L.length && ((m = item.exec(L[i])) || (/^\s{2,}\S/.test(L[i]) && !/^\s*```/.test(L[i]))); i++) {
+        if (!m) { const top = stack[stack.length - 1]; top.list.lastChild.append(" "); inline(top.list.lastChild, L[i].trim()); continue; }
+        const depth = m[1].length;
+        while (stack.length > 1 && depth < stack[stack.length - 1].depth) stack.pop();
+        if (!stack.length || depth > stack[stack.length - 1].depth + 1) {
+          const list = el(/\d/.test(m[2]) ? "ol" : "ul");
+          if (list.tagName === "OL") list.start = parseInt(m[2], 10);
+          (stack.length ? stack[stack.length - 1].list.lastChild : root).append(list);
+          stack.push({ depth, list });
+        }
+        const li = el("li"); inline(li, m[3]); stack[stack.length - 1].list.append(li);
+      }
+      continue;
+    }
+    const p = [];
+    for (; i < L.length && L[i].trim() && !/^\s*(```|#{1,6}\s)/.test(L[i]) && !(p.length && item.test(L[i])); i++) p.push(L[i].replace(/^>\s?/, ""));
+    const e = el("p"); inline(e, p.join("\n")); root.append(e);
+  }
+}
+
+/* ---- the context window: how much of a chat Fred can have in mind ---- */
+const room = { size: 0, most: 0, at: 0, used: 0 };
+let choosing = 0; /* a size being chosen, not yet saved */
+const sizes = () => { const s = []; for (let n = LEAST; n < room.most; n *= 2) s.push(n); s.push(room.most); return s; };
+function showContext() {
+  const size = choosing || room.size;
+  $("context-open").textContent = room.size ? `Context ${short(room.used)} of ${short(room.size)}` : "Context";
+  if (!room.most) return;
+  const s = sizes(), at = s.findIndex(n => n >= size), slider = $("context-size");
+  slider.max = s.length - 1; slider.value = at < 0 ? s.length - 1 : at; slider.setAttribute("aria-valuetext", `${size.toLocaleString()} tokens`);
+  if (document.activeElement !== $("context-exact")) $("context-exact").value = size;
+  $("context-exact").max = room.most;
+  const sums = size === room.size ? room.at : Math.round(room.at * size / room.size), gb = size * 13312 / 1e9;
+  $("context-tip").textContent = `Fred sums up the older part of a chat at about ${short(sums)} tokens, roughly ${Math.max(1, Math.round(sums / 500)).toLocaleString()} pages of text. A chat that long takes about ${gb < 1 ? `${Math.round(gb * 1000)} MB` : `${gb.toFixed(1)} GB`} of disk space, and the longer a chat gets, the slower he writes. The most here is ${room.most.toLocaleString()} tokens.`
+    + (room.used > sums ? " This chat is already longer, so he will sum it up when you send your next message." : "");
+}
+async function setContext(n) {
+  if (!room.most || !n) return showContext();
+  n = Math.min(room.most, Math.max(LEAST, Math.round(n)));
+  try { await post("/api/settings", { context: n >= room.most ? 0 : n }); } catch (e) { problem(e.message); }
+  choosing = 0; await status(); showContext();
+}
+$("context-size").oninput = () => { choosing = sizes()[+$("context-size").value]; showContext(); };
+$("context-size").onchange = () => setContext(sizes()[+$("context-size").value]);
+$("context-exact").onchange = () => setContext(+$("context-exact").value);
+$("context-exact").onblur = showContext;
+$("context-exact").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); setContext(+$("context-exact").value); $("context-exact").blur(); } };
+$("context-open").onclick = () => { const open = $("context").hidden; follow(() => $("context").hidden = !open); $("context-open").setAttribute("aria-expanded", open); document.body.classList.remove("side"); showContext(); };
+
+/* ---- conversation ---- */
+function add(node) { hello.hidden = true; const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; log.append(node); if (low) log.scrollTop = log.scrollHeight; return node; }
+function follow(fn) { const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; fn(); if (low) log.scrollTop = log.scrollHeight; }
+const problem = t => add(el("div", "bad-note", t));
+const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
+function toolTitle(name, a) {
+  return { list_files: `Looked in ${a.folder || "the project"}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${a.path}${a.start > 1 ? ` from line ${a.start}` : ""}`,
+    write_file: `Write ${a.path}`, edit_file: `Edit ${a.path}`, run_command: `Run ${a.command}` }[name] || name;
+}
+function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.append(s); return add(d); }
+function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
+
+function lines(pre, text, cls, mark) { for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", cls, `${mark} ${l}\n`)); }
+function askBox(a, focus) {
+  const box = el("div", "ask"), pre = el("pre"), row = el("div", "row"), yes = el("button", "main", "Allow"), no = el("button", "", "Refuse"), g = a.args || {};
+  const title = a.tool === "run_command" ? "Fred wants to run this command" : a.tool === "edit_file" ? `Fred wants to edit ${g.path}` : `Fred wants to ${a.before == null ? "create" : "replace"} ${g.path}`;
+  if (a.tool === "run_command") pre.textContent = g.command;
+  else if (a.tool === "edit_file") { lines(pre, g.old || "", "del", "-"); lines(pre, g.new || "", "add", "+"); }
+  else { if (a.before != null) lines(pre, a.before, "del", "-"); lines(pre, g.content || "", "add", "+"); }
+  const answer = async allow => { yes.disabled = no.disabled = true; try { await post("/api/approve", { id: a.id, allow }); box.remove(); } catch (e) { row.replaceChildren(e.message); } };
+  yes.type = no.type = "button"; yes.onclick = () => answer(true); no.onclick = () => answer(false);
+  row.append(yes, no); box.append(el("h3", "", title), pre, row);
+  add(box); box.scrollIntoView({ block: "nearest" }); if (focus && !$("text").value) no.focus({ preventScroll: true });
+  return box;
+}
+
+/* ---- pictures: sized and turned upright here (small ones are enlarged, because the model
+   misreads small print), saved in the project's pictures folder ---- */
+let pictures = [], vision = false;
+const MAX_PICTURES = 4;
+function showPictures() {
+  const list = $("pictures"); list.replaceChildren(); list.hidden = $("picture-tip").hidden = !pictures.length;
+  for (const p of pictures) {
+    const li = el("li"), img = el("img"), x = el("button", "", "×");
+    img.src = p.url; img.alt = p.name; x.type = "button"; x.ariaLabel = `Remove ${p.name}`;
+    x.onclick = () => { URL.revokeObjectURL(p.url); pictures = pictures.filter(o => o !== p); showPictures(); $("text").focus(); };
+    li.append(img, x); list.append(li);
+  }
+}
+async function addPictures(list) {
+  if (!vision) return problem("Fred is not set up to see pictures. The README says how to add vision.");
+  for (const f of list) {
+    if (pictures.length >= MAX_PICTURES) { problem(`Fred can look at ${MAX_PICTURES} pictures at a time.`); break; }
+    try {
+      const b = await createImageBitmap(f), side = Math.max(b.width, b.height), k = Math.min(2048 / side, Math.max(1, Math.min(2, Math.sqrt(589824 / (b.width * b.height))))), c = el("canvas"), g = c.getContext("2d");
+      c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k));
+      const type = f.type === "image/jpeg" ? "image/jpeg" : "image/png";
+      g.imageSmoothingQuality = "high"; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, type, 0.92)), base = (f.name || "picture").replace(/\.[^.]*$/, "").replace(/[^\w-]+/g, "-").slice(0, 40) || "picture";
+      pictures.push({ blob, url: URL.createObjectURL(blob), name: f.name || "picture", path: `pictures/${base}-${Date.now().toString(36)}${pictures.length}.${type === "image/jpeg" ? "jpg" : "png"}` });
+    } catch { problem(`${f.name || "That picture"} could not be opened. Try a PNG or JPEG.`); }
+  }
+  showPictures();
+}
+function shot(path, project = $("project").value) {
+  const img = el("img", "shot"); img.alt = path;
+  img.onload = () => URL.revokeObjectURL(img.src);
+  api("/api/file?" + q({ project, path })).then(r => r.blob()).then(b => follow(() => { img.src = URL.createObjectURL(b); }), () => img.replaceWith(el("p", "note", `${path} is no longer in the project.`)));
+  return img;
+}
+function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p)) add(shot(p)); add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
+function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; room.used = 0; showContext(); }
+function compacted(text) { const d = el("details"); d.append(el("summary", "", "Fred summed up everything above to make room"), el("pre", "", text)); return d; }
+function thoughts(text) { const d = el("details"); d.append(el("summary", "", "Fred's reasoning"), el("pre", "", text)); return d; }
+/* ---- tasks go on in the background; the page shows the one in the open chat ---- */
+let run = "", look = 0; /* the task shown, and a number that changes when something else is shown */
+const drafts = new Map(), unread = new Set();
+function leave() { /* before another chat is shown */
+  drafts.set(chat, { text: $("text").value, pictures });
+  look++; run = ""; speaker.stop(); clearLog(); showButtons();
+}
+function arrive(id) {
+  chat = id; unread.delete(id);
+  const d = drafts.get(id); drafts.delete(id); $("text").value = d?.text || ""; pictures = d?.pictures || []; showPictures();
+  document.body.classList.remove("side"); $("menu").setAttribute("aria-expanded", false);
+}
+function showButtons() { const b = !!run || busy; $("send").hidden = b; $("stop").hidden = !b; $("stop").disabled = !run; }
+
+async function openChat(id, again = 0) {
+  const mine = look + 1;
+  leave(); arrive(id);
+  try {
+    const c = await (await api("/api/chat?" + q({ id }))).json(), calls = {};
+    if (mine !== look) return;
+    if ([...$("project").options].some(o => o.value === c.project) && $("project").value !== c.project) { $("project").value = c.project; loadFiles(); }
+    if (c.source) add(el("p", "note", `Imported from ${c.source.replace(/^A/, "a")}.${c.used > 6000 && !c.messages.some(m => m.tokens) ? ` It has about ${short(c.used)} tokens. Fred reads them when you send your next message, which can take a while the first time.` : ""}`));
+    room.used = c.used || 0; showContext();
+    for (const m of c.messages) {
+      if (m.summary) add(compacted(m.summary));
+      if (m.role === "user") userMsg(m);
+      else if (m.role === "assistant") {
+        if (m.thinking) add(thoughts(m.thinking));
+        if (m.content) markdown(add(el("div", "msg")), m.content);
+        for (const t of m.tool_calls || []) calls[t.id] = toolBox(t.function.name, t.function.arguments);
+      } else if (calls[m.tool_call_id]) toolResult(calls[m.tool_call_id], m.content);
+    }
+    log.scrollTop = log.scrollHeight;
+    showChats();
+    if (!c.run) return;
+    run = c.run; showButtons();
+    let r;
+    try { r = await api("/api/run?" + q({ id: run })); } catch (e) { if (mine === look && again < 3) return openChat(id, again + 1); throw e; } /* it ended just now */
+    await watch(r, mine, false);
+  } catch (e) { if (mine === look) problem(e.message); }
+}
+
+/* Shows a task from its events until it ends or something else is shown. */
+async function watch(response, mine, sent) {
+  const project = $("project").value, wait = add(el("p", "note", "Reading…"));
+  let speak = sent && $("speak").checked, live = sent, body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading", ended = false;
+  const paint = () => { frame = 0; if (body) follow(() => markdown(body, src)); };
+  const closeText = () => { if (frame) { cancelAnimationFrame(frame); paint(); } body = null; src = ""; think = null; };
+  const show = text => { wait.textContent = text; wait.hidden = false; log.append(wait); };
+  const on = {
+    chat(d) { const fresh = !chat; chat = d.id; run = d.run; showButtons(); if (fresh) loadChats(); },
+    user(d) { if (sent) return; for (const p of d.pictures) wait.before(shot(p, project)); wait.before(el("div", "msg user", d.text)); log.scrollTop = log.scrollHeight; },
+    live() { live = true; if ($("speak").checked) { speaker.start(); speak = true; } },
+    queued(d) { show(`Waiting for Fred to finish a step in “${d.title}”…`); loadChats(); },
+    go() { show("Reading…"); loadChats(); },
+    sources(d) { wait.before(el("p", "note", "From your files: " + d.files.join(", "))); },
+    reading(d) { if (d.total) { wait.textContent = `${stage} ${Math.round(100 * d.processed / d.total)}%`; wait.hidden = false; } },
+    compacting() { closeText(); stage = "Making room: rereading the chat"; show("Making room: summing up the earlier part of this chat…"); },
+    summary() { wait.textContent = "Making room: writing the summary…"; },
+    compacted(d) { stage = "Reading"; wait.before(compacted(d.summary)); wait.textContent = "Reading…"; },
+    context(d) { full = d; room.used = d.used; showContext(); },
+    thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
+    text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
+    tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
+    approve(d) { ask?.remove(); ask = askBox(d, live); loadChats(); },
+    answered() { ask?.remove(); ask = null; loadChats(); },
+    result(d) { toolResult(tool, d.result); show("Reading…"); if (live && /^(write_file|edit_file|run_command)$/.test(d.name)) loadFiles(); },
+    speed(d) { if (d.predicted_per_second) speed = d.predicted_per_second; },
+    error(d) { closeText(); problem(d.text); },
+    done() { ended = true; },
+  };
+  const rd = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  try {
+    for (let buf = ""; ;) {
+      const { value, done } = await rd.read();
+      if (mine !== look) { rd.cancel().catch(() => { }); return; }
+      if (done) break;
+      buf += value;
+      let n, at = 0;
+      while ((n = buf.indexOf("\n\n", at)) >= 0) { const e = parse(buf.slice(at + 6, n)); at = n + 2; on[e.type]?.(e.data); }
+      buf = buf.slice(at);
+    }
+  } catch { } finally { if (mine !== look && frame) cancelAnimationFrame(frame); }
+  if (mine !== look) return;
+  closeText(); ask?.remove(); wait.remove(); run = "";
+  if (!ended) problem("The connection to Fred was lost.");
+  if (speak) speaker.feed("", true);
+  const facts = [];
+  if (speed) facts.push(`${speed.toFixed(1)} tokens per second`);
+  if (full) facts.push(`${Math.round(full.used).toLocaleString()} of ${full.of.toLocaleString()} tokens of context used`);
+  if (facts.length) add(el("p", "note", facts.join(" · ")));
+}
+
+async function send(text) {
+  const sent = pictures, project = $("project").value, mine = look, to = chat;
+  pictures = []; showPictures();
+  if ($("speak").checked) speaker.start(); else speaker.stop();
+  busy = true; showButtons();
+  for (const p of sent) { const i = add(el("img", "shot")); i.alt = p.name; i.src = p.url; }
+  add(el("div", "msg user", text)); log.scrollTop = log.scrollHeight;
+  try {
+    for (const p of sent) await api("/api/file?" + q({ project, path: p.path }), { method: "PUT", body: p.blob });
+    if (sent.length) loadFiles();
+    const r = await post("/api/send", { chat: to, pictures: sent.map(p => p.path), project, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked });
+    busy = false; loadChats();
+    if (mine === look) await watch(r, mine, true); else r.body.cancel().catch(() => { });
+  } catch (e) {
+    busy = false;
+    if (mine === look) { problem(e.message); if (!$("text").value) $("text").value = text; if (!pictures.length) { pictures = sent; showPictures(); } }
+    else { drafts.set(to, { text, pictures: sent }); problem(`Your message “${text.slice(0, 60)}” was not sent: ${e.message}`); }
+  }
+  showButtons(); loadChats(); if (mine === look) $("text").focus();
+}
+
+/* ---- side panel ---- */
+function row(list, label, open, remove, what) {
+  const li = el("li"), a = el("button", "", label), x = el("button", "x", "×");
+  a.title = label; a.onclick = open; x.setAttribute("aria-label", `Delete ${label}`);
+  x.onclick = async () => { if (!confirm(`Delete ${what} “${label}”? This cannot be undone.`)) return; try { await remove(); } catch (e) { problem(e.message); } };
+  li.append(a, x); list.append(li); return a;
+}
+async function loadProjects(pick) {
+  const p = await (await api("/api/projects")).json(), s = $("project"), want = pick || s.value || store.get("project", "Home");
+  s.replaceChildren(...p.map(n => new Option(n, n)));
+  s.value = p.includes(want) ? want : p[0] || "";
+  store.set("project", s.value);
+  await loadFiles();
+}
+async function loadFiles() {
+  const project = $("project").value, list = $("files");
+  try { files = await (await api("/api/files?" + q({ project }))).json(); } catch { files = []; }
+  list.replaceChildren();
+  if (!files.length) list.append(el("li", "none", "Drop files here to add them."));
+  for (const f of files.slice(0, 500)) row(list, f.path, () => view(f.path), async () => { await api("/api/file?" + q({ project, path: f.path }), { method: "DELETE" }); loadFiles(); }, "file");
+  if (files.length > 500) list.append(el("li", "none", `and ${files.length - 500} more`));
+}
+const DOING = { working: "Working", waiting: "Waiting", asking: "Needs your answer" };
+let chats = [], timer = 0, shown = "";
+async function loadChats() {
+  const before = new Map(chats.filter(c => c.state).map(c => [c.id, c]));
+  try { chats = await (await api("/api/chats")).json(); } catch { return; }
+  for (const c of chats) if (before.has(c.id) && !c.state && c.id !== chat) unread.add(c.id);
+  showChats();
+  clearTimeout(timer);
+  if (chats.some(c => c.state)) timer = setTimeout(loadChats, 2000);
+}
+/* A line above the open chat about what goes on in others. */
+function showOthers() {
+  const list = chats.filter(c => c.id !== chat && (c.state || unread.has(c.id))), c = list.find(c => c.state === "asking") || list.find(c => c.state === "working") || list.find(c => c.state) || list[0], bar = $("others");
+  document.title = chats.some(c => c.state === "asking") ? "Fred needs your answer" : chats.some(c => c.state) ? "Fred is working…" : "Fred";
+  bar.hidden = !c;
+  if (!c) return;
+  const text = (c.state === "asking" ? `Fred needs your answer in “${c.title}”` : c.state ? `Fred is ${c.state === "waiting" ? "about to start" : "working"} in “${c.title}”` : `Fred is done in “${c.title}”`) + (list.length > 1 ? `, and ${list.length - 1} more` : "");
+  if (bar.firstElementChild.textContent !== text) bar.firstElementChild.textContent = text;
+  $("others-open").onclick = () => openChat(c.id);
+}
+function showChats() {
+  const list = $("chats"), find = $("find-chat").value.trim().toLowerCase(), c = chats.filter(x => x.title.toLowerCase().includes(find));
+  $("find-chat").hidden = chats.length < 13 && !find;
+  showOthers();
+  const now = JSON.stringify([c, chat, [...unread], find]);
+  if (now === shown) return; /* a new list would swallow a click that is under way */
+  shown = now;
+  list.replaceChildren();
+  if (!c.length) list.append(el("li", "none", find ? "No chat has that in its title." : "No chats yet."));
+  for (const x of c) {
+    const b = row(list, x.title, () => openChat(x.id), async () => { await api("/api/chat?" + q({ id: x.id }), { method: "DELETE" }); if (x.id === chat) { chat = ""; newChat(); } drafts.delete(x.id); loadChats(); }, "chat");
+    if (x.state || unread.has(x.id)) b.after(el("span", "state" + (x.state === "asking" ? " asking" : ""), DOING[x.state] || "Done"));
+    if (x.id === chat) b.setAttribute("aria-current", "true");
+  }
+}
+async function view(path) {
+  try {
+    const r = await api("/api/file?" + q({ project: $("project").value, path })), d = $("viewer"), pre = d.querySelector("pre"), img = d.querySelector("img");
+    const pic = r.headers.get("Content-Type").startsWith("image/");
+    pre.hidden = pic; img.hidden = !pic; img.alt = path;
+    if (pic) { img.onload = () => URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(await r.blob()); } else pre.textContent = await r.text();
+    d.querySelector("strong").textContent = path; d.showModal();
+  } catch (e) { alert(`${path}: ${e.message}`); }
+}
+async function upload(list) {
+  const project = $("project").value, have = new Set(files.map(f => f.path));
+  const items = [...list].map(f => [f, f.webkitRelativePath || f.name]).filter(([, p]) => !/(^|\/)(\.git|node_modules|__pycache__)\//.test(p));
+  const clash = items.filter(([, p]) => have.has(p));
+  if (clash.length && !confirm(`Replace ${clash.length === 1 ? clash[0][1] : clash.length + " files"} already in ${project}?`)) return;
+  const bad = [];
+  let n = 0;
+  for (const [f, path] of items) {
+    $("files").replaceChildren(el("li", "none", `Adding ${++n} of ${items.length}…`));
+    try { await api("/api/file?" + q({ project, path }), { method: "PUT", body: f }); } catch (e) { bad.push(`${path}: ${e.message}`); }
+  }
+  if (bad.length) alert("Not added:\n" + bad.slice(0, 10).join("\n"));
+  loadFiles();
+}
+function newChat() { leave(); arrive(""); showChats(); $("text").focus(); }
+
+/* ---- chats from other assistants ---- */
+let found = [];
+const picks = () => [...$("import-list").querySelectorAll("input")], ready = () => picks().filter(i => i.checked && !i.disabled);
+function countPicks() {
+  const n = ready().length, shown = picks().filter(i => !i.closest("li").hidden && !i.disabled);
+  $("import-go").textContent = n ? `Import ${n.toLocaleString()} chat${n === 1 ? "" : "s"}` : "Import"; $("import-go").disabled = !n;
+  $("import-all").checked = shown.length > 0 && shown.every(i => i.checked); $("import-all").disabled = !shown.length;
+}
+async function readExport(list) {
+  const note = $("import-note"), have = new Set(chats.map(c => c.id));
+  $("import-found").hidden = true; $("import-pick").disabled = true;
+  const r = await Import.open(list, name => note.textContent = `Reading ${name.replace(/^.*\//, "")}…`);
+  $("import-pick").disabled = false; found = r.chats;
+  const old = found.filter(c => have.has(c.id)).length;
+  note.textContent = [found.length ? `${found.length.toLocaleString()} chat${found.length === 1 ? "" : "s"} found${old ? `, ${old.toLocaleString()} already here` : ""}.` : r.problems.length ? "" : "No chats were found in that.", ...r.problems.slice(0, 5)].filter(Boolean).join(" ");
+  $("import-found").hidden = !found.length; $("import-find").value = "";
+  $("import-list").replaceChildren(...found.map((c, i) => {
+    const li = el("li"), label = el("label"), box = el("input"), words = el("span");
+    box.type = "checkbox"; box.value = i; box.disabled = have.has(c.id); box.checked = !box.disabled;
+    words.append(el("span", "name", c.title), el("small", "", [box.disabled ? "Already here" : c.source, `${c.messages.length} messages`, c.updated ? new Date(c.updated * 1000).toLocaleDateString(undefined, { dateStyle: "medium" }) : ""].filter(Boolean).join(" · ")));
+    label.append(box, words); li.append(label); return li;
+  }));
+  $("import-project").replaceChildren(...[...$("project").options].map(o => new Option(o.value, o.value))); $("import-project").value = $("project").value;
+  countPicks();
+}
+$("import-open").onclick = () => { $("import-found").hidden = true; $("import-note").textContent = ""; $("importer").showModal(); };
+$("import-close").onclick = () => $("importer").close();
+$("import-pick").onclick = () => $("pick-import").click();
+$("pick-import").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; if (f.length) await readExport(f); };
+$("import-list").onchange = countPicks;
+$("import-find").oninput = () => { const t = $("import-find").value.trim().toLowerCase(); for (const i of picks()) i.closest("li").hidden = !found[i.value].title.toLowerCase().includes(t); countPicks(); };
+$("import-all").onchange = () => { for (const i of picks()) if (!i.disabled && !i.closest("li").hidden) i.checked = $("import-all").checked; countPicks(); };
+$("import-go").onclick = async () => {
+  const list = ready().map(i => found[i.value]), project = $("import-project").value, bad = [];
+  let n = 0;
+  for (const id of ["import-go", "import-pick", "import-close"]) $(id).disabled = true;
+  for (const c of list) {
+    $("import-note").textContent = `Adding ${(++n).toLocaleString()} of ${list.length.toLocaleString()}…`;
+    try { await post("/api/import", { ...c, project }); } catch (e) { bad.push(`“${c.title}”: ${e.message}`); if (bad.length === 5) break; }
+  }
+  for (const id of ["import-pick", "import-close"]) $(id).disabled = false;
+  await loadChats();
+  if (bad.length) { $("import-found").hidden = true; $("import-note").textContent = `Not added: ${bad.join(" ")}`; return; }
+  $("importer").close();
+  if (list.length === 1) openChat(list[0].id);
+};
+$("find-chat").oninput = showChats;
+
+$("project").onchange = () => { store.set("project", $("project").value); newChat(); loadFiles(); };
+$("new-project").onclick = async () => { const name = prompt("Name for the new project")?.trim(); if (!name) return; try { await post("/api/projects", { name }); await loadProjects(name); newChat(); } catch (e) { alert(e.message); } };
+$("new-chat").onclick = newChat;
+$("add-files").onclick = () => $("pick-files").click();
+$("add-folder").onclick = () => $("pick-folder").click();
+for (const id of ["pick-files", "pick-folder"]) $(id).onchange = async e => { await upload(e.target.files); e.target.value = ""; };
+$("viewer").querySelector("button").onclick = () => $("viewer").close();
+$("menu").onclick = () => $("menu").setAttribute("aria-expanded", document.body.classList.toggle("side"));
+$("add-picture").onclick = () => $("pick-picture").click();
+$("pick-picture").onchange = async e => { await addPictures([...e.target.files]); e.target.value = ""; $("text").focus(); };
+$("text").onpaste = e => { const f = [...e.clipboardData.files].filter(x => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); addPictures(f); } };
+$("voice-open").onclick = () => $("voice").hidden = !$("voice").hidden;
+$("voice-reset").onclick = () => { Object.assign(voice, VOICE); store.set("voice", voice); showVoice(); };
+const demo = () => { speaker.start(); speaker.feed("Hello, I am Fred. I run entirely on this computer.", true); };
+$("voice-test").onclick = demo; $("say-hello").onclick = demo;
+for (const r of document.getElementsByName("mode")) r.onchange = () => document.body.classList.toggle("coding", document.querySelector("[name=mode]:checked").value === "code");
+$("stop").onclick = () => { if (!run) return; speaker.stop(); $("stop").disabled = true; post("/api/stop", { run }).catch(() => { }); };
+$("composer").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : ""); if (!t || busy || run) return; $("text").value = ""; send(t); };
+$("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } };
+for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); if ($("importer").open) { if (t === "drop" && e.dataTransfer.files.length && !$("import-pick").disabled) readExport([...e.dataTransfer.files]); return; } document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
+  const f = [...e.dataTransfer.files]; if (vision && e.target.closest?.("#composer") && f.every(x => x.type.startsWith("image/"))) addPictures(f); else upload(f); });
+
+async function status() {
+  const s = $("status");
+  try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, offline` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; $("add-picture").hidden = !vision; Object.assign(room, { size: j.context, most: j.engine ? j.context_most : 0, at: j.compact_at }); for (const id of ["context-size", "context-exact"]) $(id).disabled = !j.engine; if (!choosing) showContext(); }
+  catch (e) { s.textContent = e.message; s.className = "bad"; }
+}
+status(); setInterval(() => { if (!document.hidden) { status(); if (!chats.some(c => c.state)) loadChats(); } }, 15000);
+loadProjects().catch(e => problem(e.message)); loadChats();

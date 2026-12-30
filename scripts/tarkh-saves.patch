@@ -1,0 +1,73 @@
+Tarkh v2.4.3 saves a chat to disk so that it need not be read again after a restart or after
+another chat. But it keeps only the last two saves of all chats together, and it writes all of
+a chat again nearly every turn: gigabytes each time in a long one. With this change a chat's new
+save replaces its old one, other chats' saves stay while there is room, and a long chat is saved
+less often. How long a chat and how much space can be set. It is a change to Tarkh and is covered
+by Tarkh's licence, AGPL-3.0.
+
+--- a/quanta_core/http_server.hpp
++++ b/quanta_core/http_server.hpp
+@@ -2427,2 +2427,3 @@
+     size_t last_disk_kv_saved_len_ = 0;
++    std::string last_disk_kv_path_; // Fred: where that save is
+     bool last_disk_restore_exact_logits_ = false;
+@@ -2955,2 +2956,3 @@
+                         last_disk_kv_saved_len_ = dres.restored_tokens;
++                        last_disk_kv_path_ = dres.path;
+                         last_disk_restore_exact_logits_ = dres.exact_logits_restored;
+@@ -3714,9 +3716,21 @@
+                         const size_t min_toks = kv_disk_min_tokens();
++                        // Fred: a save longer than what was reused belongs to another conversation.
++                        if (last_disk_kv_saved_len_ > cache_n) { last_disk_kv_saved_len_ = 0; last_disk_kv_path_.clear(); }
+                         const bool grew_enough = (last_disk_kv_saved_len_ == 0)
+                             ? (asst_ckpt_pos >= min_toks)
+-                            : (asst_ckpt_pos >= last_disk_kv_saved_len_ + min_toks);
+-                        if (grew_enough && asst_ckpt_pos > cache_n) {
++                            : (asst_ckpt_pos >= last_disk_kv_saved_len_ + std::max(min_toks, last_disk_kv_saved_len_ / 8));
++                        // Fred: every save writes the whole conversation again (11 KB per token), so save a long
++                        // one less often, and not at all past a limit (by default the cache's own, 4 GiB).
++                        if (grew_enough && asst_ckpt_pos > cache_n && asst_ckpt_pos <= kv_disk_max_tokens()) {
+                             const uint64_t prev_mh = cached_media_hash_;
+                             cached_media_hash_ = mh;
++                            // Fred: this replaces the conversation's last save. Being oldest, that one also makes room first.
++                            const std::string old = last_disk_kv_saved_len_ >= 2048 ? last_disk_kv_path_ : std::string{};
++                            const struct timeval oldest[2] = {};
++                            if (!old.empty()) ::utimes(old.c_str(), oldest);
+                             const auto sres = try_save_kv_disk("prefill-turn");
++                            if (sres.ok) {
++                                if (!old.empty() && old != sres.path) ::unlink(old.c_str());
++                                last_disk_kv_path_ = sres.path;
++                            }
+                             cached_media_hash_ = prev_mh;
+--- a/quanta_core/kv_disk_cache.hpp
++++ b/quanta_core/kv_disk_cache.hpp
+@@ -29,3 +29,3 @@
+ static constexpr uint32_t kKvDiskArchMiniCpm5    = 2u;
+-static constexpr size_t   kKvDiskDefaultMaxFiles = 2u;
++static constexpr size_t   kKvDiskDefaultMaxFiles = 24u; // Fred: was 2, for all chats together
+ static constexpr uint64_t kKvDiskDefaultMaxBytes = 4ULL << 30; // 4 GiB cap
+@@ -150,2 +150,8 @@
+ 
++// Fred: the longest conversation to save, in tokens.
++inline size_t kv_disk_max_tokens() noexcept {
++    const char * env = std::getenv("QUANTA_KV_CACHE_MAX_TOKENS");
++    return (env && env[0] != '\0') ? static_cast<size_t>(std::max(0L, std::atol(env))) : 390000u;
++}
++
+ inline std::string kv_disk_env_dir() {
+@@ -195,2 +201,8 @@
+ }
++
++// Fred: the most space all saved conversations may take.
++inline uint64_t kv_disk_max_bytes() noexcept {
++    const char * env = std::getenv("QUANTA_KV_CACHE_MAX_BYTES");
++    return (env && env[0] != '\0') ? static_cast<uint64_t>(std::max(0LL, std::atoll(env))) : kKvDiskDefaultMaxBytes;
++}
+ 
+--- a/quanta_core/qwen4exp.hpp
++++ b/quanta_core/qwen4exp.hpp
+@@ -4380,3 +4380,3 @@
+         if (!save_kv_disk_file(path, tokens, media_hash, &fbytes)) return res;
+-        kv_disk_prune_lru(dir, kKvDiskDefaultMaxFiles, kKvDiskDefaultMaxBytes, path);
++        kv_disk_prune_lru(dir, kKvDiskDefaultMaxFiles, kv_disk_max_bytes(), path);
+         res.ok = true;

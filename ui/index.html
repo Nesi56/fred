@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fred</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2'/%3E%3Cpath fill='%23fff' d='M4 4h2v3H4zM10 4h2v3h-2zM4 10h8v2H4z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+<script src="/import.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header>
+  <button id="menu" class="plain" aria-label="Show files and chats" aria-expanded="false">☰</button>
+  <strong>Fred</strong>
+  <span id="status" role="status">Checking the engine…</span>
+  <button type="button" id="context-open" aria-expanded="false" aria-controls="context">Context</button>
+</header>
+<aside id="side">
+  <section>
+    <label for="project">Project</label>
+    <div class="row"><select id="project"></select><button id="new-project">New</button></div>
+  </section>
+  <section class="grow">
+    <div class="row head"><h2>Files</h2><button id="add-files">Add files</button><button id="add-folder">Add folder</button></div>
+    <ul id="files"></ul>
+    <input type="file" id="pick-files" multiple hidden>
+    <input type="file" id="pick-folder" webkitdirectory hidden>
+  </section>
+  <section class="grow">
+    <div class="row head"><h2>Chats</h2><button id="import-open">Import</button><button id="new-chat">New chat</button></div>
+    <input type="search" id="find-chat" placeholder="Find a chat" aria-label="Find a chat" hidden>
+    <ul id="chats"></ul>
+  </section>
+</aside>
+<main>
+  <div id="context" hidden>
+    <div class="row"><label for="context-size">Context window</label> <input type="range" id="context-size" min="0" step="1"> <label><input type="number" id="context-exact" min="8192" step="1024" aria-label="Context window in tokens"> tokens</label></div>
+    <p class="note" id="context-tip"></p>
+  </div>
+  <div id="others" role="status" hidden><span></span><button type="button" id="others-open">Open</button></div>
+  <div id="log" tabindex="-1">
+    <div id="hello">
+      <canvas id="face" width="96" height="96" role="img" aria-label="Fred's face"></canvas>
+      <h1>Hello, I am Fred.</h1>
+      <p>Ask me something, or add files on the left and ask about them. Switch to Code and I can edit and run things in the project folder. I ask first.</p>
+      <button id="say-hello">Hear my voice</button>
+    </div>
+  </div>
+  <form id="composer">
+    <ul id="pictures" aria-label="Pictures to send" hidden></ul>
+    <p id="picture-tip" class="note" hidden>Crop to the part you mean. Fred can misread small print, so check numbers that matter.</p>
+    <textarea id="text" rows="2" placeholder="Message Fred" aria-label="Message Fred"></textarea>
+    <div class="row">
+      <fieldset class="switch"><legend class="hide">Mode</legend>
+        <label><input type="radio" name="mode" value="chat" checked><span>Chat</span></label>
+        <label><input type="radio" name="mode" value="code"><span>Code</span></label>
+      </fieldset>
+      <label class="check"><input type="checkbox" id="speak"> Speak replies</label>
+      <label class="check">Think first <select id="think"><option value="">No</option><option value="short">Briefly</option><option value="long">At length</option></select></label>
+      <label class="check code-only"><input type="checkbox" id="auto-edit"> Edit files without asking</label>
+      <button type="button" id="add-picture" hidden>Add picture</button>
+      <button type="button" id="voice-open">Voice</button>
+      <input type="file" id="pick-picture" accept="image/*" multiple hidden>
+      <span class="space"></span>
+      <button type="button" id="stop" hidden>Stop</button>
+      <button id="send" class="main">Send</button>
+    </div>
+    <div id="voice" hidden>
+      <label>Speed <input type="range" id="rate" min="90" max="320" step="5"><output for="rate"></output></label>
+      <label>Pitch <input type="range" id="pitch" min="60" max="200" step="2"><output for="pitch"></output></label>
+      <label>Inflection <input type="range" id="inflection" min="0" max="1" step="0.05"><output for="inflection"></output></label>
+      <button type="button" id="voice-test">Try it</button>
+      <button type="button" id="voice-reset">Reset</button>
+    </div>
+  </form>
+</main>
+<dialog id="importer" aria-labelledby="import-title">
+  <div class="bar"><strong id="import-title">Import chats</strong><button type="button" id="import-close">Close</button></div>
+  <div class="body">
+    <p>Choose an export from another assistant: the zip file, or the files in it. Fred reads it on this computer.</p>
+    <details><summary>Where to get one</summary>
+      <ul>
+        <li><b>ChatGPT:</b> Settings, Data controls, Export data. A link to a zip comes by email.</li>
+        <li><b>Gemini:</b> takeout.google.com, only My Activity, only Gemini Apps, and JSON as the format.</li>
+        <li><b>Grok, DeepSeek and others:</b> look for “Export data” in the account settings.</li>
+        <li><b>Open WebUI, LM Studio:</b> their exported .json files.</li>
+        <li><b>Anything else:</b> save the chat as a text or Markdown file in which each turn starts with “You:” or “Assistant:”.</li>
+      </ul>
+    </details>
+    <div class="row"><button type="button" id="import-pick">Choose files</button> <span id="import-note" class="note" role="status"></span></div>
+    <input type="file" id="pick-import" accept=".zip,.dms,.json,.jsonl,.html,.md,.txt" multiple hidden>
+    <div id="import-found" hidden>
+      <div class="row"><input type="search" id="import-find" placeholder="Find in these chats" aria-label="Find in these chats"><label class="check"><input type="checkbox" id="import-all"> Select all shown</label></div>
+      <ul id="import-list"></ul>
+      <div class="row"><label class="check">Add to project <select id="import-project"></select></label><span class="space"></span><button type="button" class="main" id="import-go">Import</button></div>
+    </div>
+  </div>
+</dialog>
+<dialog id="viewer"><div class="bar"><strong></strong><button>Close</button></div><pre tabindex="0"></pre><img alt="" hidden></dialog>
+</body>
+</html>

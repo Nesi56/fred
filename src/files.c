@@ -1,0 +1,314 @@
+/* Project files: safe paths, text extraction and ranked search (BM25). */
+#include "files.h"
+#include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <limits.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#define MAX_FILES 5000
+#define MAX_FILE (32u << 20)   /* bytes on disk */
+#define MAX_TEXT (8u << 20)    /* text kept from one file */
+#define MAX_PICTURE (12u << 20)
+#define MAX_SCAN (96u << 20)   /* text read in one search */
+
+static char *cache_root;
+void files_cache_dir(const char *dir) { free(cache_root); cache_root = xstrdup(dir); make_dirs(dir); }
+
+char *project_path(const char *root, const char *rel, int make) {
+    char base[PATH_MAX], real[PATH_MAX];
+    if (!rel || !*rel || !realpath(root, base)) return NULL;
+    size_t bl = strlen(base);
+    if (rel[0] == '/') { /* accept an absolute path that is already inside */
+        if (strncmp(rel, base, bl) || (rel[bl] && rel[bl] != '/')) return NULL;
+        rel += bl;
+        while (*rel == '/') rel++;
+        if (!*rel) rel = ".";
+    }
+    for (const char *p = rel; *p;) {
+        size_t n = strcspn(p, "/");
+        if (n == 2 && p[0] == '.' && p[1] == '.') return NULL;
+        p += n; while (*p == '/') p++;
+    }
+    for (const char *p = rel; *p; p++) if ((unsigned char)*p < 32) return NULL;
+    Buf b = { 0 };
+    buf_fmt(&b, "%s/%s", base, rel);
+    while (b.n > 1 && b.s[b.n - 1] == '/') b.s[--b.n] = 0;
+    /* Check the deepest part that exists, so links cannot lead outside, and
+     * check it before creating anything. */
+    char *probe = xstrdup(b.s);
+    struct stat st;
+    while (lstat(probe, &st) && errno == ENOENT) { char *s = strrchr(probe, '/'); if (!s || s == probe) break; *s = 0; }
+    int ok = realpath(probe, real) && !strncmp(real, base, bl) && (!real[bl] || real[bl] == '/');
+    free(probe);
+    if (!ok) { buf_free(&b); return NULL; }
+    if (make) { char *s = strrchr(b.s, '/'); *s = 0; ok = make_dirs(b.s); *s = '/'; if (!ok) { buf_free(&b); return NULL; } }
+    return buf_take(&b);
+}
+
+static int ends(const char *s, const char *suf) { size_t a = strlen(s), b = strlen(suf); return a >= b && !strcasecmp(s + a - b, suf); }
+
+/* ---- pictures ---- */
+const char *picture_type(const char *d, size_t n) {
+    if (n > 8 && !memcmp(d, "\x89PNG\r\n\x1a\n", 8)) return "image/png";
+    if (n > 3 && !memcmp(d, "\xff\xd8\xff", 3)) return "image/jpeg";
+    if (n > 6 && (!memcmp(d, "GIF87a", 6) || !memcmp(d, "GIF89a", 6))) return "image/gif";
+    if (n > 26 && !memcmp(d, "BM", 2) && !d[6] && !d[7] && !d[8] && !d[9]) return "image/bmp";
+    return NULL;
+}
+int picture_name(const char *p) {
+    static const char *const E[] = { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".heic", ".tif", ".tiff" };
+    for (size_t i = 0; i < sizeof E / sizeof *E; i++) if (ends(p, E[i])) return 1;
+    return 0;
+}
+char *picture_uri(const char *path, const char **why) {
+    static const char A[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    size_t n = 0;
+    struct stat st;
+    if (stat(path, &st) || !S_ISREG(st.st_mode)) { *why = "no such file"; return NULL; }
+    if ((unsigned long long)st.st_size > MAX_PICTURE) { *why = "the picture is over 12 MB"; return NULL; }
+    char *d = file_read(path, MAX_PICTURE, &n);
+    const char *type = d ? picture_type(d, n) : NULL;
+    if (!type) { free(d); *why = "it is not a PNG, JPEG, GIF or BMP picture"; return NULL; }
+    char *out = xmalloc(32 + (n + 2) / 3 * 4), *o = out + sprintf(out, "data:%s;base64,", type);
+    const unsigned char *s = (const unsigned char *)d;
+    for (size_t i = 0; i < n; i += 3) {
+        unsigned v = (unsigned)s[i] << 16 | (i + 1 < n ? (unsigned)s[i + 1] << 8 : 0) | (i + 2 < n ? s[i + 2] : 0);
+        *o++ = A[v >> 18]; *o++ = A[v >> 12 & 63]; *o++ = i + 1 < n ? A[v >> 6 & 63] : '='; *o++ = i + 2 < n ? A[v & 63] : '=';
+    }
+    *o = 0;
+    free(d);
+    return out;
+}
+
+/* Word and slide XML: keep text, turn paragraph ends into newlines. */
+static char *strip_xml(const char *x) {
+    static const struct { const char *e; const char *c; } ENT[] = { {"&amp;","&"},{"&lt;","<"},{"&gt;",">"},{"&quot;","\""},{"&apos;","'"} };
+    Buf b = { 0 };
+    buf_add(&b, "", 0);
+    while (*x) {
+        if (*x == '<') {
+            if (!strncmp(x, "</w:p>", 6) || !strncmp(x, "</a:p>", 6) || !strncmp(x, "</text:p>", 9) || !strncmp(x, "</text:h>", 9) || !strncmp(x, "<w:br", 5)) buf_str(&b, "\n");
+            else if (!strncmp(x, "<w:tab/>", 8) || !strncmp(x, "</w:tc>", 7) || !strncmp(x, "<text:tab", 9)) buf_str(&b, "\t");
+            else if (!strncmp(x, "<text:s", 7)) buf_str(&b, " ");
+            while (*x && *x != '>') x++;
+            if (*x) x++;
+            continue;
+        }
+        if (*x == '&') {
+            int hit = 0;
+            for (size_t i = 0; i < 5 && !hit; i++) if (!strncmp(x, ENT[i].e, strlen(ENT[i].e))) { buf_str(&b, ENT[i].c); x += strlen(ENT[i].e); hit = 1; }
+            if (hit) continue;
+        }
+        buf_add(&b, x++, 1);
+    }
+    return buf_take(&b);
+}
+
+static uint64_t hash(const char *s) { uint64_t h = 14695981039346656037ull; for (; *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211ull; return h; }
+
+char *file_text(const char *path, const char **why) {
+    const char *dummy;
+    if (!why) why = &dummy;
+    struct stat st;
+    *why = "no such file";
+    if (stat(path, &st)) return NULL;
+    if (S_ISDIR(st.st_mode)) { *why = "that is a folder"; return NULL; }
+    if (!S_ISREG(st.st_mode)) return NULL;
+    if ((unsigned long long)st.st_size > MAX_FILE) { *why = "the file is over 32 MB"; return NULL; }
+    int pdf = ends(path, ".pdf"), docx = ends(path, ".docx"), pptx = ends(path, ".pptx"), odt = ends(path, ".odt");
+    if (!(pdf || docx || pptx || odt)) {
+        size_t n = 0;
+        char *t = file_read(path, MAX_TEXT, &n);
+        if (!t) { *why = "the file could not be read or is over 8 MB"; return NULL; }
+        if (memchr(t, 0, n)) { free(t); *why = "not a text file"; return NULL; }
+        return t;
+    }
+    Buf key = { 0 }, cache = { 0 }, out = { 0 };
+    buf_fmt(&key, "%s|%lld|%lld.%09ld", path, (long long)st.st_size, (long long)st.st_mtim.tv_sec, st.st_mtim.tv_nsec);
+    if (cache_root) {
+        buf_fmt(&cache, "%s/%016llx.txt", cache_root, (unsigned long long)hash(key.s));
+        char *t = file_read(cache.s, MAX_TEXT * 2u, NULL);
+        if (t) { buf_free(&key); buf_free(&cache); return t; }
+    }
+    buf_free(&key);
+    char *p = (char *)path;
+    char *a_pdf[] = { "pdftotext", "-q", "-enc", "UTF-8", p, "-", NULL };
+    char *a_docx[] = { "unzip", "-p", p, "word/document.xml", NULL };
+    char *a_pptx[] = { "unzip", "-p", p, "ppt/slides/slide*.xml", NULL };
+    char *a_odt[] = { "unzip", "-p", p, "content.xml", NULL };
+    int rc = run_capture(pdf ? a_pdf : docx ? a_docx : pptx ? a_pptx : a_odt, NULL, 0, 60000, MAX_TEXT, NULL, &out);
+    if (rc) { /* 127: the helper is missing */
+        buf_free(&out); buf_free(&cache);
+        *why = rc == 127 ? (pdf ? "PDF support needs poppler-utils" : "Word support needs unzip") : "the document is damaged, locked or too slow to read";
+        return NULL;
+    }
+    char *t = buf_take(&out);
+    if (!pdf) { char *x = strip_xml(t); free(t); t = x; }
+    else for (char *c = t; *c; c++) if (*c == '\f') *c = '\n';
+    if (!t[strspn(t, " \t\r\n")]) { free(t); buf_free(&cache); *why = "no text inside; it may be a scan"; return NULL; }
+    if (cache.s) file_write(cache.s, t, strlen(t));
+    buf_free(&cache);
+    return t;
+}
+
+typedef struct { FileInfo *v; int n, cap; } List;
+static int skip_dir(const char *n) {
+    static const char *const S[] = { "node_modules", "__pycache__", "venv", "target", "dist", "build", "vendor" };
+    if (n[0] == '.') return 1;
+    for (size_t i = 0; i < sizeof S / sizeof *S; i++) if (!strcmp(n, S[i])) return 1;
+    return 0;
+}
+static void walk(const char *root, const char *rel, List *l, int depth) {
+    Buf d = { 0 };
+    buf_fmt(&d, "%s%s%s", root, *rel ? "/" : "", rel);
+    DIR *dir = depth > 24 ? NULL : opendir(d.s);
+    struct dirent *e;
+    while (dir && (e = readdir(dir)) && l->n < MAX_FILES) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || strstr(e->d_name, ".fred-")) continue;
+        Buf r = { 0 }, f = { 0 };
+        buf_fmt(&r, "%s%s%s", rel, *rel ? "/" : "", e->d_name);
+        buf_fmt(&f, "%s/%s", d.s, e->d_name);
+        struct stat st;
+        if (lstat(f.s, &st)) { /* vanished */ }
+        else if (S_ISDIR(st.st_mode)) { if (!skip_dir(e->d_name)) walk(root, r.s, l, depth + 1); }
+        else if (S_ISREG(st.st_mode)) {
+            if (l->n == l->cap) { l->cap = l->cap ? l->cap * 2 : 64; l->v = xrealloc(l->v, (size_t)l->cap * sizeof *l->v); }
+            l->v[l->n].path = xstrdup(r.s); l->v[l->n++].size = st.st_size;
+        }
+        buf_free(&r); buf_free(&f);
+    }
+    if (dir) closedir(dir);
+    buf_free(&d);
+}
+static int by_path(const void *a, const void *b) { return strcmp(((const FileInfo *)a)->path, ((const FileInfo *)b)->path); }
+FileInfo *project_files(const char *root, int *n) {
+    List l = { 0 };
+    walk(root, "", &l, 0);
+    if (l.n) qsort(l.v, (size_t)l.n, sizeof *l.v, by_path);
+    *n = l.n;
+    return l.v;
+}
+void files_free(FileInfo *f, int n) { for (int i = 0; i < n; i++) free(f[i].path); free(f); }
+
+/* ---- search ---- */
+#define TERMS 24
+#define TLEN 32
+static size_t next_term(const char **s, char *t) { /* lowercase word, camelCase split, light stemming */
+    const char *p = *s;
+    while (*p && !isalnum((unsigned char)*p) && !((unsigned char)*p & 0x80)) p++;
+    size_t n = 0;
+    int low = 0;
+    while (*p && (isalnum((unsigned char)*p) || ((unsigned char)*p & 0x80))) {
+        if (isupper((unsigned char)*p) && low) break;
+        low = islower((unsigned char)*p) != 0;
+        if (n < TLEN - 1) t[n++] = (char)tolower((unsigned char)*p);
+        p++;
+    }
+    t[n] = 0;
+    *s = p;
+    if (n > 5 && !strcmp(t + n - 3, "ing")) t[n -= 3] = 0;
+    else if (n > 4 && (!strcmp(t + n - 2, "ed") || !strcmp(t + n - 2, "es"))) t[n -= 2] = 0;
+    else if (n > 3 && t[n - 1] == 's' && t[n - 2] != 's') t[--n] = 0;
+    if (n > 3 && t[n - 1] == 'e') t[--n] = 0;
+    return n;
+}
+static int stop_word(const char *t) {
+    static const char S[] = " a an and are as at be been but by can could did do does for from had has hav how i if in into is it its just me my of on or our pleas should so tell than that th the their them then ther these they this to us was we wer what when wher which who why will with would you your about fil document say explain show summariz ";
+    char k[TLEN + 2];
+    snprintf(k, sizeof k, " %s ", t);
+    return strstr(S, k) != NULL;
+}
+typedef struct { int file, line; size_t at, len; int words; uint16_t tf[TERMS]; double score; } Chunk;
+static int by_score(const void *a, const void *b) {
+    const Chunk *x = a, *y = b;
+    if (x->score != y->score) return x->score < y->score ? 1 : -1;
+    return x->file != y->file ? x->file - y->file : x->line - y->line;
+}
+
+int project_search(const char *root, const char *query, int hits, size_t each, Buf *out, Json *sources) {
+    char q[TERMS][TLEN], t[TLEN];
+    int nq = 0;
+    for (const char *p = query; *p && nq < TERMS;) {
+        if (!next_term(&p, t) || stop_word(t)) continue;
+        int dup = 0;
+        for (int i = 0; i < nq; i++) dup |= !strcmp(q[i], t);
+        if (!dup) strcpy(q[nq++], t);
+    }
+    if (!nq) return 0;
+    int nf = 0;
+    FileInfo *f = project_files(root, &nf);
+    Chunk *c = NULL;
+    size_t nc = 0, cap = 0, scanned = 0;
+    double words = 0;
+    int df[TERMS] = { 0 };
+    for (int i = 0; i < nf && scanned < MAX_SCAN; i++) {
+        Buf path = { 0 };
+        buf_fmt(&path, "%s/%s", root, f[i].path);
+        char *text = file_text(path.s, NULL);
+        buf_free(&path);
+        if (!text) continue;
+        size_t len = strlen(text), at = 0;
+        scanned += len;
+        int line = 1;
+        while (at < len) { /* cut near "each" bytes, on a line end when there is one */
+            size_t n = len - at;
+            if (n > each) {
+                size_t k = each;
+                while (k > each / 2 && text[at + k - 1] != '\n') k--;
+                n = k > each / 2 ? k : utf8_cut(text + at, each);
+                if (!n) n = each;
+            }
+            if (nc == cap) { cap = cap ? cap * 2 : 256; c = xrealloc(c, cap * sizeof *c); }
+            Chunk *k = &c[nc++];
+            memset(k, 0, sizeof *k);
+            k->file = i; k->line = line; k->at = at; k->len = n;
+            char *part = xstrndup(text + at, n);
+            for (const char *p = part; *p;) {
+                if (!next_term(&p, t)) continue;
+                k->words++;
+                for (int j = 0; j < nq; j++) if (!strcmp(q[j], t) && k->tf[j] < UINT16_MAX) k->tf[j]++;
+            }
+            for (const char *p = f[i].path; *p;) if (next_term(&p, t)) for (int j = 0; j < nq; j++) if (!strcmp(q[j], t) && k->tf[j] < 60000) k->tf[j] += 1;
+            for (int j = 0; j < nq; j++) df[j] += k->tf[j] > 0;
+            words += k->words;
+            for (size_t x = 0; x < n; x++) line += text[at + x] == '\n';
+            free(part);
+            at += n;
+        }
+        free(text);
+    }
+    double avg = nc ? words / (double)nc : 1;
+    if (avg < 1) avg = 1;
+    for (size_t i = 0; i < nc; i++) for (int j = 0; j < nq; j++) if (c[i].tf[j]) {
+        double idf = log(1 + ((double)nc - df[j] + 0.5) / (df[j] + 0.5)), tf = c[i].tf[j];
+        c[i].score += idf * tf * 2.2 / (tf + 1.2 * (0.25 + 0.75 * c[i].words / avg));
+    }
+    if (nc) qsort(c, nc, sizeof *c, by_score);
+    int found = 0;
+    for (size_t i = 0; i < nc && found < hits && c[i].score > 0; i++) {
+        if (found && c[i].score < c[0].score * 0.35) break;
+        Buf path = { 0 };
+        buf_fmt(&path, "%s/%s", root, f[c[i].file].path);
+        char *text = file_text(path.s, NULL);
+        buf_free(&path);
+        if (!text || strlen(text) < c[i].at + c[i].len) { free(text); continue; }
+        buf_fmt(out, "[%s, line %d]\n", f[c[i].file].path, c[i].line);
+        buf_add(out, text + c[i].at, c[i].len);
+        if (out->s[out->n - 1] != '\n') buf_str(out, "\n");
+        buf_str(out, "\n");
+        free(text);
+        if (sources) { Buf s = { 0 }; buf_fmt(&s, "%s:%d", f[c[i].file].path, c[i].line); json_push(sources, json_new_str(s.s)); buf_free(&s); }
+        found++;
+    }
+    free(c);
+    files_free(f, nf);
+    return found;
+}
