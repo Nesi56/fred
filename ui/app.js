@@ -549,15 +549,41 @@ function showChats() {
     if (x.id === chat) b.setAttribute("aria-current", "true");
   }
 }
-async function view(path) {
+/* A file, to look at and to change. text is null unless it is just what the file holds. */
+const viewed = { address: "", text: null };
+async function fileText(address) {
+  const r = await api(address);
+  if (r.headers.get("Content-Type").startsWith("image/")) return { picture: await r.blob() };
+  const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await r.arrayBuffer());
+  return { text, plain: r.headers.has("X-Plain") && !text.includes("\ufffd") };
+}
+function editing(on) {
+  $("viewer").querySelector("pre").hidden = on; $("viewer-text").hidden = $("viewer-save").hidden = !on; $("viewer-edit").hidden = on || viewed.text == null;
+  if (on) { const t = $("viewer-text"); t.value = viewed.text; t.focus(); t.setSelectionRange(0, 0); t.scrollTop = 0; }
+}
+async function view(path, edit) {
   try {
-    const r = await api("/api/file?" + q({ project: $("project").value, path })), d = $("viewer"), pre = d.querySelector("pre"), img = d.querySelector("img");
-    const pic = r.headers.get("Content-Type").startsWith("image/");
-    pre.hidden = pic; img.hidden = !pic; img.alt = path;
-    if (pic) { img.onload = () => URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(await r.blob()); } else pre.textContent = await r.text();
-    d.querySelector("strong").textContent = path; d.showModal();
+    const address = "/api/file?" + q({ project: $("project").value, path }), f = await fileText(address), d = $("viewer"), pre = d.querySelector("pre"), img = d.querySelector("img");
+    viewed.address = address; viewed.text = f.plain ? f.text : null;
+    d.querySelector("strong").textContent = path; if (/\.diff$/.test(path)) showDiff(pre, f.text || ""); else pre.textContent = f.text || ""; img.hidden = !f.picture; img.alt = path;
+    if (f.picture) { img.onload = () => URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(f.picture); }
+    if (!d.open) d.showModal();
+    editing(!!edit && f.plain); if (f.picture) pre.hidden = true;
   } catch (e) { alert(`${path}: ${e.message}`); }
 }
+/* A text field turns every line end into \n; a file that has \r\n gets them back. */
+const edited = () => viewed.text.includes("\r\n") ? $("viewer-text").value.replace(/\n/g, "\r\n") : $("viewer-text").value;
+const closeViewer = () => $("viewer-text").hidden || edited() === viewed.text || confirm("Close without saving?");
+$("viewer-edit").onclick = () => editing(true);
+$("viewer-save").onclick = async () => {
+  try {
+    const now = await fileText(viewed.address).catch(() => ({ text: viewed.text }));
+    if (now.text !== viewed.text && !confirm("This file has changed since you opened it. Replace it?")) return;
+    await api(viewed.address, { method: "PUT", body: edited() }); $("viewer").close(); loadFiles();
+  } catch (e) { alert(e.message); }
+};
+$("viewer").querySelector(".close").onclick = () => { if (closeViewer()) $("viewer").close(); };
+$("viewer").oncancel = e => { if (!closeViewer()) e.preventDefault(); };
 async function upload(list) {
   const project = $("project").value, have = new Set(files.map(f => f.path));
   const items = [...list].map(f => [f, f.webkitRelativePath || f.name]).filter(([, p]) => !/(^|\/)(\.git|node_modules|__pycache__)\//.test(p));
@@ -628,7 +654,6 @@ $("new-chat").onclick = newChat;
 $("add-files").onclick = () => $("pick-files").click();
 $("add-folder").onclick = () => $("pick-folder").click();
 for (const id of ["pick-files", "pick-folder"]) $(id).onchange = async e => { await upload(e.target.files); e.target.value = ""; };
-$("viewer").querySelector("button").onclick = () => $("viewer").close();
 $("menu").onclick = () => $("menu").setAttribute("aria-expanded", document.body.classList.toggle("side"));
 $("add-picture").onclick = () => $("pick-picture").click();
 $("pick-picture").onchange = async e => { await addPictures([...e.target.files]); e.target.value = ""; $("text").focus(); };

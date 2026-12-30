@@ -241,7 +241,8 @@ static void handle_file(Req *r) {
         if (t && (type = picture_type(t, n))) { reply(r->fd, 200, type, t, n, NULL); free(t); goto end; }
         free(t);
         t = file_text(full, &why);
-        if (t) reply(r->fd, 200, "text/plain; charset=utf-8", t, strlen(t), NULL); else fail(r->fd, 400, why);
+        /* the text of a document is not the document, so the browser must not save it back */
+        if (t) reply(r->fd, 200, "text/plain; charset=utf-8", t, strlen(t), file_document(path) ? NULL : "X-Plain: 1\r\n"); else fail(r->fd, 400, why);
         free(t);
     } else fail(r->fd, 400, "Unknown request.");
 end:

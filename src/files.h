@@ -10,6 +10,8 @@ char *project_path(const char *root, const char *rel, int make);
 
 /* Text of a file: source, notes, PDF, Word, slides. NULL and *why on failure. */
 char *file_text(const char *path, const char **why);
+/* Whether that is a PDF, Word or similar file, so that file_text gives what is in it, not the file itself. */
+int file_document(const char *path);
 
 /* The image type if these bytes are a picture the engine can open, or NULL. */
 const char *picture_type(const char *data, size_t n);

@@ -142,6 +142,9 @@
     <pre id="saver-diff" tabindex="0" hidden></pre>
   </form>
 </dialog>
-<dialog id="viewer"><div class="bar"><strong></strong><button>Close</button></div><pre tabindex="0"></pre><img alt="" hidden></dialog>
+<dialog id="viewer">
+  <div class="bar"><strong></strong><span class="space"></span><button type="button" id="viewer-edit">Edit</button><button type="button" id="viewer-save" hidden>Save</button><button type="button" class="close">Close</button></div>
+  <pre tabindex="0"></pre><textarea id="viewer-text" aria-label="Text of the file" spellcheck="false" hidden></textarea><img alt="" hidden>
+</dialog>
 </body>
 </html>

@@ -114,6 +114,7 @@ static char *strip_xml(const char *x) {
 
 static uint64_t hash(const char *s) { uint64_t h = 14695981039346656037ull; for (; *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211ull; return h; }
 
+int file_document(const char *path) { return ends(path, ".pdf") || ends(path, ".docx") || ends(path, ".pptx") || ends(path, ".odt"); }
 char *file_text(const char *path, const char **why) {
     const char *dummy;
     if (!why) why = &dummy;
@@ -123,8 +124,7 @@ char *file_text(const char *path, const char **why) {
     if (S_ISDIR(st.st_mode)) { *why = "that is a folder"; return NULL; }
     if (!S_ISREG(st.st_mode)) return NULL;
     if ((unsigned long long)st.st_size > MAX_FILE) { *why = "the file is over 32 MB"; return NULL; }
-    int pdf = ends(path, ".pdf"), docx = ends(path, ".docx"), pptx = ends(path, ".pptx"), odt = ends(path, ".odt");
-    if (!(pdf || docx || pptx || odt)) {
+    if (!file_document(path)) {
         size_t n = 0;
         char *t = file_read(path, MAX_TEXT, &n);
         if (!t) { *why = "the file could not be read or is over 8 MB"; return NULL; }
@@ -140,6 +140,7 @@ char *file_text(const char *path, const char **why) {
     }
     buf_free(&key);
     char *p = (char *)path;
+    int pdf = ends(path, ".pdf"), docx = ends(path, ".docx"), pptx = ends(path, ".pptx");
     char *a_pdf[] = { "pdftotext", "-q", "-enc", "UTF-8", p, "-", NULL };
     char *a_docx[] = { "unzip", "-p", p, "word/document.xml", NULL };
     char *a_pptx[] = { "unzip", "-p", p, "ppt/slides/slide*.xml", NULL };
