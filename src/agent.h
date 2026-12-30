@@ -19,9 +19,12 @@ typedef struct Turn {
     int rejected;          /* the engine refused the last request: 1 as invalid, 2 as too long */
     int ctx, most;         /* context in use, and the most there could be, in tokens; set by turn_run */
     int auto_edit;         /* file edits need no approval */
-    volatile int *stop;
+    Flag *stop;
     void *user;
-    /* Sends an event to the browser. Returns 0 when it has gone away. */
+    /* Called before each step: returns once the engine is this chat's to use, or
+     * 0 if it was stopped before that. messages are complete, so it can save them. */
+    int (*step)(void *user, double tokens);
+    /* Tells the browser what happens. Returns 0 if this is to stop. */
     int (*event)(void *user, const char *type, const Json *data);
     /* Blocks until the person answers: 1 allow, 0 refuse. */
     int (*approve)(void *user, const char *tool, const Json *args, const char *preview);

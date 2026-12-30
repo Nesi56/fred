@@ -36,13 +36,6 @@ static struct {
 } cfg;
 static int clients;
 
-/* One reply at a time: the engine has one set of weights in one small memory. */
-static pthread_mutex_t turn_lock = PTHREAD_MUTEX_INITIALIZER;
-static volatile int stop_flag;
-static pthread_mutex_t ask_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t ask_cond = PTHREAD_COND_INITIALIZER;
-static char ask_id[33];
-static int ask_answer; /* 0 waiting, 1 allow, 2 refuse */
 static pthread_mutex_t file_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void random_hex(char *out, size_t bytes) {
@@ -222,58 +215,6 @@ static void get_projects(int fd) {
 }
 typedef struct { Json *j; long long t; } Item;
 static int newest(const void *a, const void *b) { long long x = ((const Item *)a)->t, y = ((const Item *)b)->t; return x < y ? 1 : x > y ? -1 : 0; }
-/* The list needs three facts from each chat. They are remembered, because
- * there may be hundreds of chats and some are large. */
-typedef struct { char id[17]; struct timespec changed; off_t size; Json *facts; } Known;
-static void get_chats(int fd) {
-    static Known *known;
-    static int nknown;
-    static pthread_mutex_t list_lock = PTHREAD_MUTEX_INITIALIZER;
-    Buf d = { 0 }; int n, k = 0, old = 0;
-    buf_fmt(&d, "%s/chats", cfg.data);
-    char **v = dir_names(d.s, &n);
-    Item *it = xmalloc((size_t)(n + 1) * sizeof *it);
-    Known *now = xmalloc((size_t)(n + 1) * sizeof *now);
-    pthread_mutex_lock(&list_lock);
-    for (int i = 0; i < n; i++) { /* both lists are in order of id */
-        struct stat st;
-        v[i][strcspn(v[i], ".")] = 0;
-        if (!id_ok(v[i]) || (k && !strcmp(now[k - 1].id, v[i]))) { free(v[i]); continue; }
-        char *f = chat_file(v[i]);
-        int there = !stat(f, &st);
-        free(f);
-        while (old < nknown && strcmp(known[old].id, v[i]) < 0) json_free(known[old++].facts);
-        Json *facts = NULL;
-        if (old < nknown && !strcmp(known[old].id, v[i])) {
-            Known *w = &known[old++];
-            if (there && w->size == st.st_size && w->changed.tv_sec == st.st_mtim.tv_sec && w->changed.tv_nsec == st.st_mtim.tv_nsec) facts = w->facts;
-            else json_free(w->facts);
-        }
-        Json *c = there && !facts ? chat_load(v[i]) : NULL;
-        if (c) {
-            facts = json_obj();
-            json_set_str(facts, "id", v[i]);
-            json_set_str(facts, "title", json_str(c, "title", "Untitled"));
-            json_set_str(facts, "project", json_str(c, "project", ""));
-            facts->num = (double)atoll(json_str(c, "updated", "0"));
-            json_free(c);
-        }
-        if (facts) {
-            strcpy(now[k].id, v[i]); now[k].changed = st.st_mtim; now[k].size = st.st_size; now[k].facts = facts;
-            it[k].t = (long long)facts->num; it[k++].j = json_copy(facts);
-        }
-        free(v[i]);
-    }
-    while (old < nknown) json_free(known[old++].facts);
-    free(known); known = now; nknown = k;
-    pthread_mutex_unlock(&list_lock);
-    if (k) qsort(it, (size_t)k, sizeof *it, newest);
-    Json *a = json_arr(), **tail = &a->child;
-    for (int i = 0; i < k; i++) { *tail = it[i].j; tail = &it[i].j->next; }
-    reply_json(fd, 200, a);
-    json_free(a); free(it); free(v); buf_free(&d);
-}
-
 static void handle_file(Req *r) {
     char *pn = param(r, "project"), *path = param(r, "path"), *root = project_root(pn), *full = NULL;
     int is_put = !strcmp(r->method, "PUT");
@@ -325,69 +266,205 @@ static void get_files(Req *r) {
     free(pn); free(root);
 }
 
-/* ---- a turn, streamed as server-sent events ---- */
+/* ---- tasks: replies in the making. Each runs in the background, so the
+ * browser can look at other chats and come back, or close and open again ---- */
+typedef struct Run {
+    char id[17], chat_id[17];
+    char *title, *root, *before;  /* before: the chat as it was, for a browser that shows the rest from log */
+    Buf log;                      /* every event so far */
+    Json *in, *chat;
+    Flag stop;
+    int quick, waiting, done, readers;
+    double tokens;                /* length of the chat */
+    char ask_id[33];              /* a question for the user is open */
+    int ask_answer;               /* 0 waiting, 1 allow, 2 refuse */
+    struct Run *next;
+} Run;
+static Run *runs;                 /* oldest first */
+static Run *holder;               /* the engine writes one reply at a time: whose it is now */
+static pthread_mutex_t run_lock = PTHREAD_MUTEX_INITIALIZER; /* for all of the above */
+static pthread_cond_t run_cond = PTHREAD_COND_INITIALIZER;
+static pthread_attr_t thread_attr;
+#define KEEP_RUNS 4               /* finished ones, for a browser that is just catching up */
+#define SHARE_BELOW 50000         /* tokens; a longer chat keeps the engine, because reading it again takes long */
+
+static void run_free(Run *r) { free(r->title); free(r->root); free(r->before); buf_free(&r->log); json_free(r->in); json_free(r->chat); free(r); }
+static Run *run_of_chat(const char *chat) { for (Run *r = runs; r; r = r->next) if (!r->done && !strcmp(r->chat_id, chat)) return r; return NULL; }
+/* Starts a task's place in the list, or NULL if this chat has one already. */
+static Run *run_new(const char *chat) {
+    Run *r = xmalloc(sizeof *r);
+    memset(r, 0, sizeof *r);
+    random_hex(r->id, 8);
+    if (*chat) snprintf(r->chat_id, sizeof r->chat_id, "%s", chat); else random_hex(r->chat_id, 8);
+    pthread_mutex_lock(&run_lock);
+    if (run_of_chat(r->chat_id)) { free(r); r = NULL; }
+    else {
+        int old = 0;
+        for (Run *x = runs; x; x = x->next) old += x->done;
+        Run **p = &runs;
+        while (*p) {
+            Run *x = *p;
+            if (x->done && !x->readers && old > KEEP_RUNS) { *p = x->next; run_free(x); old--; } else p = &x->next;
+        }
+        r->readers = 1; /* the caller */
+        *p = r;
+    }
+    pthread_mutex_unlock(&run_lock);
+    return r;
+}
+static void run_log(Run *r, const char *type, const Json *data) { /* with run_lock held */
+    buf_str(&r->log, "data: {\"type\":");
+    json_quote(&r->log, type);
+    buf_str(&r->log, ",\"data\":");
+    json_write(&r->log, data);
+    buf_str(&r->log, "}\n\n");
+    pthread_cond_broadcast(&run_cond);
+}
+static void run_done(Run *r) {
+    pthread_mutex_lock(&run_lock);
+    if (holder == r) holder = NULL;
+    r->done = 1;
+    pthread_cond_broadcast(&run_cond);
+    pthread_mutex_unlock(&run_lock);
+}
+static int on_event(void *user, const char *type, const Json *data) {
+    Run *r = user;
+    pthread_mutex_lock(&run_lock);
+    run_log(r, type, data);
+    pthread_mutex_unlock(&run_lock);
+    return !r->stop;
+}
+
+/* Whether r is next. A question in a chat goes before the steps of long tasks. */
+static int my_turn(const Run *r) {
+    if (holder) return 0;
+    for (const Run *x = runs; x; x = x->next) if (x != r && x->waiting && (x->quick > r->quick)) return 0;
+    for (const Run *x = runs; x != r; x = x->next) if (x->waiting && x->quick == r->quick) return 0;
+    return 1;
+}
+static int on_step(void *user, double tokens) {
+    Run *r = user;
+    if (tokens > 0) chat_save(r->chat, time(NULL)); /* so little is lost if the power goes */
+    pthread_mutex_lock(&run_lock);
+    r->tokens = tokens;
+    if (holder == r && !r->quick && tokens < SHARE_BELOW) for (Run *x = runs; x; x = x->next) if (x->waiting && x->quick) holder = NULL;
+    if (holder != r) {
+        r->waiting = 1;
+        pthread_cond_broadcast(&run_cond);
+        int told = 0;
+        while (!r->stop && !my_turn(r)) {
+            if (holder && !told) {
+                Json *o = json_obj();
+                json_set_str(o, "title", holder->title); json_set_str(o, "chat", holder->chat_id);
+                run_log(r, "queued", o);
+                json_free(o);
+                told = 1;
+            }
+            pthread_cond_wait(&run_cond, &run_lock);
+        }
+        r->waiting = 0;
+        if (!r->stop) {
+            holder = r;
+            if (told) { Json *o = json_obj(); run_log(r, "go", o); json_free(o); }
+        }
+        pthread_cond_broadcast(&run_cond);
+    }
+    pthread_mutex_unlock(&run_lock);
+    return !r->stop;
+}
+static int on_approve(void *user, const char *tool, const Json *args, const char *preview) {
+    Run *r = user;
+    Json *o = json_obj();
+    char id[33];
+    random_hex(id, 16);
+    json_set_str(o, "id", id);
+    json_set_str(o, "tool", tool);
+    json_set(o, "args", json_copy(args));
+    if (preview) json_set_str(o, "before", preview);
+    pthread_mutex_lock(&run_lock);
+    strcpy(r->ask_id, id); r->ask_answer = 0;
+    if (holder == r && r->tokens < SHARE_BELOW) holder = NULL; /* others may go on meanwhile */
+    run_log(r, "approve", o);
+    while (!r->ask_answer && !r->stop) pthread_cond_wait(&run_cond, &run_lock);
+    int allow = r->ask_answer == 1;
+    r->ask_id[0] = 0;
+    json_free(o);
+    o = json_obj();
+    json_set_str(o, "id", id);
+    run_log(r, "answered", o);
+    pthread_mutex_unlock(&run_lock);
+    json_free(o);
+    return allow;
+}
+
+static void *run_thread(void *arg) {
+    Run *r = arg;
+    const char *effort = json_str(r->in, "think", "");
+    int think = !strcmp(effort, "long") ? 2 : !strcmp(effort, "short") ? 1 : 0;
+    Turn t = { .engine = &cfg.engine, .root = r->root, .code = !r->quick, .think = think, .auto_edit = json_true(r->in, "auto_edit"),
+               .stop = &r->stop, .user = r, .step = on_step, .event = on_event, .approve = on_approve };
+    turn_run(&t, json_get(r->chat, "messages"), json_str(r->in, "text", ""), json_get(r->in, "pictures"));
+    Json *o = json_obj();
+    if (!chat_save(r->chat, time(NULL))) { json_set_str(o, "text", "This chat could not be saved. Is the disk full?"); on_event(r, "error", o); }
+    json_set_str(o, "id", r->chat_id);
+    on_event(r, "done", o);
+    json_free(o);
+    json_free(r->chat); r->chat = NULL;
+    run_done(r);
+    return NULL;
+}
+
+/* Sends a task's events, from the first one, until it is done or the browser
+ * looks at something else. The task goes on either way. */
 static int gone(int fd) {
     char c;
     ssize_t n = recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT);
     return n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR);
 }
-static int on_event(void *user, const char *type, const Json *data) {
-    int fd = *(int *)user;
-    Buf b = { 0 };
-    buf_str(&b, "data: {\"type\":");
-    json_quote(&b, type);
-    buf_str(&b, ",\"data\":");
-    json_write(&b, data);
-    buf_str(&b, "}\n\n");
-    int ok = put(fd, b.s, b.n);
-    if (!ok) stop_flag = 1;
-    buf_free(&b);
-    return ok;
-}
-static int on_approve(void *user, const char *tool, const Json *args, const char *preview) {
-    int fd = *(int *)user, allow = 0;
-    Json *o = json_obj();
-    char id[33];
-    random_hex(id, 16);
-    pthread_mutex_lock(&ask_lock);
-    strcpy(ask_id, id); ask_answer = 0;
-    pthread_mutex_unlock(&ask_lock);
-    json_set_str(o, "id", id);
-    json_set_str(o, "tool", tool);
-    json_set(o, "args", json_copy(args));
-    if (preview) json_set_str(o, "before", preview);
-    int ok = on_event(user, "approve", o);
-    json_free(o);
-    pthread_mutex_lock(&ask_lock);
-    while (ok && !ask_answer && !stop_flag) {
-        struct timespec ts;
-        clock_gettime(CLOCK_REALTIME, &ts);
-        ts.tv_nsec += 500000000;
-        if (ts.tv_nsec >= 1000000000) { ts.tv_nsec -= 1000000000; ts.tv_sec++; }
-        pthread_cond_timedwait(&ask_cond, &ask_lock, &ts);
-        if (gone(fd)) { stop_flag = 1; ok = 0; }
+static void run_stream(int fd, Run *r, int late) { /* the caller has counted itself in readers */
+    Buf h = { 0 };
+    size_t at = 0;
+    buf_fmt(&h, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n%s\r\n", SAFE);
+    int ok = put(fd, h.s, h.n);
+    buf_free(&h);
+    while (ok) {
+        pthread_mutex_lock(&run_lock);
+        while (ok && at == r->log.n && !r->done) {
+            struct timespec ts;
+            clock_gettime(CLOCK_REALTIME, &ts);
+            ts.tv_sec++;
+            if (pthread_cond_timedwait(&run_cond, &run_lock, &ts)) ok = !gone(fd);
+        }
+        size_t n = r->log.n - at;
+        char *part = n ? xmalloc(n) : NULL;
+        if (n) memcpy(part, r->log.s + at, n);
+        pthread_mutex_unlock(&run_lock);
+        if (!n) break;
+        ok = ok && put(fd, part, n);
+        free(part);
+        at += n;
+        if (late) { static const char LIVE[] = "data: {\"type\":\"live\",\"data\":{}}\n\n"; ok = ok && put(fd, LIVE, sizeof LIVE - 1); late = 0; } /* what follows happens now */
     }
-    allow = ask_answer == 1;
-    ask_id[0] = 0;
-    pthread_mutex_unlock(&ask_lock);
-    return allow;
+    pthread_mutex_lock(&run_lock);
+    r->readers--;
+    pthread_mutex_unlock(&run_lock);
 }
 
 static void handle_send(Req *r) {
     Json *in = json_parse(r->body), *chat = NULL;
     const char *text = json_str(in, "text", ""), *id = json_str(in, "chat", "");
     char *root = NULL;
+    Run *run = NULL;
     if (!text[strspn(text, " \t\r\n")]) { fail(r->fd, 400, "Type a message first."); goto end; }
+    if (*id && !id_ok(id)) { fail(r->fd, 404, "That chat no longer exists."); goto end; }
+    if (!(run = run_new(id))) { fail(r->fd, 409, "Fred is still busy in this chat."); goto end; }
     if (*id && !(chat = chat_load(id))) { fail(r->fd, 404, "That chat no longer exists."); goto end; }
     root = project_root(chat ? json_str(chat, "project", "") : json_str(in, "project", ""));
     if (!root) { fail(r->fd, 404, "That project no longer exists."); goto end; }
-    if (pthread_mutex_trylock(&turn_lock)) { fail(r->fd, 409, "Fred is still busy with another message."); goto end; }
-    stop_flag = 0;
-    if (!chat) {
-        char nid[17];
-        random_hex(nid, 8);
+    int fresh = !chat;
+    if (fresh) {
         chat = json_obj();
-        json_set_str(chat, "id", nid);
+        json_set_str(chat, "id", run->chat_id);
         size_t n = strcspn(text, "\n");
         char *title = xstrndup(text, n);
         title[utf8_cut(title, 60)] = 0;
@@ -397,26 +474,145 @@ static void handle_send(Req *r) {
         json_set(chat, "messages", json_arr());
     }
     Json *msgs = json_get(chat, "messages");
-    if (!msgs || msgs->type != J_ARR) { msgs = json_arr(); json_set(chat, "messages", msgs); }
-    Buf h = { 0 };
-    buf_fmt(&h, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n%s\r\n", SAFE);
-    put(r->fd, h.s, h.n);
-    buf_free(&h);
-    Json *o = json_obj();
-    json_set_str(o, "id", json_str(chat, "id", "")); json_set_str(o, "title", json_str(chat, "title", ""));
-    on_event(&r->fd, "chat", o);
-    const char *effort = json_str(in, "think", "");
-    int think = !strcmp(effort, "long") ? 2 : !strcmp(effort, "short") ? 1 : 0;
-    Turn t = { .engine = &cfg.engine, .root = root, .code = !strcmp(json_str(in, "mode", "chat"), "code"), .think = think,
-               .auto_edit = json_true(in, "auto_edit"), .stop = &stop_flag, .user = &r->fd, .event = on_event, .approve = on_approve };
-    turn_run(&t, msgs, text, json_get(in, "pictures"));
-    int saved = chat_save(chat, time(NULL));
-    pthread_mutex_unlock(&turn_lock);
-    if (!saved) { json_set_str(o, "text", "This chat could not be saved. Is the disk full?"); on_event(&r->fd, "error", o); }
-    on_event(&r->fd, "done", o);
-    json_free(o);
+    if (!msgs || msgs->type != J_ARR) json_set(chat, "messages", json_arr());
+    if (fresh) chat_save(chat, time(NULL)); /* in the list from the start */
+    Buf before = { 0 };
+    json_write(&before, chat);
+    Json *o = json_obj(), *u = json_obj(), *p = json_get(in, "pictures");
+    json_set_str(o, "id", run->chat_id); json_set_str(o, "run", run->id); json_set_str(o, "title", json_str(chat, "title", ""));
+    json_set_str(u, "text", text); json_set(u, "pictures", p && p->type == J_ARR ? json_copy(p) : json_arr());
+    pthread_mutex_lock(&run_lock);
+    run->title = xstrdup(json_str(chat, "title", ""));
+    run->before = buf_take(&before);
+    run->quick = strcmp(json_str(in, "mode", "chat"), "code") != 0;
+    run->root = root; root = NULL;
+    run->in = in; in = NULL;
+    run->chat = chat; chat = NULL;
+    run_log(run, "chat", o); run_log(run, "user", u);
+    pthread_mutex_unlock(&run_lock);
+    json_free(o); json_free(u);
+    pthread_t t;
+    if (pthread_create(&t, &thread_attr, run_thread, run)) { fail(r->fd, 500, "Too much is going on. Try again in a moment."); goto end; }
+    run_stream(r->fd, run, 0);
+    return;
 end:
+    if (run) {
+        run_done(run);
+        pthread_mutex_lock(&run_lock); run->readers--; pthread_mutex_unlock(&run_lock);
+    }
     json_free(in); json_free(chat); free(root);
+}
+static void handle_run(Req *r) { /* joins a task that is under way */
+    char *id = param(r, "id");
+    pthread_mutex_lock(&run_lock);
+    Run *x = runs;
+    while (x && strcmp(x->id, id)) x = x->next;
+    if (x && !x->log.n) x = NULL;
+    if (x) x->readers++;
+    pthread_mutex_unlock(&run_lock);
+    free(id);
+    if (x) run_stream(r->fd, x, 1); else fail(r->fd, 404, "That is no longer running.");
+}
+static void handle_stop(Req *r) { /* one task, or all if none is named */
+    Json *in = json_parse(r->body);
+    const char *id = json_str(in, "run", "");
+    pthread_mutex_lock(&run_lock);
+    for (Run *x = runs; x; x = x->next) if (!*id || !strcmp(x->id, id)) x->stop = 1;
+    pthread_cond_broadcast(&run_cond);
+    pthread_mutex_unlock(&run_lock);
+    json_free(in);
+    done(r->fd);
+}
+static void handle_approve(Req *r) {
+    Json *in = json_parse(r->body);
+    const char *id = json_str(in, "id", "");
+    int match = 0;
+    pthread_mutex_lock(&run_lock);
+    for (Run *x = runs; x; x = x->next) if (*id && !strcmp(x->ask_id, id) && !x->ask_answer) { x->ask_answer = json_true(in, "allow") ? 1 : 2; match = 1; }
+    pthread_cond_broadcast(&run_cond);
+    pthread_mutex_unlock(&run_lock);
+    if (match) done(r->fd); else fail(r->fd, 409, "That request is no longer waiting.");
+    json_free(in);
+}
+static void handle_chat(Req *r) {
+    char *id = param(r, "id"), *before = NULL, run[17] = "";
+    int get = !strcmp(r->method, "GET");
+    pthread_mutex_lock(&run_lock);
+    Run *x = run_of_chat(id);
+    if (x && x->before) { before = xstrdup(x->before); strcpy(run, x->id); }
+    pthread_mutex_unlock(&run_lock);
+    if (get) {
+        Json *c = before ? json_parse(before) : chat_load(id);
+        if (c) {
+            json_set_num(c, "used", chat_tokens(json_get(c, "messages")));
+            if (*run) json_set_str(c, "run", run);
+            reply_json(r->fd, 200, c);
+        } else fail(r->fd, 404, "No such chat.");
+        json_free(c);
+    } else if (!strcmp(r->method, "DELETE") && id_ok(id)) {
+        char *f = chat_file(id);
+        if (x) fail(r->fd, 409, "Fred is busy in that chat. Stop him first.");
+        else if (unlink(f)) fail(r->fd, 404, "No such chat."); else done(r->fd);
+        free(f);
+    } else fail(r->fd, 400, "Unknown request.");
+    free(before); free(id);
+}
+
+/* The list needs three facts from each chat. They are remembered, because
+ * there may be hundreds of chats and some are large. */
+typedef struct { char id[17]; struct timespec changed; off_t size; Json *facts; } Known;
+static void get_chats(int fd) {
+    static Known *known;
+    static int nknown;
+    static pthread_mutex_t list_lock = PTHREAD_MUTEX_INITIALIZER;
+    Buf d = { 0 }; int n, k = 0, old = 0;
+    buf_fmt(&d, "%s/chats", cfg.data);
+    char **v = dir_names(d.s, &n);
+    Item *it = xmalloc((size_t)(n + 1) * sizeof *it);
+    Known *now = xmalloc((size_t)(n + 1) * sizeof *now);
+    pthread_mutex_lock(&list_lock);
+    for (int i = 0; i < n; i++) { /* both lists are in order of id */
+        struct stat st;
+        v[i][strcspn(v[i], ".")] = 0;
+        if (!id_ok(v[i]) || (k && !strcmp(now[k - 1].id, v[i]))) { free(v[i]); continue; }
+        char *f = chat_file(v[i]);
+        int there = !stat(f, &st);
+        free(f);
+        while (old < nknown && strcmp(known[old].id, v[i]) < 0) json_free(known[old++].facts);
+        Json *facts = NULL;
+        if (old < nknown && !strcmp(known[old].id, v[i])) {
+            Known *w = &known[old++];
+            if (there && w->size == st.st_size && w->changed.tv_sec == st.st_mtim.tv_sec && w->changed.tv_nsec == st.st_mtim.tv_nsec) facts = w->facts;
+            else json_free(w->facts);
+        }
+        Json *c = there && !facts ? chat_load(v[i]) : NULL;
+        if (c) {
+            facts = json_obj();
+            json_set_str(facts, "id", v[i]);
+            json_set_str(facts, "title", json_str(c, "title", "Untitled"));
+            json_set_str(facts, "project", json_str(c, "project", ""));
+            facts->num = (double)atoll(json_str(c, "updated", "0"));
+            json_free(c);
+        }
+        if (facts) {
+            strcpy(now[k].id, v[i]); now[k].changed = st.st_mtim; now[k].size = st.st_size; now[k].facts = facts;
+            it[k].t = (long long)facts->num; it[k++].j = json_copy(facts);
+        }
+        free(v[i]);
+    }
+    while (old < nknown) json_free(known[old++].facts);
+    free(known); known = now; nknown = k;
+    pthread_mutex_unlock(&list_lock);
+    if (k) qsort(it, (size_t)k, sizeof *it, newest);
+    pthread_mutex_lock(&run_lock); /* what Fred is doing in them */
+    for (Run *x = runs; x; x = x->next) if (!x->done) for (int i = 0; i < k; i++) if (!strcmp(json_str(it[i].j, "id", ""), x->chat_id)) {
+        json_set_str(it[i].j, "state", x->ask_id[0] ? "asking" : x->waiting ? "waiting" : "working"); json_set_str(it[i].j, "run", x->id);
+    }
+    pthread_mutex_unlock(&run_lock);
+    Json *a = json_arr(), **tail = &a->child;
+    for (int i = 0; i < k; i++) { *tail = it[i].j; tail = &it[i].j->next; }
+    reply_json(fd, 200, a);
+    json_free(a); free(it); free(v); buf_free(&d);
 }
 
 /* A chat from another assistant, already read by the browser (ui/import.js). */
@@ -548,25 +744,14 @@ static void route(Req *r) {
     } else if (get && !strcmp(p, "/api/files")) get_files(r);
     else if (!strcmp(p, "/api/file")) handle_file(r);
     else if (get && !strcmp(p, "/api/chats")) get_chats(r->fd);
-    else if (!strcmp(p, "/api/chat")) {
-        char *id = param(r, "id");
-        if (get) { Json *c = chat_load(id); if (c) { json_set_num(c, "used", chat_tokens(json_get(c, "messages"))); reply_json(r->fd, 200, c); } else fail(r->fd, 404, "No such chat."); json_free(c); }
-        else if (!strcmp(r->method, "DELETE") && id_ok(id)) { char *f = chat_file(id); if (unlink(f)) fail(r->fd, 404, "No such chat."); else done(r->fd); free(f); }
-        else fail(r->fd, 400, "Unknown request.");
-        free(id);
-    } else if (post && !strcmp(p, "/api/send")) handle_send(r);
+    else if (!strcmp(p, "/api/chat")) handle_chat(r);
+    else if (post && !strcmp(p, "/api/send")) handle_send(r);
     else if (post && !strcmp(p, "/api/import")) handle_import(r);
     else if (post && !strcmp(p, "/api/settings")) handle_settings(r);
-    else if (post && !strcmp(p, "/api/stop")) { stop_flag = 1; pthread_cond_broadcast(&ask_cond); done(r->fd); }
-    else if (post && !strcmp(p, "/api/approve")) {
-        Json *in = json_parse(r->body);
-        pthread_mutex_lock(&ask_lock);
-        int match = ask_id[0] && !strcmp(json_str(in, "id", ""), ask_id);
-        if (match) { ask_answer = json_true(in, "allow") ? 1 : 2; pthread_cond_broadcast(&ask_cond); }
-        pthread_mutex_unlock(&ask_lock);
-        if (match) done(r->fd); else fail(r->fd, 409, "That request is no longer waiting.");
-        json_free(in);
-    } else if (post && !strcmp(p, "/api/speak")) handle_speak(r);
+    else if (get && !strcmp(p, "/api/run")) handle_run(r);
+    else if (post && !strcmp(p, "/api/stop")) handle_stop(r);
+    else if (post && !strcmp(p, "/api/approve")) handle_approve(r);
+    else if (post && !strcmp(p, "/api/speak")) handle_speak(r);
     else fail(r->fd, 404, "Not found.");
 }
 
@@ -662,14 +847,13 @@ int main(int argc, char **argv) {
     if (cfg.token) printf("Fred is ready. On another device, open http://<this machine>:%s/?key=%s\n", cfg.port, cfg.token);
     else printf("Fred is ready at http://localhost:%s\n", cfg.port);
     fflush(stdout);
-    pthread_attr_t at;
-    pthread_attr_init(&at);
-    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-    pthread_attr_setstacksize(&at, 1u << 20);
+    pthread_attr_init(&thread_attr);
+    pthread_attr_setdetachstate(&thread_attr, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&thread_attr, 1u << 20);
     for (;;) {
         int c = accept4(s, NULL, NULL, SOCK_CLOEXEC);
         if (c < 0) { if (errno == EMFILE || errno == ENFILE) usleep(100000); continue; }
         pthread_t t;
-        if (__atomic_add_fetch(&clients, 1, __ATOMIC_SEQ_CST) > MAX_CLIENTS || pthread_create(&t, &at, client, (void *)(intptr_t)c)) { __atomic_sub_fetch(&clients, 1, __ATOMIC_SEQ_CST); close(c); }
+        if (__atomic_add_fetch(&clients, 1, __ATOMIC_SEQ_CST) > MAX_CLIENTS || pthread_create(&t, &thread_attr, client, (void *)(intptr_t)c)) { __atomic_sub_fetch(&clients, 1, __ATOMIC_SEQ_CST); close(c); }
     }
 }

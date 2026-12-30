@@ -133,7 +133,9 @@ class TestChat(Server):
         Engine.slow = True
         res = {}
         t = threading.Thread(target=lambda: res.update(ev=self.send("long", stop_after=12))); t0 = time.time(); t.start(); time.sleep(0.3)
-        self.assertEqual(self.send("second")[0], 409)
+        busy = [c["id"] for c in self.req("GET", "/api/chats")[1] if c.get("state")]
+        self.assertEqual(len(busy), 1); self.assertEqual(self.send("second", chat=busy[0])[0], 409)
+        self.assertEqual(self.req("DELETE", "/api/chat", id=busy[0])[0], 409)
         t.join()
         self.assertLess(time.time() - t0, 6)
         self.assertEqual(res["ev"][-1][0], "done")
@@ -336,6 +338,105 @@ class TestContext(Server):
         chat = self.send("w " * 11000)[0][1]["id"]; read = Engine.seen[-1]["messages"]
         self.size(8192); Engine.seen = []; self.send("and now?", chat=chat)
         self.assertEqual(Engine.seen[0]["messages"][:len(read)], read) # so the engine can go on from there
+
+class TestTasks(Server):
+    """Tasks go on in the background while other chats are open."""
+    def setUp(self): super().setUp(); self.streams = []
+    def tearDown(self):
+        Engine.slow = False; self.req("POST", "/api/stop", {})
+        for c in self.streams: c.close()
+        self.until(lambda: not self.states())
+    def until(self, f):
+        for _ in range(200):
+            x = f()
+            if x: return x
+            time.sleep(0.03)
+        self.fail("waited too long")
+    def start(self, text, leave=True, **kw):
+        """Sends a message and reads only the first event."""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("POST", "/api/send", json.dumps({"text": text, "project": "Home", **kw}), {"X-Fred": "1"})
+        d = json.loads(c.getresponse().readline()[6:])["data"]
+        if leave: c.close()
+        else: self.streams.append(c)
+        return d
+    def join(self, run):
+        status, b, _ = self.req("GET", "/api/run", raw=True, id=run); self.assertEqual(status, 200, b)
+        return [(e["type"], e["data"]) for e in (json.loads(l[6:]) for l in b.decode().split("\n") if l.startswith("data: "))]
+    def states(self): return {c["id"]: c["state"] for c in self.req("GET", "/api/chats")[1] if c.get("state")}
+    def test_goes_on_when_the_page_leaves(self):
+        Engine.slow = True; a = self.start("count"); self.assertEqual(self.states(), {a["id"]: "working"})
+        c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual((c["messages"], c["run"]), ([], a["run"])) # the rest comes from the task
+        self.until(lambda: "text" in [k for k, d in self.peek(a["run"])]); Engine.slow = False; ev = self.join(a["run"]); kinds = [k for k, d in ev]
+        self.assertEqual(kinds[:2], ["chat", "user"]); self.assertEqual(ev[1][1], {"text": "count", "pictures": []}); self.assertIn("live", kinds); self.assertEqual(kinds[-1], "done")
+        self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "word " * 200 + "ok")
+        self.assertEqual("".join(d["text"] for k, d in self.join(a["run"]) if k == "text"), "word " * 200 + "ok") # again, after the end
+        c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual([m["content"] for m in c["messages"]], ["count", "word " * 200 + "ok"]); self.assertNotIn("run", c)
+        self.assertEqual(self.req("GET", "/api/run", id="0" * 16)[0], 404)
+    def test_a_question_waits_its_turn(self):
+        Engine.slow = True; a = self.start("long one"); self.until(lambda: Engine.seen); b = self.start("short one")
+        self.until(lambda: self.states() == {a["id"]: "working", b["id"]: "waiting"})
+        self.req("POST", "/api/stop", {"run": a["run"]}); Engine.slow = False # stops only that one
+        ev = self.join(b["run"]); self.assertEqual([(k, d.get("title")) for k, d in ev if k in ("queued", "go")], [("queued", "long one"), ("go", None)])
+        self.assertEqual([d["text"] for k, d in ev if k == "text"], ["ok"]); self.until(lambda: not self.states())
+        self.assertLess(len(self.req("GET", "/api/chat", id=a["id"])[1]["messages"][1]["content"]), 900)
+    def test_stopped_while_waiting(self):
+        Engine.slow = True; a = self.start("long one"); self.until(lambda: Engine.seen); b = self.start("never mind"); self.until(lambda: b["id"] in self.states())
+        self.req("POST", "/api/stop", {"run": b["run"]}); self.until(lambda: b["id"] not in self.states())
+        self.assertEqual(self.states(), {a["id"]: "working"}); self.assertEqual(len(Engine.seen), 1)
+        self.assertEqual(self.req("GET", "/api/chat", id=b["id"])[1]["messages"], [{"role": "user", "content": "never mind"}])
+    def test_questions_do_not_block_other_chats(self):
+        def play(r): # answers by chat, as two run at once
+            text = str(r["messages"][1]["content"])
+            Engine.script = ["fine"] if r["messages"][-1]["role"] == "tool" or text == "hello" else [[("write_file", {"path": text + ".txt", "content": text})]]
+            return 0
+        Engine.count = play
+        one, two = self.start("one", mode="code"), self.start("two", mode="code")
+        self.until(lambda: self.states() == {one["id"]: "asking", two["id"]: "asking"})
+        self.assertEqual("".join(d["text"] for k, d in self.send("hello") if k == "text"), "fine")
+        ask = {x["id"]: [d for k, d in self.peek(x["run"]) if k == "approve"][0] for x in (one, two)}
+        self.assertEqual(ask[one["id"]]["args"]["path"], "one.txt")
+        self.assertEqual(self.req("POST", "/api/approve", {"id": ask[two["id"]]["id"], "allow": True})[0], 200)
+        self.assertEqual(self.req("POST", "/api/approve", {"id": ask[two["id"]]["id"], "allow": True})[0], 409)
+        self.until(lambda: self.states() == {one["id"]: "asking"}); self.assertEqual((self.home / "two.txt").read_text(), "two"); self.assertFalse((self.home / "one.txt").exists())
+        self.assertEqual(self.req("POST", "/api/approve", {"id": ask[one["id"]]["id"], "allow": False})[0], 200)
+        ev = self.join(one["run"]); self.assertLess([k for k, d in ev].index("approve"), [k for k, d in ev].index("answered")); self.assertFalse((self.home / "one.txt").exists())
+    def peek(self, run):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30); c.request("GET", "/api/run?id=" + run); r = c.getresponse(); out = []
+        for line in r:
+            if line.startswith(b"data: "):
+                e = json.loads(line[6:])
+                if e["type"] == "live": break
+                out.append((e["type"], e["data"]))
+        c.close(); return out
+    def test_a_question_comes_between_the_steps_of_a_task(self):
+        (self.home / "n.txt").write_text("n\n" * 5000); order = []
+        def play(r):
+            first = r["messages"][1]["content"]; order.append(first); n = order.count("task")
+            if first == "task" and n == 2 and not self.streams: self.start("quick", leave=False); self.until(lambda: "waiting" in self.states().values())
+            Engine.script = [[("read_file", {"path": "n.txt", "start": n * 10})]] if first == "task" and n < 5 else ["done"]
+            return 0
+        Engine.count = play; a = self.start("task", mode="code"); self.join(a["run"])
+        self.assertEqual(order, ["task", "task", "quick", "task", "task", "task"])
+    def test_coding_tasks_take_turns(self):
+        order = []
+        def play(r):
+            first = r["messages"][1]["content"]; order.append(first); n = order.count(first); time.sleep(0.05)
+            Engine.script = [[("list_files", {"folder": "x" * n})]] if n < 3 else ["done"]
+            return 0
+        Engine.count = play; runs = [self.start(t, mode="code") for t in ("one", "two", "three")]
+        for r in runs: self.join(r["run"])
+        self.assertEqual(order, ["one"] * 3 + ["two"] * 3 + ["three"] * 3)
+    def test_steps_are_saved_as_they_come(self):
+        (self.home / "s.txt").write_text("s"); step = []
+        def play(r):
+            step.append(1)
+            if len(step) == 2: step.append(json.loads(Path(self.dir, f"d/chats/{chat[0]}.json").read_text()))
+            Engine.script = [[("read_file", {"path": "s.txt"})]] if len(step) == 1 else ["done"]
+            return 0
+        chat = [self.start("first")["id"]]; self.until(lambda: not self.states()); Engine.count = play
+        self.join(self.start("read s.txt", chat=chat[0], mode="code")["run"])
+        self.assertEqual([m["role"] for m in step[2]["messages"]], ["user", "assistant", "user", "assistant", "tool"])
 
 class TestVision(Server):
     def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
