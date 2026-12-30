@@ -9,4 +9,4 @@ case $(uname -m) in
   x86_64) try avx2 -mavx2; try fma -mfma; try f16c -mf16c; try avx_vnni -mavxvnni; try bmi2 -mbmi2 ;;
   aarch64) try asimddp -march=armv8.2-a+dotprod ;;
 esac
-echo $out
+echo "$out"

@@ -79,7 +79,7 @@ Restart=on-failure
 [Install]
 WantedBy=default.target
 EOF
-sudo loginctl enable-linger "$USER"
+sudo loginctl enable-linger "$(id -un)"
 systemctl --user daemon-reload
 systemctl --user enable fred-engine fred
 systemctl --user restart fred-engine fred
