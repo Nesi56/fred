@@ -1,0 +1,357 @@
+On a processor with AVX2 but without VNNI, Tarkh v2.4.3 spends about half of its time on one loop when it works on
+several tokens at once: when it reads, and when it checks what the drafter proposes. This change replaces that loop.
+The old one moves the sign of every weight over to the other number first, because the processor can only multiply
+unsigned by signed bytes. The new one moves the weights up by 128 instead and takes the difference off at the end.
+The results are the same to the last bit. It goes on top of tarkh-older-computers.patch. It is a change to Tarkh and
+is covered by Tarkh's licence, AGPL-3.0.
+
+--- a/quanta_core/tarkh_fmt.hpp
++++ b/quanta_core/tarkh_fmt.hpp
+@@ -1133,6 +1133,8 @@ inline constexpr bool tvq_supports_l1gem
+            c == TvqCode::STVQ2_4D || c == TvqCode::STVQ1p75_4D || c == TvqCode::TVQ1p5_4D;
+ }
+ 
++inline int tvq_x86_vnni_level() noexcept;
++
+ inline int tvq_l1gemm_min_b(TvqCode c) noexcept {
+     if (const int ov = tvq_l1gemm_min_b_env(); ov > 0) return ov;
+ #if defined(__aarch64__) && defined(__ARM_FEATURE_MATMUL_INT8)
+@@ -1153,7 +1155,7 @@ inline int tvq_l1gemm_min_b(TvqCode c) n
+         default:                   return 1000;
+     }
+ #elif defined(__AVX2__)
+-    (void)c;
++    if ((c == TvqCode::TVQ2 || c == TvqCode::TVQ2p5 || c == TvqCode::TVQ3) && tvq_x86_vnni_level() == 0) return 2; // Fred: tvq_strips_f32_raised
+     return 9;
+ #else
+     (void)c;
+@@ -5645,6 +5647,246 @@ static inline void tvq_avxvnni_panel_4x2
+ }
+ #endif
+ 
++// Fred: many tokens at once on AVX2 without VNNI. vpmaddubsw multiplies unsigned by signed bytes, so tvq_avx2_panel_4x2
++// moves the sign of each weight over to x first, for every row and every token. Here the weights move up by 128
++// instead (once, in the tables), x stays as it is, and 128 * sum(x) comes off at the end. Two neighbouring columns
++// that could then leave 16 bits (about 1 pair in 200) are taken apart: the second one is added afterwards. So the
++// integers are exactly the same, with a third of the arithmetic gone.
++constexpr int kTvqRaisedCols = 8; // 64 columns each: 512 columns of 4 rows are unpacked at a time, 2 KiB
++
++struct TvqRaisedX {
++    std::vector<__m256i> x;        // [512 columns][token][32 columns], the even and odd column of a pair side by side
++    std::vector<__m256i> late;     // the columns to add afterwards, by 512 columns
++    std::vector<uint32_t> late_at; // two offsets in bytes for each: into the sums, and into the 512 columns of weights
++    std::vector<int32_t> late_end; // where the ones for each 512 columns end
++    std::vector<int32_t> sum;      // 128 * sum(x) for each token
++    const int8_t * const * from = nullptr;
++    int B = 0;
++
++    // highest: the largest sum of the two weights of any table entry. False if x holds -128, which the quantizer never writes.
++    bool build(const int8_t * const * xs, int n, int n_kb, int highest) {
++        from = nullptr;
++        const size_t need = static_cast<size_t>(n_kb) * 2 * static_cast<size_t>(n);
++        if (x.size() < need) x.resize(need);
++        late.clear(); late_at.clear(); late_end.clear(); sum.assign(static_cast<size_t>(n), 0);
++        // Both of one sign: at most 255 * |larger| + (highest + 1) * |smaller|. Of different signs they always fit.
++        const __m256i most = _mm256_set1_epi16(static_cast<short>(255 | std::clamp(highest + 1, 0, 255) << 8));
++        const __m256i swap = _mm256_setr_epi8(1,0,3,2,5,4,7,6,9,8,11,10,13,12,15,14, 1,0,3,2,5,4,7,6,9,8,11,10,13,12,15,14);
++        const __m256i top = _mm256_set1_epi16(32767), one8 = _mm256_set1_epi8(1), one16 = _mm256_set1_epi16(1), low = _mm256_set1_epi16(255);
++        const __m256i m128 = _mm256_set1_epi8(-128), sign = _mm256_set1_epi16(-32768), zero = _mm256_setzero_si256();
++        __m256i over = zero;
++        for (int k0 = 0; k0 < n_kb; k0 += kTvqRaisedCols) {
++            const int k1 = std::min(n_kb, k0 + kTvqRaisedCols);
++            __m256i * d = x.data() + static_cast<size_t>(k0) * 2 * static_cast<size_t>(n);
++            for (int b = 0; b < n; ++b) {
++                __m256i total = zero;
++                for (int kb = k0; kb < k1; ++kb) {
++                    const __m256i * q = reinterpret_cast<const __m256i *>(xs[b] + static_cast<size_t>(kb) * 64);
++                    const __m256i a = _mm256_loadu_si256(q), c = _mm256_loadu_si256(q + 1);
++                    const __m256i e = _mm256_permute2x128_si256(a, c, 0x20), o = _mm256_permute2x128_si256(a, c, 0x31);
++                    const __m256i pair[2] = { _mm256_unpacklo_epi8(e, o), _mm256_unpackhi_epi8(e, o) };
++                    for (int h = 0; h < 2; ++h) {
++                        __m256i v = pair[h];
++                        const __m256i other = _mm256_shuffle_epi8(v, swap), av = _mm256_abs_epi8(v), ao = _mm256_abs_epi8(other);
++                        over = _mm256_or_si256(over, _mm256_cmpeq_epi8(v, m128));
++                        total = _mm256_add_epi32(total, _mm256_madd_epi16(_mm256_maddubs_epi16(one8, v), one16));
++                        const __m256i sizes = _mm256_blendv_epi8(_mm256_min_epi8(av, ao), _mm256_max_epi8(av, ao), low);
++                        const __m256i same = _mm256_cmpeq_epi16(_mm256_and_si256(_mm256_xor_si256(v, other), sign), zero);
++                        const __m256i apart = _mm256_and_si256(same, _mm256_cmpeq_epi16(_mm256_maddubs_epi16(most, sizes), top));
++                        if (!_mm256_testz_si256(apart, apart)) {
++                            const __m256i second = _mm256_andnot_si256(low, _mm256_and_si256(apart, v));
++                            v = _mm256_xor_si256(v, second);
++                            late.push_back(second); late_at.push_back(static_cast<uint32_t>(b) * 128); late_at.push_back(static_cast<uint32_t>((kb - k0) * 2 + h) * 128);
++                        }
++                        _mm256_store_si256(d++, v);
++                    }
++                }
++                sum[static_cast<size_t>(b)] += tvq_avx2_hsum_epi32(total) * 128;
++            }
++            late_end.push_back(static_cast<int32_t>(late.size()));
++        }
++        if (!_mm256_testz_si256(over, over)) return false;
++        from = xs; B = n;
++        return true;
++    }
++};
++
++inline bool tvq_raised_fits(const TarkhVqMatrixView & W) noexcept {
++    return (W.code == TvqCode::TVQ2 || W.code == TvqCode::TVQ2p5 || W.code == TvqCode::TVQ3) && tvq_x86_vnni_level() == 0 &&
++           W.K % 64 == 0 && W.K <= 65536; // so that a sum fits 32 bits
++}
++
++inline int tvq_raised_highest(const TarkhVqMatrixView & W) noexcept {
++    const int n = tvq_code_spec(W.code).cb_bytes / 2;
++    int m = 0;
++    for (int i = 0; i < n; ++i) m = std::max(m, W.codebook[i] + W.codebook[n + i]);
++    return m;
++}
++
++inline int tvq_l1gemm_max_b();
++
++// All the tokens of one multiplication, made ready once for every thread.
++struct TvqRaisedBatch {
++    std::vector<TvqRaisedX> parts;
++    const int8_t * const * from = nullptr;
++    int B = 0, step = 64;
++
++    void build(const TarkhVqMatrixView & W, const int8_t * const * xs, int n, int rows) {
++        from = nullptr;
++        if (n < tvq_l1gemm_min_b(W.code) || rows < 16 || !tvq_raised_fits(W)) return;
++        step = tvq_l1gemm_max_b();
++        const int highest = tvq_raised_highest(W), n_parts = (n + step - 1) / step;
++        if (static_cast<int>(parts.size()) < n_parts) parts.resize(static_cast<size_t>(n_parts));
++        for (int i = 0; i < n_parts; ++i) parts[static_cast<size_t>(i)].build(xs + i * step, std::min(step, n - i * step), W.K / 64, highest);
++        from = xs; B = n;
++    }
++    const TvqRaisedX * find(const int8_t * const * xs, int n) const noexcept {
++        if (!from || xs < from || xs >= from + B || (xs - from) % step) return nullptr;
++        const TvqRaisedX & p = parts[static_cast<size_t>((xs - from) / step)];
++        return p.from == xs && p.B == n ? &p : nullptr;
++    }
++};
++
++inline thread_local const TvqRaisedBatch * tvq_raised_now = nullptr;
++struct TvqRaisedScope { // while it lives, this thread's multiplications find their tokens there
++    const TvqRaisedBatch * const before = tvq_raised_now;
++    explicit TvqRaisedScope(const TvqRaisedBatch & r) noexcept { tvq_raised_now = &r; }
++    ~TvqRaisedScope() { tvq_raised_now = before; }
++    TvqRaisedScope(const TvqRaisedScope &) = delete;
++    TvqRaisedScope & operator=(const TvqRaisedScope &) = delete;
++};
++
++// 4 rows x 1 or 2 tokens; kFirst: the sums start at zero. The one for two is written out, because compilers run out of
++// registers and spill here.
++template <bool kFirst>
++static inline void tvq_raised_dot1(const __m256i * w, const __m256i * x, int n32, __m256i * acc) {
++    const __m256i ones = _mm256_set1_epi16(1), zero = _mm256_setzero_si256();
++    __m256i a0 = kFirst ? zero : acc[0], a1 = kFirst ? zero : acc[1], a2 = kFirst ? zero : acc[2], a3 = kFirst ? zero : acc[3];
++    for (int k = 0; k < n32; ++k, w += 4) {
++        const __m256i v = x[k];
++        a0 = _mm256_add_epi32(a0, _mm256_madd_epi16(_mm256_maddubs_epi16(w[0], v), ones));
++        a1 = _mm256_add_epi32(a1, _mm256_madd_epi16(_mm256_maddubs_epi16(w[1], v), ones));
++        a2 = _mm256_add_epi32(a2, _mm256_madd_epi16(_mm256_maddubs_epi16(w[2], v), ones));
++        a3 = _mm256_add_epi32(a3, _mm256_madd_epi16(_mm256_maddubs_epi16(w[3], v), ones));
++    }
++    acc[0] = a0; acc[1] = a1; acc[2] = a2; acc[3] = a3;
++}
++template <bool kFirst>
++static inline void tvq_raised_dot2(const __m256i * w, const __m256i * x, const __m256i * y, int n32, __m256i * acc) { // n32: even
++    const __m256i * const end = w + static_cast<size_t>(n32) * 4;
++#define TVQ_ADD(at, x, a) "vpmaddubsw " at "(%[" x "]), %%ymm14, %%ymm15\n\t vpmaddwd %%ymm13, %%ymm15, %%ymm15\n\t vpaddd %%ymm15, %%ymm" a ", %%ymm" a "\n\t"
++#define TVQ_ROW(row, at, a, b) "vmovdqa " row "(%[w]), %%ymm14\n\t" TVQ_ADD(at, "x", a) TVQ_ADD(at, "y", b)
++#define TVQ_ZERO(r) "vpxor %%xmm" r ", %%xmm" r ", %%xmm" r "\n\t"
++#define TVQ_LOAD(r, at) "vmovdqa " at "(%[a]), %%ymm" r "\n\t"
++#define TVQ_KEEP(r, at) "vmovdqa %%ymm" r ", " at "(%[a])\n\t"
++#define TVQ_LOOP(start) __asm__ volatile( \
++        "vpcmpeqw %%ymm13, %%ymm13, %%ymm13\n\t vpsrlw $15, %%ymm13, %%ymm13\n\t" start \
++        ".p2align 5\n1:\n\t" \
++        TVQ_ROW("0", "0", "0", "4") TVQ_ROW("32", "0", "1", "5") TVQ_ROW("64", "0", "2", "6") TVQ_ROW("96", "0", "3", "7") \
++        TVQ_ROW("128", "32", "0", "4") TVQ_ROW("160", "32", "1", "5") TVQ_ROW("192", "32", "2", "6") TVQ_ROW("224", "32", "3", "7") \
++        "addq $64, %[x]\n\t addq $64, %[y]\n\t addq $256, %[w]\n\t cmpq %[end], %[w]\n\t jne 1b\n\t" \
++        TVQ_KEEP("0", "0") TVQ_KEEP("1", "32") TVQ_KEEP("2", "64") TVQ_KEEP("3", "96") TVQ_KEEP("4", "128") TVQ_KEEP("5", "160") TVQ_KEEP("6", "192") TVQ_KEEP("7", "224") \
++        : [w] "+&r"(w), [x] "+&r"(x), [y] "+&r"(y) : [end] "r"(end), [a] "r"(acc) \
++        : "cc", "memory", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm13", "xmm14", "xmm15")
++    if constexpr (kFirst) TVQ_LOOP(TVQ_ZERO("0") TVQ_ZERO("1") TVQ_ZERO("2") TVQ_ZERO("3") TVQ_ZERO("4") TVQ_ZERO("5") TVQ_ZERO("6") TVQ_ZERO("7"));
++    else TVQ_LOOP(TVQ_LOAD("0", "0") TVQ_LOAD("1", "32") TVQ_LOAD("2", "64") TVQ_LOAD("3", "96") TVQ_LOAD("4", "128") TVQ_LOAD("5", "160") TVQ_LOAD("6", "192") TVQ_LOAD("7", "224"));
++#undef TVQ_LOOP
++#undef TVQ_KEEP
++#undef TVQ_LOAD
++#undef TVQ_ZERO
++#undef TVQ_ROW
++#undef TVQ_ADD
++}
++template <bool kFirst>
++static inline void tvq_raised_dots(const __m256i * w, const __m256i * x, int n32, int B, __m256i * acc) {
++    int b = 0;
++    for (; b + 1 < B; b += 2) tvq_raised_dot2<kFirst>(w, x + b * n32, x + (b + 1) * n32, n32, acc + b * 4);
++    if (b < B) tvq_raised_dot1<kFirst>(w, x + b * n32, n32, acc + b * 4);
++}
++
++template <TvqCode C>
++__attribute__((noinline))
++inline void tvq_strips_f32_raised(const TarkhVqMatrixView & W, int s_begin, int s_end, const TvqRaisedX & X,
++                                  const float * __restrict x_scales, float * const * __restrict ys, int r_dst_base) {
++    constexpr int kStep = kTvqCodeSpecs[static_cast<size_t>(C)].strip_step;
++    constexpr int kRowB = kTvqCodeSpecs[static_cast<size_t>(C)].row_bytes;
++    constexpr int kTab  = (C == TvqCode::TVQ3) ? 4 : (C == TvqCode::TVQ2p5) ? 2 : 1;
++    const int B = X.B, n_kb = W.K / 64;
++    const size_t strip_bytes = static_cast<size_t>(n_kb) * static_cast<size_t>(kStep);
++    // The tables of tvq_strips_i64_avx2_quick, moved up by 128
++    __m256i E[4], O[4];
++    for (int h = 0; h < 2; ++h) {
++        __m128i t[4]{};
++        for (int i = 0; i < kTab; ++i) t[i] = _mm_loadu_si128(reinterpret_cast<const __m128i *>(W.codebook + (h * kTab + i) * 16));
++        const __m128i d[4] = { _mm_xor_si128(t[0], _mm_set1_epi8(-128)), _mm_xor_si128(t[0], t[1]), _mm_xor_si128(t[0], t[2]),
++                               _mm_xor_si128(_mm_xor_si128(t[0], t[1]), _mm_xor_si128(t[2], t[3])) };
++        for (int i = 0; i < 4; ++i) (h ? O : E)[i] = _mm256_broadcastsi128_si256(d[i]);
++    }
++    const __m256i m0f = _mm256_set1_epi8(0x0F), m80 = _mm256_set1_epi8(-128), ones16 = _mm256_set1_epi16(1);
++    const __m256i nib = _mm256_setr_epi64x(0, 0, 4, 4), up_hi = _mm256_setr_epi64x(6, 4, 2, 0), up_lo = _mm256_setr_epi64x(7, 5, 3, 1);
++    const __m256i spread = _mm256_setr_epi8(0,0,0,0,0,0,0,0, 1,1,1,1,1,1,1,1, 2,2,2,2,2,2,2,2, 3,3,3,3,3,3,3,3);
++    const __m256i bit = _mm256_set1_epi64x(static_cast<int64_t>(0x8040201008040201ULL));
++
++    alignas(64) __m256i w[kTvqRaisedCols * 2 * 4]; // [32 columns][row]
++    __m256i acc_st[64 * 4];
++    thread_local std::vector<__m256i> tl_acc;
++    __m256i * acc = acc_st;
++    if (B > 64) { if (static_cast<int>(tl_acc.size()) < B * 4) tl_acc.resize(static_cast<size_t>(B * 4)); acc = tl_acc.data(); }
++
++    for (int s = s_begin; s < s_end; ++s) {
++        const uint8_t * Wp = W.packed + static_cast<size_t>(s) * strip_bytes;
++        const uint32_t * at = X.late_at.data();
++        const __m256i * late = X.late.data();
++        for (int k0 = 0, part = 0; k0 < n_kb; k0 += kTvqRaisedCols, ++part) {
++            const int k1 = std::min(n_kb, k0 + kTvqRaisedCols), n32 = (k1 - k0) * 2;
++            __m256i * d = w;
++            for (int kb = k0; kb < k1; ++kb, d += 8) {
++                const uint8_t * rp = Wp + static_cast<size_t>(kb) * static_cast<size_t>(kStep);
++                __builtin_prefetch(rp + 8 * kStep, 0, 3);
++                for (int r = 0; r < 4; ++r, rp += kRowB) {
++                    const __m256i i0 = _mm256_and_si256(_mm256_srlv_epi64(_mm256_broadcastsi128_si256(_mm_loadu_si128(reinterpret_cast<const __m128i *>(rp))), nib), m0f);
++                    __m256i we = _mm256_shuffle_epi8(E[0], i0), wo = _mm256_shuffle_epi8(O[0], i0);
++                    if constexpr (C == TvqCode::TVQ2p5) {
++                        int32_t h; std::memcpy(&h, rp + 16, 4);
++                        const __m256i i1 = _mm256_or_si256(i0, _mm256_cmpeq_epi8(_mm256_and_si256(_mm256_shuffle_epi8(_mm256_set1_epi32(h), spread), bit), _mm256_setzero_si256()));
++                        we = _mm256_xor_si256(we, _mm256_shuffle_epi8(E[1], i1)); wo = _mm256_xor_si256(wo, _mm256_shuffle_epi8(O[1], i1));
++                    } else if constexpr (C == TvqCode::TVQ3) {
++                        int64_t h; std::memcpy(&h, rp + 16, 8);
++                        const __m256i v = _mm256_set1_epi64x(h);
++                        const __m256i i1 = _mm256_or_si256(i0, _mm256_andnot_si256(_mm256_sllv_epi64(v, up_lo), m80));
++                        const __m256i i2 = _mm256_or_si256(i0, _mm256_andnot_si256(_mm256_sllv_epi64(v, up_hi), m80));
++                        const __m256i i3 = _mm256_or_si256(i1, i2);
++                        we = _mm256_xor_si256(_mm256_xor_si256(we, _mm256_shuffle_epi8(E[1], i1)), _mm256_xor_si256(_mm256_shuffle_epi8(E[2], i2), _mm256_shuffle_epi8(E[3], i3)));
++                        wo = _mm256_xor_si256(_mm256_xor_si256(wo, _mm256_shuffle_epi8(O[1], i1)), _mm256_xor_si256(_mm256_shuffle_epi8(O[2], i2), _mm256_shuffle_epi8(O[3], i3)));
++                    }
++                    d[r] = _mm256_unpacklo_epi8(we, wo); d[4 + r] = _mm256_unpackhi_epi8(we, wo);
++                }
++            }
++            const __m256i * x = X.x.data() + static_cast<size_t>(k0) * 2 * static_cast<size_t>(B);
++            if (k0 == 0) tvq_raised_dots<true>(w, x, n32, B, acc); else tvq_raised_dots<false>(w, x, n32, B, acc);
++            for (const __m256i * const end = X.late.data() + X.late_end[static_cast<size_t>(part)]; late < end; ++late, at += 2) {
++                const __m256i v = *late, * wk = reinterpret_cast<const __m256i *>(reinterpret_cast<const char *>(w) + at[1]);
++                __m256i * a = reinterpret_cast<__m256i *>(reinterpret_cast<char *>(acc) + at[0]);
++                a[0] = _mm256_add_epi32(a[0], _mm256_madd_epi16(_mm256_maddubs_epi16(wk[0], v), ones16));
++                a[1] = _mm256_add_epi32(a[1], _mm256_madd_epi16(_mm256_maddubs_epi16(wk[1], v), ones16));
++                a[2] = _mm256_add_epi32(a[2], _mm256_madd_epi16(_mm256_maddubs_epi16(wk[2], v), ones16));
++                a[3] = _mm256_add_epi32(a[3], _mm256_madd_epi16(_mm256_maddubs_epi16(wk[3], v), ones16));
++            }
++        }
++        const int r0 = s * 4;
++        alignas(16) float sru[4];
++        for (int r = 0; r < 4; ++r) sru[r] = f16_to_f32(W.s_row[r0 + r]) * W.unit;
++        for (int b = 0; b < B; ++b) {
++            const __m256i * a = acc + b * 4;
++            const __m256i h = _mm256_hadd_epi32(_mm256_hadd_epi32(a[0], a[1]), _mm256_hadd_epi32(a[2], a[3]));
++            const __m128i dot = _mm_sub_epi32(_mm_add_epi32(_mm256_castsi256_si128(h), _mm256_extracti128_si256(h, 1)), _mm_set1_epi32(X.sum[static_cast<size_t>(b)]));
++            __m128 scale = _mm_mul_ps(_mm_load_ps(sru), _mm_set1_ps(x_scales[b]));
++            __asm__("" : "+x"(scale)); // multiplied first, as above, also with -ffast-math
++            _mm_storeu_ps(ys[b] + (r0 - r_dst_base), _mm_mul_ps(_mm_cvtepi32_ps(dot), scale));
++        }
++    }
++}
++
+ template <TvqCode C>
+ __attribute__((noinline))
+ inline void tvq_strips_f32_l1gemm_avx2(const TarkhVqMatrixView & W,
+@@ -5658,6 +5900,14 @@ inline void tvq_strips_f32_l1gemm_avx2(c
+     constexpr int kStep = kTvqCodeSpecs[static_cast<size_t>(C)].strip_step;
+     constexpr int kRowB = kTvqCodeSpecs[static_cast<size_t>(C)].row_bytes;
+     constexpr int KB_CHUNK = (C == TvqCode::TVQ4) ? 16 : (tvq_is_4d_planar_x(C) ? 2 : 8); // 512 cols -> 2 KiB L1 panel!
++    if constexpr (C == TvqCode::TVQ2 || C == TvqCode::TVQ2p5 || C == TvqCode::TVQ3) {
++        const TvqRaisedX * ready = tvq_raised_now ? tvq_raised_now->find(xs, B) : nullptr;
++        if (!ready && s_end - s_begin >= 4 && tvq_raised_fits(W)) {
++            thread_local TvqRaisedX here;
++            if (here.build(xs, B, W.K / 64, tvq_raised_highest(W))) ready = &here;
++        }
++        if (ready) { tvq_strips_f32_raised<C>(W, s_begin, s_end, *ready, x_scales, ys, r_dst_base); return; }
++    }
+     const int n_kb = W.K / kBlk;
+     const size_t strip_bytes = static_cast<size_t>(n_kb) * static_cast<size_t>(kStep);
+     const size_t rstride = static_cast<size_t>(n_kb) * static_cast<size_t>(kRowB);
+@@ -6277,7 +6527,16 @@ inline void matmul_batch_q8(const TarkhV
+ #endif
+ #endif
+ 
++#if defined(__AVX2__)
++    thread_local detail::TvqRaisedBatch tl_raised;
++    const detail::TvqRaisedBatch & raised = tl_raised; // the lambda below runs on other threads too
++    tl_raised.build(W, all_x, B, r_hi - r_lo);
++#endif
++
+     auto work = [&](int u_start, int u_end) {
++#if defined(__AVX2__)
++        const detail::TvqRaisedScope scope(raised);
++#endif
+         const int r_start = (u_base + u_start) * unit_rows;
+         const int r_end   = (u_base + u_end)   * unit_rows;
+         const int s_start = r_start >> 2;
+@@ -6524,7 +6783,16 @@ inline void matmul_batch_q8_ptrs(const T
+ #endif
+ #endif
+ 
++#if defined(__AVX2__)
++    thread_local detail::TvqRaisedBatch tl_raised;
++    const detail::TvqRaisedBatch & raised = tl_raised; // the lambda below runs on other threads too
++    tl_raised.build(W, all_x, B, r_hi - r_lo);
++#endif
++
+     auto work = [&](int u_start, int u_end) {
++#if defined(__AVX2__)
++        const detail::TvqRaisedScope scope(raised);
++#endif
+         const int r_start = (u_base + u_start) * unit_rows;
+         const int r_end   = (u_base + u_end)   * unit_rows;
+         const int s_start = r_start >> 2;
+@@ -6650,6 +6918,9 @@ struct TvqPreparedBatch {
+     const int8_t * all_x_[512]{};
+     float all_sc_[512]{};
+     int first_bs_ = 0;
++#if defined(__AVX2__)
++    detail::TvqRaisedBatch raised_;
++#endif
+ #if defined(__aarch64__)
+     alignas(64) uint32_t cb4d_lut_[256];
+     alignas(64) int8_t   cb4d_p_[4][64];
+@@ -6762,6 +7033,7 @@ struct TvqPreparedBatch {
+ #endif
+         fast_ok_ = true;
+ #elif defined(__AVX2__)
++        raised_.build(W, all_x_, B, W.N);
+         fast_ok_ = true;
+ #endif
+     }
+@@ -6803,6 +7075,7 @@ struct TvqPreparedBatch {
+             default: break;
+         }
+ #elif defined(__AVX2__)
++        const detail::TvqRaisedScope scope(raised_);
+         const int s_start = r_lo >> 2;
+         const int s_end   = r_hi >> 2;
+         switch (W.code) {
+@@ -6882,6 +7155,7 @@ struct TvqPreparedBatch {
+         }
+ #elif defined(__AVX2__)
+         if (fast_ok_ && (r_lo & 3) == 0 && (r_hi & 3) == 0) {
++            const detail::TvqRaisedScope scope(raised_);
+             const int s_start = r_lo >> 2;
+             const int s_end   = r_hi >> 2;
+             if (first_bs_ == B_) {

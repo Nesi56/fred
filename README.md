@@ -29,7 +29,7 @@ The first run downloads the model and builds everything. Then Fred opens in your
 
 If your PC becomes slow, close other programs or use the smaller model with `MODEL=M ./scripts/run-on-pc.sh`. To update, run `git pull` first. While Fred is running, `python3 evals/speed.py --url http://127.0.0.1:8485` measures his speed.
 
-Intel laptops up to about 2020 and AMD processors up to about 2021 lack an instruction set called VNNI. For them the script makes a change to Tarkh, `scripts/tarkh-older-computers.patch`. In our test on a four-core cloud machine with VNNI turned off, Fred wrote about 17.5 tokens a second with it and 12.5 without. The answers do not change.
+Intel laptops up to about 2020 and AMD processors up to about 2021 lack an instruction set called VNNI. For them the script makes two changes to Tarkh, `scripts/tarkh-older-computers.patch` and `scripts/tarkh-reading.patch`. In our test on a four-core cloud machine without VNNI, Fred wrote about 20 tokens a second with them and 13 without, and read about 60 instead of 40. The answers do not change.
 
 ## Long chats
 
