@@ -28,6 +28,9 @@ int make_dirs(const char *path); /* mkdir -p */
  * -1 if it could not start, -2 on timeout, -3 when stopped. */
 int run_capture(char *const argv[], const char *dir, int both, int ms, size_t max, Flag *stop, Buf *out);
 
+long long now_ms(void); /* a clock that is never set back */
+long long now_s(void);  /* to compare with the times of files: time() can be a few ms behind those */
+
 size_t utf8_cut(const char *s, size_t n); /* largest cut <= n that splits no character */
 
 /* ---- JSON ---- */

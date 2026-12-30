@@ -15,6 +15,11 @@ typedef struct Turn {
     int code;              /* 1: agent with tools that change things */
     int online;            /* may search and read the web */
     int github;            /* online, and the project is on GitHub; set by turn_run */
+    const Json *expert;    /* whose job this is (experts.h), or NULL */
+    Json *own;             /* results that expert has written in this turn; set by turn_run */
+    int writes;            /* files written or edited in this turn; set by turn_run */
+    long long since;       /* when it last finished: results that have not changed after that are its own, too */
+    const char *extra;     /* goes with the message for the model to read, or NULL */
     const Json *messages;  /* the chat; set by turn_run */
     int think;             /* reason first: 0 no, 1 briefly, 2 at length */
     int skip;              /* this reply only: answer without reasoning */
@@ -36,6 +41,13 @@ typedef struct Turn {
 /* Runs one user message to completion, appending to messages. pictures is
  * NULL or an array of paths in the project. */
 int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures);
+
+/* Has an expert's results checked in the way its contract says: 1 good, 0 not,
+ * -1 if the user is to decide. why gets the reason, notes what the check found. */
+int turn_check(Turn *t, const Json *expert, Buf *why, Buf *notes);
+
+/* What the engine answers to a plain request such as /tarkh/telemetry, or NULL. */
+char *engine_get(const EngineConfig *e, const char *path);
 
 /* 1 if the engine answers; name gets the model name, vision whether it can
  * see, ctx the context to use and most the largest that could be chosen. */

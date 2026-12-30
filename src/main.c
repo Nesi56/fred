@@ -2,6 +2,7 @@
  * machine. It connects to the engine beside it, and to the internet only when
  * the user switched that on for a message or uses the GitHub window. */
 #include "agent.h"
+#include "experts.h"
 #include "files.h"
 #include "github.h"
 #include "util.h"
@@ -32,7 +33,7 @@
 #define MAX_CLIENTS 48
 #define MIN_CTX 8192
 
-extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[], ui_import_start[], ui_import_end[];
+extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[], ui_import_start[], ui_import_end[], set_guide_start[];
 
 static struct {
     char *data, *host, *port, *token; /* token is NULL when only this machine can connect */
@@ -271,16 +272,58 @@ static void get_files(Req *r) {
     free(pn); free(root);
 }
 
+/* ---- how the work went: a line for each task, kept on this machine ---- */
+#define LOG_MAX (1u << 20) /* bytes; the older half goes when it is full */
+static char *log_file(void) { Buf b = { 0 }; buf_fmt(&b, "%s/runs.jsonl", cfg.data); return buf_take(&b); }
+static void log_add(const Json *o) {
+    Buf b = { 0 };
+    json_write(&b, o); buf_str(&b, "\n");
+    char *f = log_file(), *s;
+    struct stat st = { 0 };
+    pthread_mutex_lock(&file_lock);
+    int fd = open(f, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+    if (fd >= 0) { if (write(fd, b.s, b.n) < 0 || fstat(fd, &st)) st.st_size = 0; close(fd); }
+    if (st.st_size > LOG_MAX && (s = file_read(f, LOG_MAX * 2u, NULL))) {
+        char *half = strchr(s + st.st_size / 2, '\n');
+        if (half) file_write(f, half + 1, strlen(half + 1));
+        free(s);
+    }
+    pthread_mutex_unlock(&file_lock);
+    free(f); buf_free(&b);
+}
+static Json *log_read(const char *project, int most) { /* the newest ones, oldest first; NULL: of all projects */
+    char *f = log_file();
+    pthread_mutex_lock(&file_lock);
+    char *s = file_read(f, LOG_MAX * 2u, NULL);
+    pthread_mutex_unlock(&file_lock);
+    Json *a = json_arr(), *line;
+    for (size_t n = s ? strlen(s) : 0; n && most;) { /* from the end */
+        s[--n] = 0;
+        while (n && s[n - 1] != '\n') n--;
+        if (!(line = json_parse(s + n))) continue;
+        if (project && strcmp(json_str(line, "project", ""), project)) { json_free(line); continue; }
+        line->next = a->child; a->child = line; most--;
+    }
+    free(s); free(f);
+    return a;
+}
+
 /* ---- tasks: replies in the making. Each runs in the background, so the
  * browser can look at other chats and come back, or close and open again ---- */
 typedef struct Run {
     char id[17], chat_id[17];
     char *title, *root, *before;  /* before: the chat as it was, for a browser that shows the rest from log */
+    char *project, *expert;       /* expert: whose job it is, "" in an ordinary chat */
     Buf log;                      /* every event so far */
     Json *in, *chat;
     Flag stop;
     int quick, waiting, done, readers;
     double tokens;                /* length of the chat */
+    long long began, idle;        /* milliseconds; idle: spent waiting for its turn or for the user */
+    double read, read_ms, wrote, write_ms; /* tokens, and how long they took */
+    int steps;
+    const char *stage;            /* the kind of its last event, and the tool it is using */
+    Json *tool;
     char ask_id[33];              /* a question for the user is open */
     int ask_answer;               /* 0 waiting, 1 allow, 2 refuse */
     struct Run *next;
@@ -293,12 +336,13 @@ static pthread_attr_t thread_attr;
 #define KEEP_RUNS 4               /* finished ones, for a browser that is just catching up */
 #define SHARE_BELOW 50000         /* tokens; a longer chat keeps the engine, because reading it again takes long */
 
-static void run_free(Run *r) { free(r->title); free(r->root); free(r->before); buf_free(&r->log); json_free(r->in); json_free(r->chat); free(r); }
+static void run_free(Run *r) { free(r->title); free(r->root); free(r->before); free(r->project); free(r->expert); buf_free(&r->log); json_free(r->in); json_free(r->chat); json_free(r->tool); free(r); }
 static Run *run_of_chat(const char *chat) { for (Run *r = runs; r; r = r->next) if (!r->done && !strcmp(r->chat_id, chat)) return r; return NULL; }
 /* Starts a task's place in the list, or NULL if this chat has one already. */
 static Run *run_new(const char *chat) {
     Run *r = xmalloc(sizeof *r);
     memset(r, 0, sizeof *r);
+    r->began = now_ms(); r->stage = "";
     random_hex(r->id, 8);
     if (*chat) snprintf(r->chat_id, sizeof r->chat_id, "%s", chat); else random_hex(r->chat_id, 8);
     pthread_mutex_lock(&run_lock);
@@ -332,10 +376,30 @@ static void run_done(Run *r) {
     pthread_cond_broadcast(&run_cond);
     pthread_mutex_unlock(&run_lock);
 }
+/* What it is doing at the moment, for the architecture page. */
+static void run_stage(Run *r, const char *type, const Json *data) {
+    static const char *const STAGES[] = { "reading", "thinking", "writing", "text", "checking" };
+    if (r->stage == STAGES[4]) return; /* the last thing that happens; the model reads and writes for that, too */
+    for (int i = 0; i < 5; i++) if (!strcmp(type, STAGES[i])) r->stage = i == 3 ? "writing" : STAGES[i];
+    if (!strcmp(type, "tool")) {
+        Json *a = json_parse(json_str(data, "arguments", ""));
+        json_free(r->tool); r->tool = json_obj();
+        for (Json *x = a ? a->child : NULL; x; x = x->next) if (x->type != J_STR || strlen(x->str) < 200) json_set(r->tool, x->key, json_copy(x)); /* no whole files */
+        json_set_str(r->tool, "name", json_str(data, "name", ""));
+        json_free(a);
+    } else if (!strcmp(type, "result")) r->stage = "reading"; /* what the tool gave, so the tool still says it best */
+    else if (r->tool && strcmp(r->stage, "reading")) { json_free(r->tool); r->tool = NULL; }
+}
 static int on_event(void *user, const char *type, const Json *data) {
     Run *r = user;
     pthread_mutex_lock(&run_lock);
     run_log(r, type, data);
+    run_stage(r, type, data);
+    if (!strcmp(type, "speed")) {
+        r->read += json_num(data, "prompt_n", 0); r->read_ms += json_num(data, "prompt_ms", 0);
+        r->wrote += json_num(data, "predicted_n", 0); r->write_ms += json_num(data, "predicted_ms", 0);
+        r->steps++;
+    }
     pthread_mutex_unlock(&run_lock);
     return !r->stop;
 }
@@ -354,6 +418,7 @@ static int on_step(void *user, double tokens) {
     r->tokens = tokens;
     if (holder == r && !r->quick && tokens < SHARE_BELOW) for (Run *x = runs; x; x = x->next) if (x->waiting && x->quick) holder = NULL;
     if (holder != r) {
+        long long since = now_ms();
         r->waiting = 1;
         pthread_cond_broadcast(&run_cond);
         int told = 0;
@@ -368,6 +433,7 @@ static int on_step(void *user, double tokens) {
             pthread_cond_wait(&run_cond, &run_lock);
         }
         r->waiting = 0;
+        r->idle += now_ms() - since;
         if (!r->stop) {
             holder = r;
             if (told) { Json *o = json_obj(); run_log(r, "go", o); json_free(o); }
@@ -390,7 +456,9 @@ static int on_approve(void *user, const char *tool, const Json *args, const char
     strcpy(r->ask_id, id); r->ask_answer = 0;
     if (holder == r && r->tokens < SHARE_BELOW) holder = NULL; /* others may go on meanwhile */
     run_log(r, "approve", o);
+    long long since = now_ms();
     while (!r->ask_answer && !r->stop) pthread_cond_wait(&run_cond, &run_lock);
+    r->idle += now_ms() - since;
     int allow = r->ask_answer == 1;
     r->ask_id[0] = 0;
     json_free(o);
@@ -402,15 +470,101 @@ static int on_approve(void *user, const char *tool, const Json *args, const char
     return allow;
 }
 
+/* ---- experts at work (experts.h) ---- */
+static Run *run_begin(Json *in, int *code, Buf *why);
+static void run_leave(Run *r) { pthread_mutex_lock(&run_lock); r->readers--; pthread_mutex_unlock(&run_lock); }
+/* Whether an expert is at work; "": any in the project. With r, that takes the job unless another has it. */
+static int expert_busy(const char *project, const char *dir, Run *r) {
+    int busy = 0;
+    pthread_mutex_lock(&run_lock);
+    for (Run *x = runs; x; x = x->next) busy |= x != r && !x->done && x->expert && *x->expert && !strcmp(*dir ? x->expert : "", dir) && !strcmp(x->project, project);
+    if (r && !(busy && *dir)) { r->project = xstrdup(project); r->expert = xstrdup(dir); busy = 0; }
+    pthread_mutex_unlock(&run_lock);
+    return busy;
+}
+/* When a whole row is to work, the chat remembers what was asked of it. Starts
+ * the next one that has something to do: {expert, chat}, {error}, or NULL. */
+static Json *next_expert(const Json *chat, const char *root) {
+    const Json *row = json_get(chat, "row");
+    char *next = row ? expert_next(root, json_str(chat, "expert", "")) : NULL;
+    if (!next) return NULL;
+    Json *in = json_copy(row), *o = json_obj();
+    Buf why = { 0 };
+    int code;
+    json_set_str(in, "project", json_str(chat, "project", "")); json_set_str(in, "expert", next);
+    json_set(in, "row", json_parse("true"));
+    Run *n = run_begin(in, &code, &why);
+    if (n) { json_set_str(o, "expert", next); json_set_str(o, "chat", n->chat_id); run_leave(n); } else json_set_str(o, "error", why.s);
+    buf_free(&why); free(next);
+    return o;
+}
+/* What an expert's folder of results looks like, to see whether a turn changed it. */
+static char *results(const char *root, const char *dir) {
+    Json *e = expert_load(root, dir);
+    Buf b = { 0 };
+    json_write(&b, json_get(e, "made"));
+    json_free(e);
+    return buf_take(&b);
+}
+static Json *last_message(Json *chat) { Json *m = json_get(chat, "messages"); m = m ? m->child : NULL; while (m && m->next) m = m->next; return m; }
+/* An expert has had its say. New results are checked, and after a pass the next one starts. */
+static const char *expert_done(Run *r, Turn *t, const char *before, int changed) {
+    char *after = results(r->root, r->expert);
+    int none = !strcmp(after, "[]"), same = !strcmp(before, after) && !t->own->child && !changed;
+    free(after);
+    if (none || same) return none ? "nothing" : "talk";
+    expert_diff(r->root, r->expert, json_get(r->chat, "was"));
+    Json *e = expert_load(r->root, r->expert), *c = json_obj();
+    Buf why = { 0 }, notes = { 0 };
+    expert_checked(r->root, r->expert, -1, "", ""); /* what was said of the old results no longer holds */
+    int v = turn_check(t, e, &why, &notes);
+    if (v >= 0) expert_checked(r->root, r->expert, v, why.s ? why.s : "", notes.s ? notes.s : "");
+    const char *result = v < 0 ? "person" : v ? "pass" : "fail";
+    json_set_str(c, "result", result); json_set_str(c, "by", v < 0 ? "person" : json_str(e, "by", ""));
+    json_set_str(c, "check", json_str(e, "check", "")); json_set_str(c, "why", why.s ? why.s : ""); json_set_str(c, "notes", notes.s ? notes.s : "");
+    json_set(c, "made", json_copy(json_get(e, "made")));
+    if (json_get(e, "back")) json_set_str(c, "back", json_str(e, "back", ""));
+    Json *m = last_message(r->chat);
+    if (m) json_set(m, "check", json_copy(c));
+    on_event(r, "check", c);
+    json_free(e); json_free(c); buf_free(&why); buf_free(&notes);
+    return result;
+}
+
 static void *run_thread(void *arg) {
     Run *r = arg;
-    const char *effort = json_str(r->in, "think", "");
+    const char *effort = json_str(r->in, "think", ""), *result;
     int think = !strcmp(effort, "long") ? 2 : !strcmp(effort, "short") ? 1 : 0;
-    Turn t = { .engine = &cfg.engine, .root = r->root, .code = !r->quick, .online = json_true(r->in, "online"), .think = think, .auto_edit = json_true(r->in, "auto_edit"),
+    Json *expert = *r->expert ? expert_load(r->root, r->expert) : NULL;
+    char *before = expert ? results(r->root, r->expert) : NULL;
+    long long since = 0;
+    Json *lines = expert ? log_read(r->project, 400) : NULL;
+    for (const Json *l = lines ? lines->child : NULL; l; l = l->next) if (!strcmp(json_str(l, "kind", ""), "expert") && !strcmp(json_str(l, "expert", ""), r->expert)) since = (long long)json_num(l, "t", 0);
+    json_free(lines);
+    Before *files = expert ? expert_before(r->root, r->expert) : NULL;
+    Turn t = { .engine = &cfg.engine, .root = r->root, .code = !r->quick, .online = json_true(r->in, "online"), .expert = expert, .since = since, .extra = json_true(r->in, "guide") ? set_guide_start : NULL, .think = think, .auto_edit = json_true(r->in, "auto_edit"),
                .stop = &r->stop, .user = r, .step = on_step, .event = on_event, .approve = on_approve };
-    turn_run(&t, json_get(r->chat, "messages"), json_str(r->in, "text", ""), json_get(r->in, "pictures"));
+    int ok = turn_run(&t, json_get(r->chat, "messages"), json_str(r->in, "text", ""), json_get(r->in, "pictures"));
+    if (expert && !json_get(r->chat, "was")) json_set(r->chat, "was", json_obj()); /* what it changed in all of this chat */
+    int changed = expert && expert_changed(r->root, r->expert, files, json_get(r->chat, "was"));
+    result = r->stop ? "stopped" : !ok ? "error" : expert ? expert_done(r, &t, before, changed) : "ok";
     Json *o = json_obj();
     if (!chat_save(r->chat, time(NULL))) { json_set_str(o, "text", "This chat could not be saved. Is the disk full?"); on_event(r, "error", o); }
+
+    Json *l = json_obj();
+    json_set_num(l, "t", (double)now_s()); json_set_str(l, "project", r->project); json_set_str(l, "chat", r->chat_id);
+    json_set_str(l, "kind", expert ? "expert" : r->quick ? "chat" : "code");
+    if (expert) json_set_str(l, "expert", r->expert);
+    json_set_num(l, "ms", (double)(now_ms() - r->began - r->idle)); json_set_num(l, "steps", r->steps);
+    json_set_num(l, "read", r->read); json_set_num(l, "read_ms", r->read_ms);
+    json_set_num(l, "wrote", r->wrote); json_set_num(l, "write_ms", r->write_ms);
+    json_set_str(l, "result", result);
+    log_add(l);
+    json_free(l);
+
+    Json *next = !strcmp(result, "pass") ? next_expert(r->chat, r->root) : NULL;
+    if (next) on_event(r, "next", next);
+    json_free(next); json_free(expert); json_free(t.own); free(before);
     json_set_str(o, "id", r->chat_id);
     on_event(r, "done", o);
     json_free(o);
@@ -455,57 +609,80 @@ static void run_stream(int fd, Run *r, int late) { /* the caller has counted its
     pthread_mutex_unlock(&run_lock);
 }
 
-static void handle_send(Req *r) {
-    Json *in = json_parse(r->body), *chat = NULL;
-    const char *text = json_str(in, "text", ""), *id = json_str(in, "chat", "");
+/* Starts a task for a message. in is what the browser sent, and is taken over;
+ * the caller counts as a reader. NULL, a status and the reason if it cannot start. */
+static Run *run_begin(Json *in, int *code, Buf *why) {
+    const char *text = json_str(in, "text", ""), *id = json_str(in, "chat", ""), *dir = json_str(in, "expert", ""), *project = json_str(in, "project", "");
+    Json *chat = NULL, *expert = NULL;
     char *root = NULL;
     Run *run = NULL;
-    if (!text[strspn(text, " \t\r\n")]) { fail(r->fd, 400, "Type a message first."); goto end; }
-    if (*id && !id_ok(id)) { fail(r->fd, 404, "That chat no longer exists."); goto end; }
-    if (!(run = run_new(id))) { fail(r->fd, 409, "Fred is still busy in this chat."); goto end; }
-    if (*id && !(chat = chat_load(id))) { fail(r->fd, 404, "That chat no longer exists."); goto end; }
-    root = project_root(chat ? json_str(chat, "project", "") : json_str(in, "project", ""));
-    if (!root) { fail(r->fd, 404, "That project no longer exists."); goto end; }
+    int empty = !text[strspn(text, " \t\r\n")];
+    #define NO(status, words) do { *code = status; if (!why->n) buf_str(why, words); goto no; } while (0)
+    if (empty && (*id || !*dir)) NO(400, "Type a message first.");
+    if (*id && !id_ok(id)) NO(404, "That chat no longer exists.");
+    if (!(run = run_new(id))) NO(409, "Fred is still busy in this chat.");
+    if (*id && !(chat = chat_load(id))) NO(404, "That chat no longer exists.");
+    if (chat) { project = json_str(chat, "project", ""); dir = json_str(chat, "expert", ""); }
+    if (!(root = project_root(project))) NO(404, "That project no longer exists.");
+    if (*dir && !(expert = expert_load(root, dir))) { if (!chat) NO(404, "That expert is no longer there."); dir = ""; } /* its chat goes on as any other */
+    const char *name = strrchr(dir, '/') ? strrchr(dir, '/') + 1 : dir;
+    if (expert && !chat && json_get(expert, "needs")->child) { buf_fmt(why, "%s cannot start yet. It needs %s, which is not there.", name, json_get(expert, "needs")->child->str); NO(409, ""); }
+    if (expert_busy(project, dir, run)) { buf_fmt(why, "%s is already at work.", name); NO(409, ""); }
     int fresh = !chat;
     if (fresh) {
+        Buf t = { 0 };
         chat = json_obj();
         json_set_str(chat, "id", run->chat_id);
-        size_t n = strcspn(text, "\n");
-        char *title = xstrndup(text, n);
-        title[utf8_cut(title, 60)] = 0;
-        json_set_str(chat, "title", *title ? title : "Untitled");
-        free(title);
-        json_set_str(chat, "project", json_str(in, "project", ""));
+        text += strspn(text, " \t\r\n");
+        buf_fmt(&t, "%s%s%.*s", name, *name && !empty ? ": " : "", (int)strcspn(text, "\n"), text);
+        t.s[utf8_cut(t.s, 60)] = 0;
+        json_set_str(chat, "title", *t.s ? t.s : "Untitled");
+        buf_free(&t);
+        json_set_str(chat, "project", project);
+        if (*dir) json_set_str(chat, "expert", dir);
+        if (*dir && json_true(in, "row")) { /* the same goes for those that follow */
+            Json *row = json_obj();
+            static const char *const KEEP[] = { "text", "think", "online", "auto_edit" };
+            for (int i = 0; i < 4; i++) if (json_get(in, KEEP[i])) json_set(row, KEEP[i], json_copy(json_get(in, KEEP[i])));
+            json_set(chat, "row", row);
+        }
         json_set(chat, "messages", json_arr());
     }
     Json *msgs = json_get(chat, "messages");
     if (!msgs || msgs->type != J_ARR) json_set(chat, "messages", json_arr());
     if (fresh) chat_save(chat, time(NULL)); /* in the list from the start */
-    Buf before = { 0 };
+    Buf before = { 0 }, shown = { 0 };
     json_write(&before, chat);
+    if (empty) buf_fmt(&shown, "Run %s", name); else buf_str(&shown, json_str(in, "text", ""));
     Json *o = json_obj(), *u = json_obj(), *p = json_get(in, "pictures");
-    json_set_str(o, "id", run->chat_id); json_set_str(o, "run", run->id); json_set_str(o, "title", json_str(chat, "title", ""));
-    json_set_str(u, "text", text); json_set(u, "pictures", p && p->type == J_ARR ? json_copy(p) : json_arr());
+    json_set_str(o, "id", run->chat_id); json_set_str(o, "run", run->id); json_set_str(o, "title", json_str(chat, "title", "")); json_set_str(o, "expert", dir);
+    json_set_str(u, "text", shown.s); json_set(u, "pictures", p && p->type == J_ARR ? json_copy(p) : json_arr());
     pthread_mutex_lock(&run_lock);
     run->title = xstrdup(json_str(chat, "title", ""));
     run->before = buf_take(&before);
-    run->quick = strcmp(json_str(in, "mode", "chat"), "code") != 0;
+    run->quick = !*dir && strcmp(json_str(in, "mode", "chat"), "code") != 0;
     run->root = root; root = NULL;
     run->in = in; in = NULL;
     run->chat = chat; chat = NULL;
     run_log(run, "chat", o); run_log(run, "user", u);
     pthread_mutex_unlock(&run_lock);
-    json_free(o); json_free(u);
+    json_free(o); json_free(u); json_free(expert); buf_free(&shown);
+    expert = NULL;
     pthread_t t;
-    if (pthread_create(&t, &thread_attr, run_thread, run)) { fail(r->fd, 500, "Too much is going on. Try again in a moment."); goto end; }
-    run_stream(r->fd, run, 0);
-    return;
-end:
-    if (run) {
-        run_done(run);
-        pthread_mutex_lock(&run_lock); run->readers--; pthread_mutex_unlock(&run_lock);
-    }
-    json_free(in); json_free(chat); free(root);
+    if (pthread_create(&t, &thread_attr, run_thread, run)) NO(500, "Too much is going on. Try again in a moment.");
+    return run;
+    #undef NO
+no:
+    if (run) { run_done(run); run_leave(run); }
+    json_free(in); json_free(chat); json_free(expert); free(root);
+    return NULL;
+}
+static void handle_send(Req *r) {
+    Buf why = { 0 };
+    int code = 400;
+    Run *run = run_begin(json_parse(r->body), &code, &why);
+    if (run) run_stream(r->fd, run, 0); else fail(r->fd, code, why.s);
+    buf_free(&why);
 }
 static void handle_run(Req *r) { /* joins a task that is under way */
     char *id = param(r, "id");
@@ -550,6 +727,7 @@ static void handle_chat(Req *r) {
         Json *c = before ? json_parse(before) : chat_load(id);
         if (c) {
             json_set_num(c, "used", chat_tokens(json_get(c, "messages")));
+            json_set(c, "was", json_parse("null")); /* only for the diff, and it may be long */
             if (*run) json_set_str(c, "run", run);
             reply_json(r->fd, 200, c);
         } else fail(r->fd, 404, "No such chat.");
@@ -658,6 +836,94 @@ static void handle_import(Req *r) {
         json_free(c);
     }
     free(file); free(root); json_free(msgs); json_free(in);
+}
+
+/* ---- the architecture page ---- */
+static void get_map(Req *r) { /* how the project is built, how its experts are doing, and how they did before */
+    char *pn = param(r, "project"), *only = param(r, "live"), *root = project_root(pn); /* live: only what they are doing now */
+    if (!root) fail(r->fd, 404, "No such project.");
+    else {
+        Json *m, *live = json_arr();
+        pthread_mutex_lock(&run_lock); /* first: one that ends meanwhile is in both lists then, not in neither */
+        for (Run *x = runs; x; x = x->next) if (!x->done && x->expert && *x->expert && !strcmp(x->project, pn)) {
+            Json *o = json_obj();
+            json_set_str(o, "expert", x->expert); json_set_str(o, "chat", x->chat_id); json_set_str(o, "run", x->id);
+            json_set_str(o, "state", x->ask_id[0] ? "asking" : x->waiting ? "waiting" : "working");
+            json_set_num(o, "ms", (double)(now_ms() - x->began - x->idle)); json_set_str(o, "stage", x->stage);
+            if (x->tool) json_set(o, "tool", json_copy(x->tool));
+            json_push(live, o);
+        }
+        pthread_mutex_unlock(&run_lock);
+        m = *only ? json_obj() : experts_map(root);
+        json_set(m, "live", live);
+        if (!*only) {
+            Json *lines = log_read(pn, 400);
+            for (Json *l = lines->child; l; l = l->next) {
+                char *f = chat_file(json_str(l, "chat", ""));
+                if (access(f, F_OK)) json_set(l, "gone", json_parse("true")); /* its chat was deleted */
+                free(f);
+            }
+            json_set(m, "runs", lines);
+        }
+        reply_json(r->fd, 200, m);
+        json_free(m);
+    }
+    free(pn); free(only); free(root);
+}
+static void get_model(int fd) { /* what the engine says about itself, and how it did so far */
+    char *a = engine_get(&cfg.engine, "/tarkh/telemetry"), *b = engine_get(&cfg.engine, "/tarkh/experts");
+    Json *o = json_obj(), *x = a ? json_parse(a) : NULL, *y = b ? json_parse(b) : NULL;
+    json_set(o, "engine", x ? x : json_parse("null")); json_set(o, "experts", y ? y : json_parse("null"));
+    json_set(o, "runs", log_read(NULL, 400));
+    pthread_mutex_lock(&run_lock);
+    json_set(o, "busy", json_parse(holder ? "true" : "false"));
+    pthread_mutex_unlock(&run_lock);
+    reply_json(fd, 200, o);
+    json_free(o); free(a); free(b);
+}
+static void handle_experts(Req *r) { /* makes some, adds one, or clears the table for a new start */
+    Json *in = json_parse(r->body), *o = json_obj();
+    char *root = project_root(json_str(in, "project", "")), *dir = NULL;
+    const char *set = json_str(in, "set", ""), *why = "";
+    Buf where = { 0 };
+    int ok = 0;
+    if (!root) why = "No such project.";
+    else if (json_true(in, "fresh")) {
+        if (expert_busy(json_str(in, "project", ""), "", NULL)) why = "An expert is at work. Wait for it, or stop it first."; else ok = experts_fresh(root, &where, &why);
+        json_set_str(o, "moved", where.s ? where.s : "");
+    } else if (*set) ok = experts_make(root, set, &why);
+    else if ((dir = expert_new(root, json_str(in, "name", ""), json_str(in, "job", ""), &why))) { ok = 1; json_set_str(o, "path", dir); }
+    if (ok) reply_json(r->fd, 200, o); else fail(r->fd, 400, why);
+    buf_free(&where); free(dir); free(root); json_free(in); json_free(o);
+}
+static void handle_check(Req *r) { /* the user has looked at an expert's results */
+    Json *in = json_parse(r->body), *o = json_obj(), *next;
+    const char *project = json_str(in, "project", ""), *dir = json_str(in, "expert", ""), *why = json_str(in, "why", ""), *id = json_str(in, "chat", "");
+    char *root = project_root(project);
+    Json *e = root && *dir ? expert_load(root, dir) : NULL, *chat = NULL;
+    int pass = json_true(in, "pass");
+    if (!e) fail(r->fd, 404, "That expert is no longer there.");
+    else if (expert_busy(project, dir, NULL)) fail(r->fd, 409, "It is still at work.");
+    else if (!json_get(e, "made")->child) fail(r->fd, 409, "There are no results to check yet.");
+    else if (!expert_checked(root, dir, pass, *why ? why : "it is not what was wanted", "")) fail(r->fd, 500, "That could not be written down. Is the disk full?");
+    else {
+        Json *l = json_obj();
+        json_set_num(l, "t", (double)time(NULL)); json_set_str(l, "project", project); json_set_str(l, "chat", id);
+        json_set_str(l, "kind", "verdict"); json_set_str(l, "expert", dir); json_set_str(l, "result", pass ? "pass" : "fail");
+        log_add(l);
+        json_free(l);
+        chat = chat_load(id);
+        if (chat && strcmp(json_str(chat, "expert", ""), dir)) { json_free(chat); chat = NULL; }
+        Json *c = NULL;
+        for (Json *m = chat ? json_get(chat, "messages")->child : NULL; m; m = m->next) if (json_get(m, "check")) c = json_get(m, "check");
+        if (c) {
+            json_set_str(c, "result", pass ? "pass" : "fail"); json_set_str(c, "by", "person"); json_set_str(c, "why", pass ? "" : why);
+            chat_save(chat, atoll(json_str(chat, "updated", "0")));
+        }
+        if (pass && chat && (next = next_expert(chat, root))) json_set(o, "next", next);
+        reply_json(r->fd, 200, o);
+    }
+    json_free(in); json_free(o); json_free(e); json_free(chat); free(root);
 }
 
 /* ---- settings that can be changed in the browser ---- */
@@ -845,6 +1111,10 @@ static void route(Req *r) {
     else if (get && !strcmp(p, "/api/chats")) get_chats(r->fd);
     else if (!strcmp(p, "/api/chat")) handle_chat(r);
     else if (post && !strcmp(p, "/api/send")) handle_send(r);
+    else if (get && !strcmp(p, "/api/map")) get_map(r);
+    else if (get && !strcmp(p, "/api/model")) get_model(r->fd);
+    else if (post && !strcmp(p, "/api/experts")) handle_experts(r);
+    else if (post && !strcmp(p, "/api/check")) handle_check(r);
     else if (post && !strcmp(p, "/api/import")) handle_import(r);
     else if (post && !strcmp(p, "/api/settings")) handle_settings(r);
     else if (!strcmp(p, "/api/search-key")) handle_search_key(r);

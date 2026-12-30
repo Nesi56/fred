@@ -85,7 +85,8 @@ int make_dirs(const char *path) {
     return ok;
 }
 
-static long long now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
+long long now_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000LL + t.tv_nsec / 1000000; }
+long long now_s(void) { struct timespec t; clock_gettime(CLOCK_REALTIME, &t); return t.tv_sec; }
 
 int run_capture(char *const argv[], const char *dir, int both, int ms, size_t max, Flag *stop, Buf *out) {
     int fd[2];
