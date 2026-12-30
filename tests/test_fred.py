@@ -13,7 +13,7 @@ def port():
 
 class Engine(http.server.BaseHTTPRequestHandler):
     """Replays scripted replies in the engine's streaming format."""
-    script, seen, slow, vision, ctx, count, pages, own = [], [], False, True, 32768, None, {}, False
+    script, seen, slow, vision, ctx, count, pages, own, unread = [], [], False, True, 32768, None, {}, False, 0
     def log_message(self, *a): pass
     def do_GET(self):
         if self.path.startswith("/tarkh/") or self.path in ("/state", "/experts"):
@@ -22,7 +22,11 @@ class Engine(http.server.BaseHTTPRequestHandler):
         b = json.dumps({"data": [{"id": "test-model", "supports_vision": Engine.vision, "max_ctx": Engine.ctx, **({"engine": "fred"} if Engine.own else {})}]}).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
-        Engine.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/measure": # how much it would have to read, as Fred's own engine says it
+            b = json.dumps({"read": Engine.unread(asked) if callable(Engine.unread) else Engine.unread, "known": 0, "per_second": 50}).encode()
+            self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+        Engine.seen.append(asked)
         if Engine.script[:1] == ["REFUSE"]:
             Engine.script.pop(0); b = b'{"error":{"message":"stbi decode failed"}}'
             self.send_response(400); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
@@ -39,18 +43,20 @@ class Engine(http.server.BaseHTTPRequestHandler):
             if Engine.slow:
                 for i in range(200): delta({"content": f"word {i} "}); time.sleep(0.05)
             if step == "THINK ONLY": step = {"think": "hmm"}
+            full = isinstance(step, dict) and "full" in step # it reached its longest length
+            if full: step = step["full"]
             if isinstance(step, dict):
                 for i in range(0, len(step["think"]), 7): delta({"reasoning_content": step["think"][i:i + 7]})
                 delta({}, "stop")
             elif isinstance(step, str):
                 for i in range(0, len(step), 7): delta({"content": step[i:i + 7]})
-                delta({}, "stop")
+                delta({}, "length" if full else "stop")
             else:
                 for i, (name, args) in enumerate(step):
                     a = json.dumps(args) if not isinstance(args, str) else args
                     delta({"tool_calls": [{"index": i, "id": f"c{i}", "type": "function", "function": {"name": name, "arguments": ""}}]})
                     for k in range(0, len(a), 9): delta({"tool_calls": [{"index": i, "function": {"arguments": a[k:k + 9]}}]})
-                delta({}, "tool_calls")
+                delta({}, "length" if full else "tool_calls")
             speed = {"timings": {"prompt_n": 100, "prompt_ms": 2000, "predicted_n": 19, "predicted_ms": 2000, "predicted_per_second": 9.5}}
             ev({"choices": [], **speed}); ev({"choices": [], **speed, **({"usage": {"prompt_tokens": size, "completion_tokens": 5}} if size else {})}) # Tarkh says it twice, too
             self.wfile.write(b"data: [DONE]\n\n")
@@ -78,7 +84,7 @@ class Server(unittest.TestCase):
         cls.proc.terminate(); cls.proc.wait(); cls.proc.stdout.close(); cls.engine.shutdown(); cls.engine.server_close()
         cls.err.seek(0); err = cls.err.read(); cls.err.close(); shutil.rmtree(cls.dir)
         assert alive and not err, "server crashed or complained: " + err
-    def setUp(self): Engine.script, Engine.seen, Engine.slow, Engine.vision, Engine.ctx, Engine.count, Engine.pages, Engine.own = [], [], False, True, 32768, None, {}, False
+    def setUp(self): Engine.script, Engine.seen, Engine.slow, Engine.vision, Engine.ctx, Engine.count, Engine.pages, Engine.own, Engine.unread = [], [], False, True, 32768, None, {}, False, 0
     def req(self, method, url, body=None, headers=None, raw=False, **query):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         if query: url += "?" + urllib.parse.urlencode(query)
@@ -191,7 +197,7 @@ class TestAgent(Server):
         ev = self.send("go", mode="code", auto_edit=True)
         got = [m["content"] for m in Engine.seen[1]["messages"] if m["role"] == "tool"]
         self.assertEqual((self.home / "a.py").read_text(), "x = 5\ny = 2\n"); self.assertIn("y = 2", got[1]); self.assertIn("a.py (", got[2])
-        self.assertEqual(got[3:5], ["Error: old_text is missing. edit_file takes path, old_text, new_text.", "Error: content is missing. write_file takes path, content."]); self.assertIn("old_text is empty", got[5])
+        self.assertEqual(got[3:5], ["Error: old_text is missing. edit_file takes path, old_text, new_text.", "Error: content is missing. write_file takes path, content, append."]); self.assertIn("old_text is empty", got[5])
         self.assertEqual(json.loads([d for t, d in ev if t == "tool"][0]["arguments"]), {"path": "a.py", "old_text": "x = 1", "new_text": "x = 5"}) # the page shows it by the right names
     def test_going_in_circles(self):
         """Caught writing the same lines over and over, the model would go on for minutes, until its limit."""
@@ -216,7 +222,7 @@ class TestAgent(Server):
         f = self.home / "w.txt"; f.write_bytes(b"one\r\ntwo\r\nthree\r\n")
         Engine.script = [[("read_file", {"path": "w.txt"}), ("edit_file", {"path": "w.txt", "old_text": "one\ntwo", "new_text": "1\n2\n2b"})], "ok"]
         self.send("go", mode="code", auto_edit=True)
-        self.assertEqual([f.read_bytes(), Engine.seen[1]["messages"][-2]["content"]], [b"1\r\n2\r\n2b\r\nthree\r\n", "1\tone\n2\ttwo\n3\tthree\n"])
+        self.assertEqual([f.read_bytes(), Engine.seen[1]["messages"][-2]["content"]], [b"1\r\n2\r\n2b\r\nthree\r\n", "1\tone\ntwo\nthree\n"])
         Engine.script = [[("write_file", {"path": "w.txt", "content": "a\nb\n"})], "ok"]
         self.send("go", mode="code", auto_edit=True); self.assertEqual(f.read_bytes(), b"a\r\nb\r\n")
     def test_chat_mode_cannot_change_things(self):
@@ -266,6 +272,74 @@ class TestAgent(Server):
         self.send("read", mode="code")
         a, b = [m["content"] for m in Engine.seen[1]["messages"] if m["role"] == "tool"]
         self.assertIn("read again with start=", a); self.assertLess(len(a), 7500); self.assertTrue(b.startswith("2990\tline 2990 é"))
+    def answers(self): return [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"]
+    def test_nothing_is_read_twice(self):
+        text = "".join(f"let v{i} = {i};\n" for i in range(1, 41))
+        look = lambda path="t.js", **k: [("read_file", {"path": path, **k})]
+        Engine.script = [[("write_file", {"path": "t.js", "content": text})], look(), look(), look(), "Done."]
+        ev = self.send("go", mode="code", auto_edit=True); chat = ev[0][1]["id"]; got = self.answers()
+        self.assertEqual(got[1], "t.js has not changed: you have lines 1-40 above, just as they are now.") # he wrote it himself
+        self.assertTrue(got[2].startswith("1\tlet v1 = 1;\n")); self.assertEqual(got[2].count("\n"), 40) # he asks again, so he gets it
+        self.assertIn("you already did exactly this", got[3]) # but not for ever
+        (self.home / "t.js").write_text(text.replace("let v9 = 9;", "let nine = 9;"))
+        Engine.script = [look("./t.js"), "Done."]
+        self.send("I changed something", chat=chat, mode="code")
+        self.assertEqual(self.answers()[-1], "[lines 1-6 have not changed, you have them above]\n7\tlet v7 = 7;\nlet v8 = 8;\nlet nine = 9;\n10\tlet v10 = 10;\nlet v11 = 11;\n[lines 12-40 have not changed, you have them above]\n")
+        Engine.script = [[("edit_file", {"path": "t.js", "old_text": "let v20 = 20;", "new_text": "let twenty = 20;"})], look(), [("edit_file", {"path": "t.js", "old_text": "let v30 = 31;\nlet v31 = 31;", "new_text": "x"})], look(start=25, lines=8), "Done."]
+        self.send("next", chat=chat, mode="code", auto_edit=True); got = self.answers()[-4:]
+        self.assertRegex(got[0], r"^Updated t\.js \(\d+ bytes\)\. Now it says:\n18\tlet v18 = 18;\nlet v19 = 19;\n20\tlet twenty = 20;\nlet v21 = 21;\nlet v22 = 22;\n$")
+        self.assertEqual(got[1], "t.js has not changed: you have lines 1-40 above, just as they are now.")
+        self.assertIn("old_text was not found. The lines that come closest are:\n28\tlet v28 = 28;", got[2]); self.assertTrue(got[3].startswith("25\tlet v25 = 25;\nlet v26 = 26;")); self.assertEqual(got[3].count("\n"), 8) # after that he is shown it in full
+        self.assertNotIn("saw", json.dumps(Engine.seen[-1])); self.assertEqual(len([m for m in self.req("GET", "/api/chat", id=chat)[1]["messages"] if m.get("saw")]), 1)
+    def test_a_file_too_long_for_one_answer(self):
+        """Half a file used to be saved as if it were all of it."""
+        part = lambda *calls: {"full": list(calls)}
+        Engine.script = [part(("write_file", {"path": "g/long.js", "content": "let a = 1;\nlet b = 2;\nfunction go() {\n  let c = "})), [("write_file", {"path": "g/long.js", "content": "  let c = 3;\n}\n", "append": True})], "Done."]
+        ev = self.send("go", mode="code", allow=True); got = self.answers(); f = self.home / "g/long.js"
+        self.assertEqual(f.read_text(), "let a = 1;\nlet b = 2;\nfunction go() {\n  let c = 3;\n}\n")
+        self.assertIn("But this is only a part: your answer reached its longest length. The last line in the file is line 3:\nfunction go() {\nNow call write_file with the same path, append true", got[0]); self.assertNotIn("mistake", got[0])
+        self.assertEqual(got[1], "Updated g/long.js (53 bytes). Now it says:\n2\tlet b = 2;\nfunction go() {\n  let c = 3;\n5\t}\n")
+        self.assertEqual([[d["tool"], d["before"] if "before" in d else None, d["args"].get("append")] for t, d in ev if t == "approve"], [["write_file", None, None], ["write_file", None, True]]) # nothing of the file is taken away
+        before = f.read_text() # other calls are of no use by halves, but what came before them is
+        Engine.script = [part(("read_file", {"path": "g/long.js"}), ("edit_file", {"path": "g/long.js", "old_text": "let a = 1;", "new_text": "let a"})), part(("write_file", {"path": "g/x.js", "content": "one line"})), part(("run_command", {"command": "echo hi > g/no"})), "Done."]
+        self.send("go", mode="code", auto_edit=True, allow=True); got = self.answers()
+        self.assertTrue(got[0].startswith("1\tlet a = 1;")); self.assertEqual([g[:51] for g in got[1:]], ["Not run: your answer reached its longest length befo"[:51]] * 3)
+        self.assertEqual([f.read_text(), (self.home / "g/x.js").exists(), (self.home / "g/no").exists()], [before, False, False])
+        Engine.script = [{"full": "A long story"}]; ev = self.send("tell me"); self.assertEqual([t for t, d in ev if t in ("full", "error")], ["full"])
+        self.assertTrue(self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"][-1]["full"]); shutil.rmtree(self.home / "g")
+    def test_an_answer_may_be_as_long_as_there_is_room(self):
+        Engine.ctx = 131072; self.send("hi"); self.assertEqual(Engine.seen[-1]["max_tokens"], 16384)
+        Engine.ctx = 16384; self.send("hi"); self.assertTrue(12000 < Engine.seen[-1]["max_tokens"] < 16000, Engine.seen[-1]["max_tokens"])
+        Engine.own = True; self.send("hi", think="long"); self.assertEqual([Engine.seen[-1][k] for k in ("reasoning_effort", "thinking_budget")], ["high", 4000])
+        self.send("hi", think="short"); self.assertEqual([Engine.seen[-1][k] for k in ("reasoning_effort", "thinking_budget")], ["low", 1000])
+    @unittest.skipUnless(shutil.which("node") and shutil.which("python3") and shutil.which("bash"), "needs node, python3 and bash")
+    def test_mistakes_in_code_are_found_at_once(self):
+        good = {"a.js": "import { b } from './b.js';\nexport const c = b(1);\n", "b.cjs": "const f = require('x');\nwith (f) { }\n", "wait.js": "const x = await fetch('/');\n", "view.js": "const v = <p>Hello</p>;\n", "c.py": "def f(x):\n    return x\n", "d.json": "{\"a\": [1, 2]}", "ts.json": "{\n  // a remark\n  \"a\": 1,\n}", "e.sh": "if true; then echo; fi\n",
+                "f.html": "<script src=x.js></script>\n<script type=\"importmap\">{\"imports\": {}}</script>\n<script>let a = 1;</script>", "g.txt": "(((", "h.js": "", "i.css": "a { "}
+        bad = {"a.js": ("import { b } from './b.js';\nexport const c = b(1;\n", "line 2: SyntaxError: missing ) after argument list\n    export const c = b(1;"), "b.js": ("let a = 1;\nfunction go() {\n", "line 3: SyntaxError: Unexpected end of input"), "c.py": ("def f(x):\n  y = (1,\n", "line 2: '(' was never closed\n    y = (1,"),
+               "d.json": ("{\"a\": [1, 2}", "this is not valid JSON"), "e.sh": ("if true; then\n  echo\n", "line 3: syntax error"), "f.html": ("<html>\n<body>\n<script>\nlet a = 1;\nlet b = ];\n</script>", "line 5: SyntaxError: Unexpected token ']'\n    let b = ];")}
+        Engine.script = [[("write_file", {"path": f"s/{p}", "content": c}) for p, c in list(good.items())[:8]], [("write_file", {"path": f"s/{p}", "content": c}) for p, c in list(good.items())[8:]], "Done."]
+        self.send("go", mode="code", auto_edit=True); self.assertEqual([g for g in self.answers() if "mistake" in g], []); self.assertEqual(len(self.answers()), len(good))
+        Engine.script = [[("write_file", {"path": f"s/{p}", "content": c[0]}) for p, c in bad.items()], [("edit_file", {"path": "s/b.js", "old_text": "function go() {", "new_text": "function go() { }"})], "Done."]
+        self.send("go", mode="code", auto_edit=True); got = self.answers()
+        for g, (p, c) in zip(got, bad.items()): self.assertIn("But it has a mistake in " + c[1], g, p)
+        self.assertNotIn("mistake", got[-1]); shutil.rmtree(self.home / "s")
+    def test_edits_that_are_not_copied_exactly(self):
+        f = self.home / "e.js"; f.write_text("class Car {\n    go(dt) {\n        this.x += dt;\n    }\n}\nlet a = 1;\nlet b = 1;\nlet a = 1;\n")
+        Engine.script = [[("edit_file", {"path": "e.js", "old_text": "go(dt) {\n    this.x += dt;", "new_text": "go(dt) {\n    this.x += dt * 2;"})], [("edit_file", {"path": "e.js", "old_text": "let a = 1;", "new_text": "let a = 2;"})], "Done."]
+        ev = self.send("go", mode="code", allow=True)
+        self.assertIn("        this.x += dt * 2;\n    }\n", f.read_text()) # it was only set in by less
+        self.assertEqual([[d["args"]["old_text"], d["args"]["new_text"]] for t, d in ev if t == "approve"], [["    go(dt) {\n        this.x += dt;", "    go(dt) {\n        this.x += dt * 2;"]]) # the user is asked about what will really be done
+        self.assertIn("more than once, at line 6, 8.", self.answers()[1])
+    def test_a_question_does_not_bring_the_same_text_twice(self):
+        (self.home / "boat.txt").write_text("The boat is called Heron.\nIt is blue.\n"); (self.home / "long.txt").write_text("".join(f"The zebra number {i} sleeps.\n" for i in range(90)))
+        Engine.script = ["Heron.", "Blue.", "Asleep.", "Still."]
+        chat = self.send("What does boat.txt say?")[0][1]["id"]; self.assertIn("The boat is called Heron.", Engine.seen[-1]["messages"][-1]["content"])
+        self.send("Which colour, by boat.txt?", chat=chat); last = Engine.seen[-1]["messages"][-1]["content"]
+        self.assertNotIn("Heron", last); self.assertIn("boat.txt has not changed: you have lines 1-2 above", last)
+        self.send("What about the zebra sleeps?", chat=chat); first = Engine.seen[-1]["messages"][-1]["content"]; self.assertIn("The zebra number", first)
+        ev = self.send("What about the zebra sleeps?", chat=chat); self.assertNotIn("The zebra number", Engine.seen[-1]["messages"][-1]["content"]); self.assertEqual([d for t, d in ev if t == "sources"], [])
+        for p in ("boat.txt", "long.txt"): (self.home / p).unlink()
 
 def dense(request): return sum(len(m["content"] if isinstance(m["content"], str) else json.dumps(m["content"])) + len(json.dumps(m.get("tool_calls", ""))) for m in request["messages"]) # one token a byte: worse than any guess
 
@@ -297,6 +371,35 @@ class TestCompact(Server):
             ev = self.send(f"{i} " + "7" * 6000, chat=chat); chat = ev[0][1]["id"]
             self.assertNotIn("error", [k for k, d in ev], ev); self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "ok")
         self.assertTrue(self.summaries())
+    def test_a_long_chat_the_engine_no_longer_has(self):
+        """It is not read again from the start: that can take an hour. Fred goes on from a short version."""
+        Engine.own, measured = True, []
+        def unread(r): measured.append(r); return 20000
+        big = "".join(f"let v{i} = {i};\n" for i in range(400))
+        Engine.script = [[("write_file", {"path": "g.js", "content": big})], [("run_command", {"command": "echo tested"}), ("edit_file", {"path": "g.js", "old_text": "no such", "new_text": "x"})], "I made the game. " + "".join(f"Detail {i}. " for i in range(700)),
+                         "Second answer.", "Third.", "Fourth.", "Fifth.", "Sixth."]
+        ev = self.send("Design me a racing game with three cars", mode="code", auto_edit=True, allow=True); chat = ev[0][1]["id"]
+        ev = self.send("Make it faster", chat=chat, mode="code"); self.assertNotIn("shortened", [k for k, d in ev]) # the engine still has all of it
+        Engine.unread = unread
+        ev = self.send("Now add a timer", chat=chat, mode="code"); told = [d for k, d in ev if k == "shortened"]
+        self.assertEqual([[d["tokens"], d["seconds"]] for d in told], [[20000, 400]])
+        self.assertEqual(measured[0]["messages"][-1]["content"], "Second answer.") # the new question has to be read anyway, so it does not count
+        last = Engine.seen[-1]["messages"]; text = last[1]["content"]
+        self.assertEqual([m["role"] for m in last], ["system", "user", "user", "assistant", "user"]); self.assertEqual([m["content"] for m in last[2:]], ["Make it faster", "Second answer.", "Now add a timer"])
+        self.assertEqual(last[0], Engine.seen[0]["messages"][0]) # the same instructions, so those are not read again either
+        for part in ("User: Design me a racing game with three cars", "wrote g.js; ran `echo tested` (exit code 0)", "You: I made the game.", "[...]"): self.assertIn(part, text)
+        for part in ("let v300", "no such"): self.assertNotIn(part, text)
+        self.assertLess(len(text), 11000)
+        saved = self.req("GET", "/api/chat", id=chat)[1]["messages"]
+        self.assertIn("let v300", json.dumps(saved)); self.assertEqual([m.get("short") for m in saved if m.get("summary")], [20000]) # the chat itself is whole
+        Engine.unread = 100; self.send("Thanks", chat=chat, mode="code")
+        self.assertEqual(Engine.seen[-1]["messages"][:5], last) # it stays as it is while the engine has it
+        self.assertEqual(self.req("POST", "/api/settings", {"long_chats": "nonsense"})[0], 400); self.assertEqual(self.req("POST", "/api/settings", {"long_chats": "whole"})[0], 200)
+        try:
+            Engine.unread = 20000; ev = self.send("And now?", chat=chat, mode="code"); self.assertNotIn("shortened", [k for k, d in ev])
+            self.assertIn("let v300", json.dumps(Engine.seen[-1])); self.assertEqual(self.req("GET", "/api/settings")[1]["long_chats"], "whole")
+        finally: self.req("POST", "/api/settings", {"long_chats": "short"})
+        ev = self.send("Last one", chat=chat, mode="code"); self.assertIn("shortened", [k for k, d in ev])
     def test_smaller_context_than_before(self):
         chat = ""; Engine.ctx = 1048576; Engine.count = dense
         for i in range(10): chat = self.send(f"{i} " + "w " * 10000, chat=chat)[0][1]["id"]
@@ -375,7 +478,7 @@ class TestContext(Server):
         Engine.ctx = 1048576; now = lambda: [self.req("GET", "/api/status")[1][k] for k in ("context", "context_most")]
         self.assertEqual(now(), [1048576, 1048576])
         for n, want in ((131072, 131072), (100, 8192), (99999999, 1048576), (50000, 50000)): self.assertEqual(self.size(n), 200); self.assertEqual(now(), [want, 1048576])
-        self.assertEqual(json.loads(Path(self.dir, "d/settings.json").read_text()), {"context": 50000})
+        self.assertEqual(json.loads(Path(self.dir, "d/settings.json").read_text()), {"context": 50000, "long_chats": "short"})
         Engine.ctx = 32768; self.assertEqual(now(), [32768, 32768]) # never more than the engine has
         self.assertEqual(self.size("x"), 400); self.assertEqual(self.size(None), 400); self.assertEqual(self.size(0), 200)
         Path(self.dir, "d/settings.json").unlink()

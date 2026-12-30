@@ -295,8 +295,11 @@ Json *json_obj(void) { return jnew(J_OBJ); }
 Json *json_arr(void) { return jnew(J_ARR); }
 Json *json_new_str(const char *s) { Json *j = jnew(J_STR); j->str = xstrdup(s); return j; }
 void json_push(Json *a, Json *v) { Json **t = &a->child; while (*t) t = &(*t)->next; *t = v; }
+void json_drop(Json *o, const char *key) {
+    for (Json **t = &o->child; *t; t = &(*t)->next) if (!strcmp((*t)->key, key)) { Json *old = *t; *t = old->next; old->next = NULL; json_free(old); return; }
+}
 void json_set(Json *o, const char *key, Json *v) {
-    for (Json **t = &o->child; *t; t = &(*t)->next) if (!strcmp((*t)->key, key)) { Json *old = *t; *t = old->next; old->next = NULL; json_free(old); break; }
+    json_drop(o, key);
     free(v->key);
     v->key = xstrdup(key);
     json_push(o, v);

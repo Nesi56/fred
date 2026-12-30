@@ -7,6 +7,7 @@ typedef struct {
     int ctx;               /* most tokens of context to use; 0: all the engine has */
     int want;              /* fewer, as chosen in the browser; 0: no less */
     int max_tokens;        /* longest single reply */
+    int whole;             /* a long chat that the engine no longer has is read again from the start, not in a short version */
 } EngineConfig;
 
 typedef struct Turn {
@@ -20,7 +21,7 @@ typedef struct Turn {
     int writes;            /* files written or edited in this turn; set by turn_run */
     long long since;       /* when it last finished: results that have not changed after that are its own, too */
     const char *extra;     /* goes with the message for the model to read, or NULL */
-    const Json *messages;  /* the chat; set by turn_run */
+    Json *messages;        /* the chat; set by turn_run */
     int think;             /* reason first: 0 no, 1 briefly, 2 at length */
     int skip;              /* this reply only: answer without reasoning */
     int vision;            /* the engine can see pictures; set by turn_run */
@@ -57,5 +58,5 @@ int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision, int
 /* Tokens a chat takes: counted by the engine where it has read it, else guessed. */
 double chat_tokens(const Json *messages);
 /* A chat with more tokens than this is summed up before the next reply. */
-double compact_at(int ctx, int max_tokens);
+double compact_at(int ctx);
 #endif

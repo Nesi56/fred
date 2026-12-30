@@ -209,17 +209,17 @@ const problem = t => add(el("div", "bad-note", t));
 const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 function toolTitle(name, a) {
   return { list_files: `Looked in ${/^[.\/]*$/.test(a.folder || "") ? "the project" : a.folder}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${a.path || "a file"}${a.start > 1 ? ` from line ${a.start}` : ""}`,
-    write_file: `Write ${a.path || "a file"}`, edit_file: `Edit ${a.path || "a file"}`, run_command: `Run ${a.command || "a command"}`, web_search: `Searched the web for “${a.query}”`, read_page: `Read ${a.url}`,
+    write_file: `${a.append ? "Add to" : "Write"} ${a.path || "a file"}`, edit_file: `Edit ${a.path || "a file"}`, run_command: `Run ${a.command || "a command"}`, web_search: `Searched the web for “${a.query}”`, read_page: `Read ${a.url}`,
     github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}` }[name] || name;
 }
-function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.append(s); return add(d); }
+function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.dataset.tool = name; d.append(s); return add(d); }
 function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped|Not run)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
 
 function lines(pre, text, cls, mark) { for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", cls, `${mark} ${l}\n`)); }
 function showDiff(pre, text) { pre.replaceChildren(); for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", /^\+(?!\+\+ )/.test(l) ? "add" : /^-(?!-- )/.test(l) ? "del" : "", l + "\n")); }
 function askBox(a, focus) {
   const box = el("div", "ask"), pre = el("pre"), row = el("div", "row"), yes = el("button", "main", "Allow"), no = el("button", "", "Refuse"), g = a.args || {};
-  const title = a.tool === "save_to_github" ? `Fred wants to send this to ${g.repo} on GitHub` : a.tool === "read_page" ? "Fred wants to open this address. It was not in a search result or your messages" : a.tool === "run_command" ? "Fred wants to run this command" : a.tool === "edit_file" ? `Fred wants to edit ${g.path}` : `Fred wants to ${a.before == null ? "create" : "replace"} ${g.path}`;
+  const title = a.tool === "save_to_github" ? `Fred wants to send this to ${g.repo} on GitHub` : a.tool === "read_page" ? "Fred wants to open this address. It was not in a search result or your messages" : a.tool === "run_command" ? "Fred wants to run this command" : a.tool === "edit_file" ? `Fred wants to edit ${g.path}` : `Fred wants to ${g.append ? "add this to the end of" : a.before == null ? "create" : "replace"} ${g.path}`;
   if (a.tool === "run_command") pre.textContent = g.command;
   else if (a.tool === "read_page") pre.textContent = g.url;
   else if (a.tool === "save_to_github") showDiff(pre, a.before);
@@ -270,6 +270,7 @@ function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p
 function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; room.used = 0; showContext(); }
 function compacted(text) { const d = el("details"); d.append(el("summary", "", "Fred summed up everything above to make room"), el("pre", "", text)); return d; }
 function cutNote() { return el("p", "note", "Fred began to write the same lines over and over, so the rest was left out."); }
+function fullNote() { return el("p", "note", "This is as long as one answer can get. Say “go on” and Fred continues."); }
 function thoughts(text) { const d = el("details"); d.append(el("summary", "", "Fred's reasoning"), el("pre", "", text)); return d; }
 /* ---- tasks go on in the background; the page shows the one in the open chat ---- */
 let run = "", look = 0; /* the task shown, and a number that changes when something else is shown */
@@ -301,10 +302,10 @@ async function openChat(id, again = 0) {
       if (m.role === "user") userMsg(m);
       else if (m.role === "assistant") {
         if (m.thinking) add(thoughts(m.thinking));
-        if (m.content) { markdown(add(el("div", "msg")), m.content); if (m.cut) add(cutNote()); }
+        if (m.content) { markdown(add(el("div", "msg")), m.content); if (m.cut) add(cutNote()); else if (m.full && !m.tool_calls) add(fullNote()); }
         for (const t of m.tool_calls || []) calls[t.id] = toolBox(t.function.name, t.function.arguments);
         if (m.check) add(m === last && !c.run && m.check.result !== "pass" ? Arch.verdictBox(m.check, c.expert, id) : Arch.verdictNote(m.check));
-      } else if (calls[m.tool_call_id]) toolResult(calls[m.tool_call_id], m.content);
+      } else if (calls[m.tool_call_id]) { const d = calls[m.tool_call_id]; if (m.args) d.firstChild.textContent = toolTitle(d.dataset.tool, parse(m.args)); toolResult(d, m.content); }
     }
     log.scrollTop = log.scrollHeight;
     showChats();
@@ -341,6 +342,7 @@ async function watch(response, mine, sent) {
     context(d) { full = d; room.used = d.used; showContext(); },
     thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
     text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
+    full() { closeText(); add(fullNote()); },
     cut(d) { cancelAnimationFrame(frame); src = d.text; paint(); closeText(); add(cutNote()); },
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
     approve(d) { ask?.remove(); ask = askBox(d, live); loadChats(); },

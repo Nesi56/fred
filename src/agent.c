@@ -4,9 +4,12 @@
 #include "experts.h"
 #include "files.h"
 #include "github.h"
+#include "seen.h"
+#include "syntax.h"
 #include "web.h"
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <netdb.h>
 #include <poll.h>
 #include <stdint.h>
@@ -22,7 +25,10 @@
 
 #define LOOKING 12  /* an expert that has written nothing for so many calls is told to; if it goes on, it gets nothing more to read until it does */
 #define MAX_STEPS 40
-#define TOOL_CHARS 7000
+#define TOOL_CHARS 7000    /* what a tool may answer, in characters */
+#define SAID_CHARS 4000    /* what a command may say */
+#define THINK_SHORT 1000   /* how many tokens Fred may think before he answers: "Briefly" */
+#define THINK_LONG 4000    /* "At length" */
 #define PICTURES 4         /* sent at a time; the patched engine remembers as many */
 #define PICTURE_TOKENS 760 /* about what one adds to the prompt */
 #define BASE_TOKENS 1500   /* Fred's own instructions and tools */
@@ -68,12 +74,13 @@ static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is
 #define FN(name, desc, props, req) "{\"type\":\"function\",\"function\":{\"name\":\"" name "\",\"description\":\"" desc "\",\"parameters\":{\"type\":\"object\",\"properties\":{" props "},\"required\":[" req "]}}}"
 #define S(name, desc) "\"" name "\":{\"type\":\"string\",\"description\":\"" desc "\"}"
 #define I(name, desc) "\"" name "\":{\"type\":\"integer\",\"description\":\"" desc "\"}"
+#define B(name, desc) "\"" name "\":{\"type\":\"boolean\",\"description\":\"" desc "\"}"
 #define READ_TOOLS \
     FN("list_files", "List project files.", S("folder", "optional folder"), "") "," \
     FN("search_files", "Find the passages in the project files that best match some words.", S("query", "words to look for"), "\"query\"") "," \
-    FN("read_file", "Read a file: code, text, PDF, Word or a picture. Lines are numbered.", S("path", "file") "," I("start", "first line, default 1"), "\"path\"")
+    FN("read_file", "Read a file: code, text, PDF, Word or a picture. Every fifth line has its number. Lines you already have above and that have not changed are left out.", S("path", "file") "," I("start", "first line, default 1") "," I("lines", "how many, default all that fit"), "\"path\"")
 #define WRITE_TOOLS \
-    FN("write_file", "Create or replace a whole file.", S("path", "file") "," S("content", "full new content"), "\"path\",\"content\"") "," \
+    FN("write_file", "Create or replace a whole file.", S("path", "file") "," S("content", "full new content") "," B("append", "true: add content to the end of the file instead"), "\"path\",\"content\"") "," \
     FN("edit_file", "Replace one exact piece of text in a file. old_text must occur exactly once.", S("path", "file") "," S("old_text", "text to replace") "," S("new_text", "replacement"), "\"path\",\"old_text\",\"new_text\"") "," \
     FN("run_command", "Run a shell command in the project folder, 2 minute limit.", S("command", "command"), "\"command\"")
 
@@ -88,7 +95,7 @@ static const char *const ALSO[][2] = {
     { "path", " file file_path filepath filename file_name " }, { "content", " contents text file_text " },
     { "old_text", " old old_string old_str find search " }, { "new_text", " new new_string new_str replace replacement " },
     { "query", " query_str query_string pattern text words keywords " }, { "command", " cmd " }, { "folder", " path dir directory " },
-    { "start", " start_line line offset " }, { "url", " address link " }, { "message", " commit_message " }, { "branch", " branch_name " },
+    { "start", " start_line line offset " }, { "lines", " limit count num_lines " }, { "url", " address link " }, { "message", " commit_message " }, { "branch", " branch_name " },
 };
 
 /* ---- engine connection ---- */
@@ -173,17 +180,18 @@ static int read_head(Reader *r) { /* HTTP status, or 0 */
     return status;
 }
 
-char *engine_get(const EngineConfig *e, const char *path) {
+static char *engine_ask(const EngineConfig *e, const char *path, const char *body, int ms, Flag *stop) { /* the whole answer, or NULL */
     int fd = dial(e, 1500);
     if (fd < 0) return NULL;
-    Reader r = { .fd = fd, .ms = 4000 };
-    int ok = send_request(fd, e, "GET", path, NULL) && read_head(&r) == 200;
+    Reader r = { .fd = fd, .ms = ms, .stop = stop };
+    int ok = send_request(fd, e, body ? "POST" : "GET", path, body) && read_head(&r) == 200;
     Buf all = { 0 }, l = { 0 };
     while (ok && read_line(&r, 1, &l) && all.n < (1u << 20)) buf_add(&all, l.s, l.n);
     buf_free(&l);
     close(fd);
     return ok ? buf_take(&all) : NULL;
 }
+char *engine_get(const EngineConfig *e, const char *path) { return engine_ask(e, path, NULL, 4000, NULL); }
 int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision, int *ctx, int *most) {
     *vision = 0;
     *most = e->ctx ? e->ctx : 32768;
@@ -235,12 +243,18 @@ static double used(const Json *from, const Json *last) {
     return n;
 }
 double chat_tokens(const Json *messages) { return messages && messages->child ? used(view(messages), NULL) : 0; }
-double compact_at(int ctx, int max_tokens) {
-    double a = ctx * 0.9, b = ctx - max_tokens - 1500.0;
+double compact_at(int ctx) {
+    double a = ctx * 0.9, b = ctx - 4096 - 1500.0; /* so that there is room for an answer of some length */
     if (b < a) a = b;
     return a > ctx * 0.5 ? a : ctx * 0.5;
 }
-static double limit(const Turn *t) { return compact_at(t->ctx, t->engine->max_tokens); }
+static double limit(const Turn *t) { return compact_at(t->ctx); }
+/* How long the next answer may get: long enough for a whole file, as far as there is room. */
+static int longest(const Turn *t, const Json *messages) {
+    double left = t->ctx - used(view(messages), NULL) - 500;
+    int most = t->engine->max_tokens;
+    return left > most ? most : left > 1024 ? (int)left : 1024;
+}
 
 /* The content of a message with pictures. Only the newest few are sent; the
  * model can open an older one again with read_file. */
@@ -262,18 +276,19 @@ static void picture_content(Buf *b, const Turn *t, const Json *m, int *left) {
 }
 
 /* A task to do with the messages up to and including last, in place of a reply.
- * event is what its text is sent to the browser as. */
+ * event is what its text is sent to the browser as. Without a text it is only those messages. */
 typedef struct { const Json *last; const char *text; int tokens; size_t cut; const char *event; } Task;
 
 static void build_request(Buf *b, const Turn *t, const Json *messages, int tools, int stuck, const Task *task) {
     const Json *from = view(messages), *end = task ? task->last->next : NULL;
     const char *summary = json_str(from, "summary", ""), *asked = json_str(from, "asked", "");
+    int brief = json_num(from, "short", 0) > 0; /* made by shorten(). It goes as a message: the instructions stay as they are, and need not be read again */
     buf_str(b, "{\"model\":\"fred\",\"stream\":true,\"return_progress\":true,\"stream_options\":{\"include_usage\":true},");
-    buf_fmt(b, "\"max_tokens\":%d,", task ? task->tokens : t->engine->max_tokens);
+    buf_fmt(b, "\"max_tokens\":%d,", task ? task->tokens : longest(t, messages));
     if (t->think) buf_str(b, "\"temperature\":1.0,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,"); /* Qwen's advice for reasoning */
     else buf_fmt(b, "\"temperature\":%s,\"chat_template_kwargs\":{\"enable_thinking\":false},", stuck ? "1.0" : t->code ? "0.6,\"repeat_penalty\":1.0" : "0.7,\"repeat_penalty\":1.0"); /* more variety when it repeats itself */
     /* Fred's own engine puts the effort into the chat itself, where it can change without anything being read again. */
-    if (t->own_engine) buf_fmt(b, "\"reasoning_effort\":\"%s\",", !t->think || t->skip || task ? "off" : t->think > 1 ? "high" : "low");
+    if (t->own_engine) buf_fmt(b, "\"reasoning_effort\":\"%s\",\"thinking_budget\":%d,", !t->think || t->skip || task ? "off" : t->think > 1 ? "high" : "low", t->think > 1 ? THINK_LONG : THINK_SHORT);
     buf_str(b, "\"messages\":[");
     /* Qwen4 is trained to obey this line, which must come first. Tarkh v2.4.3 leaves it out and
      * ignores the usual effort setting, so Fred writes it and opens the reasoning himself, below. */
@@ -284,11 +299,11 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     buf_fmt(&sys, t->code ? CODE_PROMPT : CHAT_PROMPT, t->online ? "" : ", offline");
     if (t->online) buf_str(&sys, WEB_PROMPT);
     if (t->github && t->code) buf_str(&sys, HUB_PROMPT);
-    if (*summary) buf_fmt(&sys, "\n\nThis chat is long, so its earlier part was replaced by the summary below, which you wrote. Go on from there.\n\n%s", summary);
+    if (*summary && !brief) buf_fmt(&sys, "\n\nThis chat is long, so its earlier part was replaced by the summary below, which you wrote. Go on from there.\n\n%s", summary);
     json_quote(b, sys.s);
     buf_free(&sys);
     buf_str(b, "}");
-    if (*asked) { buf_str(b, ",{\"role\":\"user\",\"content\":"); json_quote(b, asked); buf_str(b, "}"); }
+    if (*asked || brief) { buf_str(b, ",{\"role\":\"user\",\"content\":"); json_quote(b, brief ? summary : asked); buf_str(b, "}"); }
     static const char *const KEEP[] = { "role", "content", "tool_calls", "tool_call_id" };
     int left = 0;
     for (const Json *m = from; m != end; m = m->next) left += pictures_in(m);
@@ -309,7 +324,7 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
         }
         buf_str(b, "}");
     }
-    if (task) { buf_str(b, ",{\"role\":\"user\",\"content\":"); json_quote(b, task->text); buf_str(b, "}"); }
+    if (task && task->text) { buf_str(b, ",{\"role\":\"user\",\"content\":"); json_quote(b, task->text); buf_str(b, "}"); }
     if (open_here) buf_fmt(b, ",{\"role\":\"assistant\",\"content\":\"<think>%s\"}],\"continue_final_message\":true", t->skip || task ? "</think>" : "");
     else buf_str(b, "]");
     const char *const list[] = { t->code || tools > 1 ? READ_TOOLS : NULL, t->code ? WRITE_TOOLS : NULL, t->online ? WEB_TOOLS : NULL, t->github ? HUB_READ : NULL, t->github && t->code ? HUB_WRITE : NULL };
@@ -347,7 +362,7 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circle
     Buf req = { 0 }, line = { 0 }, text = { 0 }, think = { 0 };
     struct { Buf id, name, args; } call[8];
     memset(call, 0, sizeof call);
-    int ncall = 0, ok = 0, caught = 0, fd = dial(t->engine, 5000);
+    int ncall = 0, ok = 0, caught = 0, full = 0, fd = dial(t->engine, 5000);
     size_t looked = 0;
     double tokens = 0;
     Json *speed = NULL;
@@ -401,7 +416,7 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circle
             if (!call[i].name.n) buf_str(&call[i].name, json_str(f, "name", ""));
             buf_str(&call[i].args, json_str(f, "arguments", ""));
         }
-        if (json_str(ch, "finish_reason", NULL)) ok = 1;
+        if (json_str(ch, "finish_reason", NULL)) { ok = 1; full = !strcmp(json_str(ch, "finish_reason", ""), "length"); }
         json_free(j);
         if (!live && t->stop) *t->stop = 1;
         if (t->stop && *t->stop) break;
@@ -431,6 +446,7 @@ done:;
         if (think.n) json_set_str(m, "thinking", think.s); /* for display only */
         if (tokens > 0) json_set_num(m, "tokens", tokens);
         if (caught) json_set(m, "cut", json_parse("true"));
+        else if (full) json_set(m, "full", json_parse("true"));
         if (ncall && ok) {
             Json *a = json_arr();
             for (int i = 0; i < ncall; i++) {
@@ -454,22 +470,12 @@ done:;
 }
 
 /* ---- tools ---- */
-static void number_lines(const char *text, int start, Buf *out) {
-    int line = 1;
-    if (start < 1) start = 1;
-    const char *p = text;
-    while (*p && line < start) { p = strchr(p, '\n'); if (!p) { buf_fmt(out, "The file has only %d lines.", line); return; } p++; line++; }
-    while (*p) {
-        size_t n = strcspn(p, "\n"), all = n - (n && p[n - 1] == '\r'), show = all;
-        if (out->n + 80 > TOOL_CHARS) { buf_fmt(out, "... more follows; read again with start=%d\n", line); return; }
-        if (show > TOOL_CHARS - out->n - 60) show = utf8_cut(p, TOOL_CHARS - out->n - 60);
-        buf_fmt(out, "%d\t", line);
-        buf_add(out, p, show);
-        buf_str(out, show < all ? " [line cut]\n" : "\n");
-        p += n; line++;
-        if (*p) p++;
-    }
-    if (!out->n) buf_str(out, "(empty file)");
+/* One name for a file, however the model writes its path. */
+static char *plain_name(const char *root, const char *full) {
+    char base[PATH_MAX], real[PATH_MAX];
+    size_t n = realpath(root, base) ? strlen(base) : 0;
+    const char *p = realpath(full, real) ? real : full;
+    return xstrdup(n && !strncmp(p, base, n) && p[n] == '/' ? p + n + 1 : p);
 }
 
 static int is_edit(const char *n) { return !strcmp(n, "write_file") || !strcmp(n, "edit_file"); }
@@ -569,10 +575,20 @@ static char *line_ends(const char *text, const char *file) {
     return buf_take(&b);
 }
 
-static void run_tool(Turn *t, const char *name, const char *raw, Buf *out, Json *result) {
+/* again: the model asks a second time for lines it was told it has. part: the answer was full before the call was complete.
+ * Returns 1 if it was told that it has those lines. */
+static int run_tool(Turn *t, const char *name, const char *raw, int again, int part, Buf *out, Json *result) {
     Json *a = json_parse(raw);
     const char *path = json_str(a, "path", ""), *why = NULL;
-    char *full = NULL;
+    char *full = NULL, *file = NULL;
+    int less = 0, add = 0;
+    if (part) { /* a file is written as far as it goes, up to the last whole line. Nothing else is of use by halves */
+        const char *c = json_str(a, "content", ""), *end = strrchr(c, '\n');
+        if (strcmp(name, "write_file") || !*path || !end) { buf_str(out, "Not run: your answer reached its longest length before this call was complete. Do it in smaller steps."); goto end; }
+        char *whole = xstrndup(c, (size_t)(end + 1 - c));
+        json_set_str(a, "content", whole);
+        free(whole);
+    }
     if (t->expert && *path) { /* an expert may name a file as its contract does */
         char *p = expert_path(t->root, t->expert, path);
         if (p) { json_set_str(a, "path", p); path = json_str(a, "path", ""); }
@@ -630,41 +646,91 @@ static void run_tool(Turn *t, const char *name, const char *raw, Buf *out, Json 
         }
         if (!edit) {
             char *text = file_text(full, &why);
+            int start = (int)json_num(a, "start", 1), last = (int)json_num(a, "end", json_num(a, "end_line", 0)), lines = last >= start ? last - start + 1 : (int)json_num(a, "lines", 0);
+            file = plain_name(t->root, full);
             if (!text) buf_fmt(out, "Error: cannot read %s: %s.", path, why);
-            else number_lines(text, (int)json_num(a, "start", 1), out);
+            else less = seen_show(t->messages, result, file, text, start, lines, again, TOOL_CHARS, out);
             free(text);
             goto end;
         }
         char *was = file_text(full, &why), *now = NULL;
+        size_t at = 0, len = 0; /* where an edit put its text */
         struct stat st;
         int exists = !stat(full, &st);
         if (!strcmp(name, "write_file")) {
             if (exists && !S_ISREG(st.st_mode)) buf_str(out, "Error: that is not a file.");
-            else now = line_ends(json_str(a, "content", ""), was);
+            else {
+                char *c = line_ends(json_str(a, "content", ""), was);
+                if ((add = was && *was && json_true(a, "append"))) {
+                    Buf b = { 0 };
+                    buf_str(&b, was);
+                    if (b.s[b.n - 1] != '\n') buf_str(&b, strstr(was, "\r\n") ? "\r\n" : "\n");
+                    at = b.n; len = strlen(c);
+                    buf_str(&b, c);
+                    now = buf_take(&b);
+                    free(c);
+                } else now = c;
+            }
         } else {
             char *o = line_ends(json_str(a, "old_text", ""), was), *with = line_ends(json_str(a, "new_text", ""), was);
             const char *hit = was && *o ? strstr(was, o) : NULL, *dot = strrchr(path, '.');
             if (!was) buf_fmt(out, "Error: cannot read %s: %s.", path, why);
             else if (dot && (!strcasecmp(dot, ".pdf") || !strcasecmp(dot, ".docx") || !strcasecmp(dot, ".pptx") || !strcasecmp(dot, ".odt"))) buf_str(out, "Error: documents can be read but not edited.");
             else if (!*o) buf_str(out, "Error: old_text is empty. Give the text to replace, or write the whole file with write_file.");
-            else if (!hit) buf_str(out, "Error: old_text was not found. Read the file and copy it exactly, without line numbers.");
-            else if (strstr(hit + 1, o)) buf_str(out, "Error: old_text occurs more than once. Include more surrounding text.");
-            else {
-                Buf b = { 0 };
-                buf_add(&b, was, (size_t)(hit - was)); buf_str(&b, with); buf_str(&b, hit + strlen(o));
-                now = buf_take(&b);
+            else if (hit && strstr(hit + 1, o)) {
+                int line = 1, n = 0;
+                buf_str(out, "Error: old_text occurs more than once, at line");
+                for (const char *p = was; *p && n < 8; p++) { if (!strncmp(p, o, strlen(o))) buf_fmt(out, "%s %d", n++ ? "," : "", line); line += *p == '\n'; }
+                buf_str(out, ". Include more surrounding text.");
+            } else {
+                size_t old = strlen(o);
+                if (!hit) { /* it may only be set in by more or less */
+                    char *better = NULL;
+                    Buf near = { 0 };
+                    long found = seen_find(was, json_str(a, "old_text", ""), json_str(a, "new_text", ""), &old, &better, &near);
+                    if (found >= 0) {
+                        char *part = xstrndup(was + found, old);
+                        hit = was + found;
+                        free(with); with = line_ends(better, was);
+                        json_set_str(a, "old_text", part); json_set_str(a, "new_text", with); /* what the user is asked about is what is done */
+                        free(part);
+                    } else {
+                        file = plain_name(t->root, full);
+                        seen_forget(t->messages, file); /* it will want to look */
+                        buf_str(out, "Error: old_text was not found. ");
+                        if (near.n) buf_fmt(out, "The lines that come closest are:\n%sCopy them exactly, without line numbers.", near.s);
+                        else buf_str(out, "Read the file and copy it exactly, without line numbers.");
+                    }
+                    free(better); buf_free(&near);
+                }
+                if (hit) {
+                    Buf b = { 0 };
+                    at = (size_t)(hit - was); len = strlen(with);
+                    buf_add(&b, was, at); buf_str(&b, with); buf_str(&b, hit + old);
+                    now = buf_take(&b);
+                }
             }
             free(o); free(with);
         }
         if (now) {
             int mine = own && (!exists || st.st_mtime <= t->since); /* the user has not changed it */
             for (const Json *o = own ? t->own->child : NULL; o; o = o->next) mine |= !strcmp(o->str, path);
-            if (!mine && !t->auto_edit && !t->approve(t->user, name, a, exists && !strcmp(name, "write_file") ? was : NULL)) buf_str(out, "The user refused this change.");
+            if (!mine && !t->auto_edit && !t->approve(t->user, name, a, exists && !add && !strcmp(name, "write_file") ? was : NULL)) buf_str(out, "The user refused this change.");
             else {
                 free(full);
                 full = project_path(t->root, path, 1); /* look again: things may have moved while waiting */
                 if (full && file_write(full, now, strlen(now))) {
                     buf_fmt(out, "%s %s (%zu bytes).", exists ? "Updated" : "Created", path, strlen(now));
+                    file = plain_name(t->root, full);
+                    if (!strcmp(name, "write_file") && !add) seen_wrote(t->messages, result, file, now); else seen_edited(t->messages, result, file, was, now, at, len, out);
+                    Buf bad = { 0 };
+                    if (part) {
+                        int lines = 0;
+                        const char *last = now;
+                        for (const char *p = now; *p; p++) if (*p == '\n') { lines++; if (p[1]) last = p + 1; }
+                        buf_fmt(out, "\nBut this is only a part: your answer reached its longest length. The last line in the file is line %d:\n%.*sNow call write_file with the same path, append true, and only what comes after that line.", lines, (int)utf8_cut(last, 300), last);
+                    } else if (syntax_wrong(path, now, t->stop, &bad)) buf_fmt(out, "\nBut it has a mistake in %s\nPut that right.", bad.s);
+                    buf_free(&bad);
                     t->writes++;
                     if (own) json_push(t->own, json_new_str(path));
                 } else buf_fmt(out, "Error: could not write %s: %s.", path, strerror(errno));
@@ -676,12 +742,13 @@ static void run_tool(Turn *t, const char *name, const char *raw, Buf *out, Json 
     if (cmd && t->code) {
         const char *c = json_str(a, "command", "");
         if (!*c) { buf_str(out, "Error: command is missing."); goto end; }
-        if (t->approve(t->user, name, a, NULL)) command(t, c, TOOL_CHARS, out); else buf_str(out, "The user refused this command.");
+        if (t->approve(t->user, name, a, NULL)) command(t, c, SAID_CHARS, out); else buf_str(out, "The user refused this command.");
         goto end;
     }
     buf_fmt(out, "Error: there is no tool called %s.", name);
 end:
-    json_free(a); free(full);
+    json_free(a); free(full); free(file);
+    return less;
 }
 
 /* AGENTS.md says how a project is worked on. A new chat in Code mode begins with it. */
@@ -695,8 +762,32 @@ static void rules(Turn *t, Buf *extra, Json *sources) {
     }
     free(p); free(body);
 }
-/* Files the user mentioned by name go along with the question. */
-static void attach(Turn *t, const char *text, Buf *extra, Json *sources, Json *images) {
+/* The passages of the files that fit the question, but for those that are in the chat already. */
+static void passages(Turn *t, const char *text, Buf *extra, Json *sources) {
+    Buf all = { 0 };
+    Json *list = json_arr();
+    project_search(t->root, text, 3, 900, &all, list);
+    const char *p = all.s;
+    for (Json *s = list->child; s; s = s->next) { /* each begins with its file and line */
+        const char *end = all.s + all.n, *colon = s->next ? strrchr(s->next->str, ':') : NULL;
+        if (colon) {
+            Buf h = { 0 };
+            buf_fmt(&h, "[%.*s, line %s]\n", (int)(colon - s->next->str), s->next->str, colon + 1);
+            const char *next = strstr(p + 1, h.s);
+            if (next) end = next;
+            buf_free(&h);
+        }
+        char *one = xstrndup(p, (size_t)(end - p));
+        int have = 0;
+        for (const Json *m = t->messages->child ? view(t->messages) : NULL; m && !have; m = m->next) have = strstr(json_str(m, "content", ""), one) != NULL;
+        if (!have) { buf_str(extra, one); json_push(sources, json_new_str(s->str)); }
+        free(one);
+        p = end;
+    }
+    buf_free(&all); json_free(list);
+}
+/* Files the user mentioned by name go along with the question, as far as they are not in the chat already. */
+static void attach(Turn *t, const char *text, Json *u, Buf *extra, Json *sources, Json *images) {
     int n = 0, used = 0;
     static const char FROM[] = "From the user's files:\n\n";
     FileInfo *f = project_files(t->root, &n);
@@ -719,16 +810,18 @@ static void attach(Turn *t, const char *text, Buf *extra, Json *sources, Json *i
         }
         if (p) body = file_text(p, NULL);
         if (body) {
-            size_t cut = utf8_cut(body, 6000);
-            buf_fmt(extra, "[%s%s]\n", f[i].path, body[cut] ? ", first part" : "");
-            buf_add(extra, body, cut); buf_str(extra, "\n\n");
+            Buf part = { 0 };
+            char *name = plain_name(t->root, p);
+            seen_show(t->messages, u, name, body, 1, 0, 0, 6000, &part);
+            buf_fmt(extra, "[%s]\n%s\n", f[i].path, part.s);
             json_push(sources, json_new_str(f[i].path));
             used++;
+            buf_free(&part); free(name);
         }
         free(p); free(body);
     }
     files_free(f, n);
-    if (!used) project_search(t->root, text, 3, 900, extra, sources);
+    if (!used) passages(t, text, extra, sources);
     if (extra->n == sizeof FROM - 1) buf_free(extra); /* nothing found */
 }
 
@@ -802,6 +895,7 @@ static int compact(Turn *t, Json *messages, int tools) {
     json_set_str(at[cut], "asked", again);
     free(again);
     for (int i = cut; i < n; i++) if (json_get(at[i], "tokens")) json_set_num(at[i], "tokens", 0); /* counted with what is now gone */
+    seen_forget(messages, NULL);
     /* If the newest step alone is still too much, shorten the results in it. */
     if (cut && used(at[cut], NULL) > limit(t)) for (int i = cut + 1; i < n && !WHOLE(i); i++) {
         const char *c = json_str(at[i], "content", "");
@@ -820,10 +914,150 @@ end:
     return ok;
 }
 
+/* ---- a long chat that the engine no longer has ----
+ * It would have to be read again from the start: at 30 tokens a second 50,000 take half an hour. So Fred goes on from a
+ * short version. It is made here, in no time, and not by the model: what was said, with the middle of long texts left out,
+ * and what was done. The chat itself stays whole, and what is in the files can be read there. */
+#define AGAIN 6000      /* tokens; as many are simply read again */
+#define SHORT 9000      /* characters in the short version */
+#define SHORT_KEEP 1800 /* tokens of the newest messages that stay word for word */
+static const char SHORT_INTRO[] =
+    "This chat has been going on for a while. Here is a short version of it so far, so that you need not read all of it again. [...] stands for text that was left out.%s\n\n";
+static const char SHORT_FILES[] = " The files may have changed since: read what you need in the project folder.";
+
+static void piece(Buf *b, const char *who, const char *s, size_t most) {
+    s += strspn(s, " \t\r\n");
+    size_t n = strlen(s);
+    while (n && strchr(" \t\r\n", s[n - 1])) n--;
+    if (!n) return;
+    buf_str(b, who);
+    if (n <= most + most / 8) buf_add(b, s, n);
+    else {
+        size_t head = utf8_cut(s, most * 2 / 3), tail = n - most / 3;
+        while (tail < n && ((unsigned char)s[tail] & 0xC0) == 0x80) tail++;
+        buf_add(b, s, head); buf_str(b, " [...] "); buf_add(b, s + tail, n - tail);
+    }
+    buf_str(b, "\n\n");
+}
+#define DEEDS 24
+typedef struct { char *what[DEEDS]; int times[DEEDS], n, more; } Deeds; /* what Fred did for one message, each thing once */
+static void deed(Deeds *d, const Json *call, const Json *after) {
+    static const char *const SAY[][3] = { /* tool, its argument, what to call it */
+        { "read_file", "path", "read" }, { "write_file", "path", "wrote" }, { "edit_file", "path", "changed" }, { "run_command", "command", "ran" },
+        { "search_files", "query", "searched the files for" }, { "web_search", "query", "searched the web for" }, { "read_page", "url", "read the page" }, { "save_to_github", "message", "saved to GitHub:" },
+    };
+    const Json *f = json_get(call, "function"), *r = after;
+    const char *name = json_str(f, "name", ""), *id = json_str(call, "id", "");
+    while (r && !strcmp(json_str(r, "role", ""), "tool") && strcmp(json_str(r, "tool_call_id", ""), id)) r = r->next;
+    const char *got = r && !strcmp(json_str(r, "role", ""), "tool") ? json_str(r, "content", "") : "";
+    int no = !strncmp(got, "The user refused", 16), code = 0;
+    if (!strncmp(got, "Error", 5) || !strncmp(got, "Not run", 7)) return;
+    for (size_t i = 0; i < sizeof SAY / sizeof *SAY; i++) if (!strcmp(SAY[i][0], name)) {
+        Json *a = json_parse(json_str(f, "arguments", "{}"));
+        const char *on = json_str(a, SAY[i][1], ""), *tick = i == 3 ? "`" : "";
+        size_t n = utf8_cut(on, 100);
+        Buf b = { 0 };
+        buf_fmt(&b, "%s%s %s%.*s%s%s", no ? "the user refused: " : "", SAY[i][2], tick, (int)n, on, on[n] ? "..." : "", tick);
+        if (i == 3 && sscanf(got, "Exit code %d", &code) == 1) buf_fmt(&b, " (exit code %d)", code);
+        for (char *p = b.s; *p; p++) if (*p == '\n') *p = ' ';
+        int k = 0;
+        while (k < d->n && strcmp(d->what[k], b.s)) k++;
+        if (k < d->n) d->times[k]++;
+        else if (k < DEEDS) { d->what[k] = xstrdup(b.s); d->times[k] = 1; d->n++; }
+        else d->more++;
+        buf_free(&b); json_free(a);
+    }
+}
+static void deeds_done(Deeds *d, Buf *b) {
+    for (int i = 0; i < d->n; i++) {
+        buf_fmt(b, "%s%s", i ? "; " : "What you did: ", d->what[i]);
+        if (d->times[i] > 1) buf_fmt(b, " (%d times)", d->times[i]);
+        free(d->what[i]);
+    }
+    if (d->more) buf_fmt(b, "; and %d more", d->more);
+    if (d->n) buf_str(b, "\n\n");
+    d->n = d->more = 0;
+}
+/* The messages from there up to end, each with about so many characters; the first request and the last answer get more. */
+static void digest(const Json *from, const Json *end, size_t each, Buf *b) {
+    Deeds d = { 0 };
+    const char *said = "";
+    int first = 1;
+    for (const Json *m = from;; m = m->next) {
+        int over = !m || m == end;
+        if (over || !strcmp(json_str(m, "role", ""), "user")) {
+            deeds_done(&d, b);
+            piece(b, "You: ", said, over ? each * 4 : each);
+            said = "";
+            if (over) return;
+            piece(b, "User: ", json_str(m, "display", json_str(m, "content", "")), first ? each * 4 : each * 2);
+            for (const Json *p = json_get(m, "images") ? json_get(m, "images")->child : NULL; p; p = p->next) buf_fmt(b, "(with the picture %s)\n\n", p->str);
+            first = 0;
+        } else if (!strcmp(json_str(m, "role", ""), "assistant")) {
+            const char *c = json_str(m, "content", "");
+            if (c[strspn(c, " \t\r\n")]) said = c;
+            for (const Json *k = json_get(m, "tool_calls") ? json_get(m, "tool_calls")->child : NULL; k; k = k->next) deed(&d, k, m->next);
+        }
+    }
+}
+static void shorten(Turn *t, Json *messages, int tools, int files) {
+    if (t->engine->whole) { /* the user wants all of it read after all */
+        for (Json *m = messages->child; m; m = m->next) if (json_num(m, "short", 0) > 0) { json_drop(m, "summary"); json_drop(m, "short"); }
+        return;
+    }
+    Json *from = messages->child, *last = NULL, *cut;
+    if (!t->own_engine || used(view(messages), NULL) < AGAIN) return;
+    for (Json *m = from; m->next; m = m->next) last = m;
+    if (!last) return; /* there is only the new message */
+    Buf b = { 0 }, all = { 0 };
+    build_request(&b, t, messages, tools, 0, &(Task){ last, NULL, 1, SIZE_MAX, "" });
+    char *s = engine_ask(t->engine, "/measure", b.s, 60000, t->stop);
+    buf_free(&b);
+    Json *o = s ? json_parse(s) : NULL;
+    double read = json_num(o, "read", 0), speed = json_num(o, "per_second", 0);
+    free(s); json_free(o);
+    if (read < AGAIN) return;
+    /* What the model once summed up itself stays. An earlier short version is made anew, from the messages. */
+    for (Json *m = from; m; m = m->next) if (json_get(m, "summary") && json_num(m, "short", 0) <= 0) from = m;
+    cut = last->next;
+    int n = 0;
+    for (Json *m = from; m; m = m->next) n++;
+    Json **at = xmalloc(sizeof *at * (size_t)(n + 1));
+    n = 0;
+    for (Json *m = from; m; m = m->next) at[n++] = m;
+    double kept = 0;
+    for (int i = n - 2; i > 0 && (kept += guess(at[i])) <= SHORT_KEEP; i--) if (!strcmp(json_str(at[i], "role", ""), "user")) cut = at[i];
+    free(at);
+    if (from == cut) return; /* all of it is new */
+    buf_fmt(&all, SHORT_INTRO, files ? SHORT_FILES : "");
+    if (*json_str(from, "summary", "")) buf_fmt(&all, "How it began, as you summed it up:\n%s\n\n", json_str(from, "summary", ""));
+    if (json_true(messages->child, "brief")) { /* an expert's job, with its contract */
+        piece(&all, "", json_str(messages->child, "content", ""), 9000);
+        if (from == messages->child) from = from->next;
+    } else if (t->code) {
+        Json *found = json_arr();
+        rules(t, &all, found);
+        if (found->child) buf_str(&all, "\n\n");
+        json_free(found);
+    }
+    static const size_t EACH[] = { 2000, 1000, 500, 250, 120 };
+    size_t room = read < SHORT ? (size_t)read : SHORT;
+    for (int i = 0; i < 5; i++) { b.n = 0; buf_add(&b, "", 0); digest(from, cut, EACH[i], &b); if (b.n <= room) break; }
+    piece(&all, "", b.s, room); /* hundreds of messages: the middle ones are left out */
+    while (all.n && all.s[all.n - 1] == '\n') all.s[--all.n] = 0;
+    json_set_str(cut, "summary", all.s); json_set_num(cut, "short", read); json_drop(cut, "asked");
+    for (Json *m = cut; m; m = m->next) if (json_get(m, "tokens")) json_set_num(m, "tokens", 0);
+    seen_forget(messages, NULL);
+    o = json_obj();
+    json_set_str(o, "summary", all.s); json_set_num(o, "tokens", read); json_set_num(o, "seconds", read / (speed > 0 ? speed : 30));
+    t->event(t->user, "shortened", o);
+    json_free(o); buf_free(&b); buf_free(&all);
+}
+
 /* Small models can get stuck asking for the same thing again and again. */
 #define RECENT 8
-typedef struct { char *call[RECENT]; int n, refused; } Loop;
-static void loop_clear(Loop *l) { for (int i = 0; i < l->n; i++) free(l->call[i]); l->n = 0; }
+typedef struct { char *call[RECENT], *less; int n, refused; } Loop; /* less: the last read_file, if it was told that it has those lines */
+static void loop_clear(Loop *l) { for (int i = 0; i < l->n; i++) free(l->call[i]); l->n = 0; free(l->less); l->less = NULL; }
 static int looping(Loop *l, const char *name, const char *args) {
     int cmd = !strcmp(name, "run_command"), same = 0;
     Buf key = { 0 };
@@ -893,7 +1127,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         json_set_str(u, "display", *text ? text : extra.s);
         json_set(u, "brief", json_parse("true"));
     } else {
-        if (!t->code && n) attach(t, text, &extra, sources, images);
+        if (!t->code && n) attach(t, text, u, &extra, sources, images);
         else if (t->code && !messages->child) rules(t, &extra, sources);
         if (t->extra) buf_fmt(&extra, "%s%s", extra.n ? "\n\n---\n" : "", t->extra);
         buf_str(&full, text);
@@ -919,10 +1153,12 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     if (images->child) json_set(u, "images", images); else json_free(images);
     json_push(messages, u);
     json_free(sources); buf_free(&extra); buf_free(&full);
+    int tools = t->code || n ? 2 : t->online;
 
     for (int step = 0; step < MAX_STEPS; step++) {
         if (!t->step(t->user, used(view(messages), NULL))) { loop_clear(&loop); return 0; }
-        int tools = t->code || n ? 2 : t->online, room = 0; /* times the engine said it was too long after all */
+        if (!step) shorten(t, messages, tools, n);
+        int room = 0; /* times the engine said it was too long after all */
         Json *m = NULL;
         for (t->rejected = 0;;) {
             int full = t->rejected == 2, passes = 0;
@@ -955,14 +1191,17 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         t->event(t->user, "context", c);
         json_free(c);
         Json *calls = json_get(m, "tool_calls");
-        if (!calls) { loop_clear(&loop); return 1; }
+        if (!calls) { if (json_true(m, "full")) note(t, "full", NULL, NULL); loop_clear(&loop); return 1; }
         int cut = json_true(m, "cut");
         circles += cut;
         for (Json *c = calls->child; c; c = c->next) {
-            Json *f = json_get(c, "function"), *ev = json_obj(), *r = json_obj();
+            Json *f = json_copy(json_get(c, "function")), *ev = json_obj(), *r = json_obj();
             Buf out = { 0 };
-            int fine = name_arguments(f, &out), writes = t->writes;
+            int fine = name_arguments(f, &out), writes = t->writes, again = 0;
             const char *name = json_str(f, "name", ""), *args = json_str(f, "arguments", "{}");
+            if (strcmp(args, json_str(json_get(c, "function"), "arguments", "{}"))) { /* Fred's own engine would have to read a call again that is not as it wrote it, and some are long */
+                if (t->own_engine) json_set_str(r, "args", args); else json_set(c, "function", json_copy(f));
+            }
             json_set_str(ev, "name", name); json_set_str(ev, "arguments", args);
             t->event(t->user, "tool", ev);
             if (t->stop && *t->stop) { out.n = 0; buf_str(&out, "Stopped by the user."); } /* every call needs an answer */
@@ -972,11 +1211,15 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
                 const char *file = w && w->child ? w->child->str : "", *slash = strrchr(file, '/');
                 out.n = 0; loop.refused++;
                 buf_fmt(&out, "Not run: you have looked at enough. Write your results first: call write_file with the path %s/output/%s and all you have found so far. After that you can look at more and add to it.", json_str(t->expert, "path", ""), slash ? slash + 1 : file);
-            } else if (looping(&loop, name, args)) {
+            } else if (!(again = loop.less && fine && !strcmp(name, "read_file") && !strcmp(loop.less, args) && !(t->expert && looking >= LOOKING)) && looping(&loop, name, args)) {
                 out.n = 0; firm = t->expert && looking >= LOOKING;
                 buf_str(&out, t->code ? "Not run: you already did exactly this and have the result above. Decide what it means. If something needs fixing, call edit_file now. If you are done, answer the user."
                                       : "Not run: you already did exactly this and have the result above. Answer the user now.");
-            } else if (fine) { circles = 0; run_tool(t, name, args, &out, r); }
+            } else if (fine) {
+                circles = 0;
+                int less = run_tool(t, name, args, again, json_true(m, "full") && !c->next, &out, r);
+                free(loop.less); loop.less = less ? xstrdup(args) : NULL;
+            }
             looking = t->writes > writes ? 0 : looking + 1;
             if (!looking) firm = 0; else if (t->expert && looking >= LOOKING + 4) firm = 1;
             if (t->expert && looking == LOOKING) buf_fmt(&out, "\n\n[You have taken %d steps without writing anything. Stop looking around. Write your results now from what you know, or say what is missing.]", looking);
@@ -986,7 +1229,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             json_set_str(r, "tool_call_id", json_str(c, "id", ""));
             json_set_str(r, "content", out.s ? out.s : "");
             json_push(messages, r);
-            json_free(ev); buf_free(&out);
+            json_free(ev); json_free(f); buf_free(&out);
         }
         if (t->stop && *t->stop) { loop_clear(&loop); return 0; }
         if (loop.refused >= 4 || circles >= 2) {

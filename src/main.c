@@ -961,22 +961,31 @@ static void settings_load(void) {
     char *f = settings_file(), *s = file_read(f, 65536, NULL);
     Json *j = s ? json_parse(s) : NULL;
     cfg.engine.want = as_context(json_num(j, "context", 0));
+    cfg.engine.whole = !strcmp(json_str(j, "long_chats", ""), "whole");
     json_free(j); free(s); free(f);
 }
-static void handle_settings(Req *r) {
-    Json *in = json_parse(r->body), *n = json_get(in, "context");
-    if (!n || n->type != J_NUM) fail(r->fd, 400, "The context must be a number of tokens.");
+static Json *settings(void) {
+    Json *o = json_obj();
+    json_set_num(o, "context", cfg.engine.want);
+    json_set_str(o, "long_chats", cfg.engine.whole ? "whole" : "short");
+    return o;
+}
+static void handle_settings(Req *r) { /* changes those that are sent; they count from the next message on */
+    Json *in = json_parse(r->body), *n = json_get(in, "context"), *l = json_get(in, "long_chats");
+    const char *how = json_str(in, "long_chats", "");
+    if (n && n->type != J_NUM) fail(r->fd, 400, "The context must be a number of tokens.");
+    else if (l && strcmp(how, "whole") && strcmp(how, "short")) fail(r->fd, 400, "A long chat can be read whole or in a short version.");
+    else if (!n && !l) fail(r->fd, 400, "There is no such setting.");
     else {
-        Json *o = json_obj();
         Buf b = { 0 };
         char *f = settings_file();
-        int want = as_context(n->num);
-        json_set_num(o, "context", want);
-        json_write(&b, o);
         pthread_mutex_lock(&file_lock);
+        if (n) cfg.engine.want = as_context(n->num);
+        if (l) cfg.engine.whole = !strcmp(how, "whole");
+        Json *o = settings();
+        json_write(&b, o);
         int ok = file_write(f, b.s, b.n);
         pthread_mutex_unlock(&file_lock);
-        cfg.engine.want = want; /* from the next message on */
         if (ok) done(r->fd); else fail(r->fd, 500, "The setting could not be saved, so it lasts until Fred stops.");
         json_free(o); buf_free(&b); free(f);
     }
@@ -1122,7 +1131,7 @@ static void route(Req *r) {
         json_set_str(o, "model", m);
         json_set_num(o, "context", ctx);
         json_set_num(o, "context_most", most);
-        json_set_num(o, "compact_at", compact_at(ctx, cfg.engine.max_tokens));
+        json_set_num(o, "compact_at", compact_at(ctx));
         reply_json(r->fd, 200, o);
         json_free(o);
     } else if (get && !strcmp(p, "/api/projects")) get_projects(r->fd);
@@ -1146,6 +1155,7 @@ static void route(Req *r) {
     else if (post && !strcmp(p, "/api/check")) handle_check(r);
     else if (post && !strcmp(p, "/api/import")) handle_import(r);
     else if (post && !strcmp(p, "/api/settings")) handle_settings(r);
+    else if (get && !strcmp(p, "/api/settings")) { Json *o = settings(); reply_json(r->fd, 200, o); json_free(o); }
     else if (!strcmp(p, "/api/search-key")) handle_search_key(r);
     else if (!strcmp(p, "/api/github")) handle_github(r);
     else if (get && !strcmp(p, "/api/github/repos")) get_repos(r);
@@ -1213,7 +1223,7 @@ int main(int argc, char **argv) {
     cfg.engine.engine_key = env("FRED_ENGINE_KEY", "");
     char *n = env("FRED_CTX", "0");
     cfg.engine.ctx = atoi(n) <= 0 ? 0 : atoi(n) < 4096 ? 4096 : atoi(n); free(n);
-    n = env("FRED_MAX_TOKENS", "4096");
+    n = env("FRED_MAX_TOKENS", "16384");
     cfg.engine.max_tokens = atoi(n) < 256 ? 256 : atoi(n); free(n);
     for (int i = 1; i < argc; i++) {
         char **dst = !strcmp(argv[i], "--host") ? &cfg.host : !strcmp(argv[i], "--port") ? &cfg.port : !strcmp(argv[i], "--data") ? &cfg.data : NULL;

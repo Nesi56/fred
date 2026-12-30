@@ -133,6 +133,43 @@ class Engine(Base):
         self.assertEqual(it.exception.code, 400)
         self.assertIn("context", json.loads(it.exception.read())["error"]["message"])
 
+@unittest.skipUnless(HAVE and (HERE / "fred").is_file(), f"the model is not installed ({MODEL})")
+class Together(Base):
+    """Fred and his engine, the way they run at home."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.page = port()
+        cls.fred = subprocess.Popen([str(HERE / "fred"), "--port", str(cls.page), "--data", cls.dir + "/data"], env={**os.environ, "FRED_ENGINE_PORT": str(cls.port)}, stdout=cls.log, stderr=cls.log)
+        for _ in range(100):
+            time.sleep(0.1)
+            try: urllib.request.urlopen(f"http://127.0.0.1:{cls.page}/", timeout=5).read(); return
+            except Exception: pass
+        raise AssertionError("Fred did not start")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.fred.terminate(); cls.fred.wait(30)
+        super().tearDownClass()
+
+    def say(self, text, **more):
+        """The chat, and what the engine had to read for each step."""
+        body = {"text": text, "project": "Home", "mode": "code", **more}
+        r = urllib.request.Request(f"http://127.0.0.1:{self.page}/api/send", json.dumps(body).encode(), {"X-Fred": "1"})
+        with urllib.request.urlopen(r, timeout=900) as f: ev = [json.loads(line[6:]) for line in f if line.startswith(b"data: ")]
+        self.assertEqual([e["data"] for e in ev if e["type"] == "error"], [])
+        return ev[0]["data"]["id"], [e["data"]["prompt_n"] for e in ev if e["type"] == "speed"]
+
+    def test_nothing_is_read_twice(self):
+        chat, read = self.say("Say yes.", think="long")
+        self.assertGreater(read[0], 500) # his instructions and tools
+        for think in ("long", "", "short", "short"):
+            read = self.say("Say yes again.", chat=chat, think=think)[1]
+            self.assertLess(sum(read), 200, f"think={think!r}: he read the chat again")
+        read = self.say("And again.", chat=chat, mode="chat")[1] # other instructions and tools, but not the chat
+        self.assertLess(sum(read), 700)
+
 def picture(width, height, colour):
     """A PNG of this size. colour(x, y) gives red, green and blue."""
     def chunk(kind, body):
