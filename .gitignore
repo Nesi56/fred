@@ -1,6 +1,7 @@
 /fred
 /fred-say
 /fred-engine
+/tests/pictures
 __pycache__/
 venv/
 /out/

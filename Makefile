@@ -6,7 +6,7 @@ CFLAGS ?= -O2
 FLAGS   = -std=gnu11 -D_GNU_SOURCE -Wall -Wextra -pthread
 PREFIX ?= $(HOME)/.local
 VOICE   = src/voice_synth.c src/voice_text.c
-ENGINE  = engine/main.c engine/matrix.c engine/team.c engine/weights.c engine/model.c engine/rooms.c engine/words.c src/util.c
+ENGINE  = engine/main.c engine/matrix.c engine/team.c engine/weights.c engine/model.c engine/rooms.c engine/words.c engine/picture.c engine/decode.c src/util.c
 # The engine is all arithmetic, so it is built for this computer, as fast as the compiler can.
 FAST    = -O3 -fno-math-errno $(shell sh scripts/cpu-flags.sh)
 HEAD    = $(wildcard src/*.h) src/assets.S voice/lexicon.txt
@@ -22,7 +22,10 @@ fred-say: src/fred-say.c $(VOICE) $(HEAD)
 fred-engine: $(ENGINE) $(wildcard engine/*.h) src/util.h
 	$(CC) $(FLAGS) $(FAST) $(filter %.c,$^) -lm -o $@
 
-test: all
+tests/pictures: tests/pictures.c engine/decode.c engine/picture.c engine/team.c src/util.c $(wildcard engine/*.h)
+	$(CC) $(FLAGS) $(FAST) $(filter %.c,$^) -lm -o $@
+
+test: all tests/pictures
 	python3 -m unittest discover -s tests
 
 install: all
