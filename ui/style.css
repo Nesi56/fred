@@ -22,7 +22,7 @@ aside ul { list-style: none; margin: 8px -6px 0; padding: 0; overflow: auto; fle
 aside li { display: flex; align-items: center; }
 aside li > button:first-child { flex: 1; min-width: 0; text-align: left; border: 0; background: none; box-shadow: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 6px; }
 aside li > button:first-child:hover { background: var(--soft); }
-aside li > button[aria-current] { background: var(--ink); color: var(--paper); }
+aside li > button[aria-current], aside li > button[aria-current]:hover { background: var(--ink); color: var(--paper); }
 aside li.none { color: var(--mute); padding: 4px 6px; }
 .x { border: 0; background: none; padding: 5px 8px; color: var(--mute); }
 .x:hover { color: var(--ink); background: var(--soft); }
@@ -95,6 +95,10 @@ body:not(.coding) .code-only { display: none; }
 #context-exact { width: 110px; font-variant-numeric: tabular-nums; }
 #context-open { font-variant-numeric: tabular-nums; margin-left: auto; white-space: nowrap; }
 #status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#others { display: flex; align-items: center; gap: 10px; border-bottom: 1.5px solid var(--line); padding: 6px 12px; font-size: 14px; background: var(--soft); }
+#others span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.state { flex: none; color: var(--mute); font-size: 12px; padding-left: 6px; }
+.state.asking { color: var(--ink); font-weight: 600; }
 #find-chat { margin-top: 8px; width: 100%; font-size: 14px; }
 .hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 dialog { border: 1.5px solid var(--line); border-radius: 4px; padding: 0; width: min(820px, 94vw); background: var(--paper); color: var(--ink); }
