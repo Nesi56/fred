@@ -133,7 +133,9 @@ class TestChat(Server):
         Engine.slow = True
         res = {}
         t = threading.Thread(target=lambda: res.update(ev=self.send("long", stop_after=12))); t0 = time.time(); t.start(); time.sleep(0.3)
-        self.assertEqual(self.send("second")[0], 409)
+        busy = [c["id"] for c in self.req("GET", "/api/chats")[1] if c.get("state")]
+        self.assertEqual(len(busy), 1); self.assertEqual(self.send("second", chat=busy[0])[0], 409)
+        self.assertEqual(self.req("DELETE", "/api/chat", id=busy[0])[0], 409)
         t.join()
         self.assertLess(time.time() - t0, 6)
         self.assertEqual(res["ev"][-1][0], "done")
@@ -337,6 +339,40 @@ class TestContext(Server):
         self.size(8192); Engine.seen = []; self.send("and now?", chat=chat)
         self.assertEqual(Engine.seen[0]["messages"][:len(read)], read) # so the engine can go on from there
 
+class TestTasks(Server):
+    """Tasks go on in the background while other chats are open."""
+    def setUp(self): super().setUp(); self.streams = []
+    def tearDown(self):
+        Engine.slow = False; self.req("POST", "/api/stop", {})
+        for c in self.streams: c.close()
+        self.until(lambda: not self.states())
+    def until(self, f):
+        for _ in range(200):
+            x = f()
+            if x: return x
+            time.sleep(0.03)
+        self.fail("waited too long")
+    def start(self, text, leave=True, **kw):
+        """Sends a message and reads only the first event."""
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("POST", "/api/send", json.dumps({"text": text, "project": "Home", **kw}), {"X-Fred": "1"})
+        d = json.loads(c.getresponse().readline()[6:])["data"]
+        if leave: c.close()
+        else: self.streams.append(c)
+        return d
+    def join(self, run):
+        status, b, _ = self.req("GET", "/api/run", raw=True, id=run); self.assertEqual(status, 200, b)
+        return [(e["type"], e["data"]) for e in (json.loads(l[6:]) for l in b.decode().split("\n") if l.startswith("data: "))]
+    def states(self): return {c["id"]: c["state"] for c in self.req("GET", "/api/chats")[1] if c.get("state")}
+    def test_goes_on_when_the_page_leaves(self):
+        Engine.slow = True; a = self.start("count"); self.assertEqual(self.states(), {a["id"]: "working"})
+        c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual((c["messages"], c["run"]), ([], a["run"])) # the rest comes from the task
+        self.until(lambda: "text" in [k for k, d in self.peek(a["run"])]); Engine.slow = False; ev = self.join(a["run"]); kinds = [k for k, d in ev]
+        self.assertEqual(kinds[:2], ["chat", "user"]); self.assertEqual(ev[1][1], {"text": "count", "pictures": []}); self.assertIn("live", kinds); self.assertEqual(kinds[-1], "done")
+        self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), "word " * 200 + "ok")
+        self.assertEqual("".join(d["text"] for k, d in self.join(a["run"]) if k == "text"), "word " * 200 + "ok") # again, after the end
+        c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual([m["content"] for m in c["messages"]], ["count", "word " * 200 + "ok"]); self.assertNotIn("run", c)
+        self.assertEqual(self.req("GET", "/api/run", id="0" * 16)[0], 404)
 class TestVision(Server):
     def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
     def errors(self, ev): return [d["text"] for t, d in ev if t == "error"]
