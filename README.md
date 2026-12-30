@@ -25,9 +25,11 @@ cd fred
 ./scripts/run-on-pc.sh
 ```
 
-The first run downloads the model and builds everything. Then Fred opens in your browser. Ctrl+C stops him, and the same command starts him again, without the internet. Nothing starts at boot.
+The first run downloads the model and builds everything. Then Fred opens in your browser. Ctrl+C stops him, and the same command starts him again. After the first run he needs no internet. Nothing starts at boot.
 
 If your PC becomes slow, close other programs or use the smaller model with `MODEL=M ./scripts/run-on-pc.sh`. To update, run `git pull` first. While Fred is running, `python3 evals/speed.py --url http://127.0.0.1:8485` measures his speed.
+
+Intel laptops up to about 2020 and AMD processors up to about 2021 lack an instruction set called VNNI. For them the script makes a change to Tarkh, `scripts/tarkh-older-computers.patch`. In our test on a four-core cloud machine with VNNI turned off, Fred wrote about 17.5 tokens a second with it and 12.5 without. The answers do not change.
 
 ## Long chats
 
@@ -52,6 +54,29 @@ The model writes one reply at a time, so more chats at once do not make more wor
 
 If Fred himself is stopped, a task ends there. The steps he had finished are saved in the chat, so you can tell him to continue.
 
+## Online
+
+Fred is offline until you tick "Online" under the message box. Then he can search the web and read pages, PDF files included, and tells you which addresses his answer comes from. Untick it and he has no way to look anything up.
+
+- **What leaves your computer:** the words he searches for, which can come from your chat or files, go to the search site. Each site he opens sees your internet address. The model still runs on your own computer.
+- **Addresses:** Fred opens the ones you typed and the ones he finds. He asks you first about any other, because a web page could try to talk him into sending your data somewhere. He never opens addresses inside your own network.
+- **Search sites:** he uses DuckDuckGo, which needs no key but sometimes turns programs away, and then Wikipedia. With a key for the [Brave Search API](https://brave.com/search/api/) in Settings he uses that first. To use your own SearXNG, start him with `FRED_SEARCH_URL='http://my-server/search?q=%s&format=json'`.
+- **Speed:** a page adds up to about 1,500 tokens to the chat. When you tick or untick Online in a chat that has already begun, Fred reads that chat from the start once.
+
+He reads the text of a page only. Pages that need a login or build their text with a script come out empty.
+
+## Projects from GitHub
+
+Press GitHub next to the project list and connect your account with an access token. The window links to the right page on GitHub, where you choose which projects Fred may use. If you already use the `gh` program, one button takes over its login. Then pick a project, or type `owner/name` for any public one, and Fred copies it to your computer.
+
+Work on it in Code mode like on any project, offline too. When you are ready:
+
+- **Save to GitHub** shows the changed files. Tick the ones you want, say what changed, and choose the branch. A new branch name keeps the changes apart until you accept them on GitHub.
+- **Get updates** fetches what is new on GitHub. It never overwrites your changes: if both sides changed the same lines, it stops and tells you.
+- With Online ticked, Fred can read the project's issues and save to GitHub himself. He always shows you what he would send and waits for your approval, also when "Edit files without asking" is ticked.
+
+Changes are saved under your own name. Files that may hold passwords, such as `.env`, are left out unless you tick them yourself. The token is kept in `github-token` in Fred's data folder, readable only by your user account, and is never shown to the model. "Disconnect" deletes it here; you can also revoke it on GitHub.
+
 ## Chats from other assistants
 
 Press Import above the list of chats and choose an export: the zip, or the files in it. Then pick the chats you want. Nothing leaves your computer, and adding the same export again skips the chats you already have.
@@ -62,6 +87,10 @@ Fred reads the exports of ChatGPT, Gemini (Google Takeout, My Activity), Grok, D
 - Where a chat has several versions, you get the one that was shown last.
 - Gemini's export does not always say which questions belong together. Fred then groups those less than half an hour apart.
 - You can go on with an imported chat. Fred reads all of it first, which takes a while for a long one.
+
+## Logo
+
+Settings has the logo in its original black and white, in pea-soup green with a black outline like an old handheld game, and in amber and blue, or you can choose both colours yourself. The icon in the browser tab follows.
 
 ## Uncensored
 
@@ -109,7 +138,7 @@ This uses 0.6 GB of disk. `VISION=0 ./scripts/install-pi.sh` leaves it out. The 
 
 ### What Fred may do
 
-Chat mode can only read the current project. In Code mode every file change is shown to you first, unless you tick "Edit files without asking". Commands always need your approval. File tools stay inside the project folder, but **an approved command can do anything your user account can**, so read it first.
+Chat mode can only read the current project. In Code mode every file change is shown to you first, unless you tick "Edit files without asking". Commands and anything sent to GitHub always need your approval. File tools stay inside the project folder, but **an approved command can do anything your user account can**, so read it first.
 
 ## The voice alone
 
@@ -178,4 +207,4 @@ Restart the engine with a different `FRED_LORA` between runs. Add `--think --tok
 
 ## Develop
 
-`make` builds, `make test` tests. The training tests need `numpy`, and the tests of the chat import need `node`.
+`make` builds, `make test` tests. The training tests need `numpy`, the tests of the chat import need `node`, and those of the GitHub part need `git`.
