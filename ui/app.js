@@ -378,18 +378,38 @@ async function loadFiles() {
   for (const f of files.slice(0, 500)) row(list, f.path, () => view(f.path), async () => { await api("/api/file?" + q({ project, path: f.path }), { method: "DELETE" }); loadFiles(); }, "file");
   if (files.length > 500) list.append(el("li", "none", `and ${files.length - 500} more`));
 }
-let chats = [];
+const DOING = { working: "Working", waiting: "Waiting", asking: "Needs your answer" };
+let chats = [], timer = 0, shown = "";
 async function loadChats() {
-  try { chats = await (await api("/api/chats")).json(); } catch { chats = []; }
+  const before = new Map(chats.filter(c => c.state).map(c => [c.id, c]));
+  try { chats = await (await api("/api/chats")).json(); } catch { return; }
+  for (const c of chats) if (before.has(c.id) && !c.state && c.id !== chat) unread.add(c.id);
   showChats();
+  clearTimeout(timer);
+  if (chats.some(c => c.state)) timer = setTimeout(loadChats, 2000);
+}
+/* A line above the open chat about what goes on in others. */
+function showOthers() {
+  const list = chats.filter(c => c.id !== chat && (c.state || unread.has(c.id))), c = list.find(c => c.state === "asking") || list.find(c => c.state === "working") || list.find(c => c.state) || list[0], bar = $("others");
+  document.title = chats.some(c => c.state === "asking") ? "Fred needs your answer" : chats.some(c => c.state) ? "Fred is working…" : "Fred";
+  bar.hidden = !c;
+  if (!c) return;
+  const text = (c.state === "asking" ? `Fred needs your answer in “${c.title}”` : c.state ? `Fred is ${c.state === "waiting" ? "about to start" : "working"} in “${c.title}”` : `Fred is done in “${c.title}”`) + (list.length > 1 ? `, and ${list.length - 1} more` : "");
+  if (bar.firstElementChild.textContent !== text) bar.firstElementChild.textContent = text;
+  $("others-open").onclick = () => openChat(c.id);
 }
 function showChats() {
   const list = $("chats"), find = $("find-chat").value.trim().toLowerCase(), c = chats.filter(x => x.title.toLowerCase().includes(find));
   $("find-chat").hidden = chats.length < 13 && !find;
+  showOthers();
+  const now = JSON.stringify([c, chat, [...unread], find]);
+  if (now === shown) return; /* a new list would swallow a click that is under way */
+  shown = now;
   list.replaceChildren();
   if (!c.length) list.append(el("li", "none", find ? "No chat has that in its title." : "No chats yet."));
   for (const x of c) {
-    const b = row(list, x.title, () => openChat(x.id), async () => { await api("/api/chat?" + q({ id: x.id }), { method: "DELETE" }); if (x.id === chat && !busy) newChat(); loadChats(); }, "chat");
+    const b = row(list, x.title, () => openChat(x.id), async () => { await api("/api/chat?" + q({ id: x.id }), { method: "DELETE" }); if (x.id === chat) { chat = ""; newChat(); } drafts.delete(x.id); loadChats(); }, "chat");
+    if (x.state || unread.has(x.id)) b.after(el("span", "state" + (x.state === "asking" ? " asking" : ""), DOING[x.state] || "Done"));
     if (x.id === chat) b.setAttribute("aria-current", "true");
   }
 }
@@ -416,7 +436,7 @@ async function upload(list) {
   if (bad.length) alert("Not added:\n" + bad.slice(0, 10).join("\n"));
   loadFiles();
 }
-function newChat() { chat = ""; speaker.stop(); clearLog(); loadChats(); document.body.classList.remove("side"); $("text").focus(); }
+function newChat() { leave(); arrive(""); showChats(); $("text").focus(); }
 
 /* ---- chats from other assistants ---- */
 let found = [];
@@ -482,8 +502,8 @@ $("voice-reset").onclick = () => { Object.assign(voice, VOICE); store.set("voice
 const demo = () => { speaker.start(); speaker.feed("Hello, I am Fred. I run entirely on this computer.", true); };
 $("voice-test").onclick = demo; $("say-hello").onclick = demo;
 for (const r of document.getElementsByName("mode")) r.onchange = () => document.body.classList.toggle("coding", document.querySelector("[name=mode]:checked").value === "code");
-$("stop").onclick = () => { speaker.stop(); $("stop").disabled = true; post("/api/stop", {}).catch(() => { }); };
-$("composer").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : ""); if (!t || busy) return; $("text").value = ""; send(t); };
+$("stop").onclick = () => { if (!run) return; speaker.stop(); $("stop").disabled = true; post("/api/stop", { run }).catch(() => { }); };
+$("composer").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : ""); if (!t || busy || run) return; $("text").value = ""; send(t); };
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } };
 for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); if ($("importer").open) { if (t === "drop" && e.dataTransfer.files.length && !$("import-pick").disabled) readExport([...e.dataTransfer.files]); return; } document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
   const f = [...e.dataTransfer.files]; if (vision && e.target.closest?.("#composer") && f.every(x => x.type.startsWith("image/"))) addPictures(f); else upload(f); });
@@ -493,5 +513,5 @@ async function status() {
   try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, offline` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; $("add-picture").hidden = !vision; Object.assign(room, { size: j.context, most: j.engine ? j.context_most : 0, at: j.compact_at }); for (const id of ["context-size", "context-exact"]) $(id).disabled = !j.engine; if (!choosing) showContext(); }
   catch (e) { s.textContent = e.message; s.className = "bad"; }
 }
-status(); setInterval(() => { if (!busy && !document.hidden) status(); }, 15000);
+status(); setInterval(() => { if (!document.hidden) { status(); if (!chats.some(c => c.state)) loadChats(); } }, 15000);
 loadProjects().catch(e => problem(e.message)); loadChats();
