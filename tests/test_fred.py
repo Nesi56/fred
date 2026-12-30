@@ -373,6 +373,34 @@ class TestTasks(Server):
         self.assertEqual("".join(d["text"] for k, d in self.join(a["run"]) if k == "text"), "word " * 200 + "ok") # again, after the end
         c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual([m["content"] for m in c["messages"]], ["count", "word " * 200 + "ok"]); self.assertNotIn("run", c)
         self.assertEqual(self.req("GET", "/api/run", id="0" * 16)[0], 404)
+    def test_a_question_waits_its_turn(self):
+        Engine.slow = True; a = self.start("long one"); self.until(lambda: Engine.seen); b = self.start("short one")
+        self.until(lambda: self.states() == {a["id"]: "working", b["id"]: "waiting"})
+        self.req("POST", "/api/stop", {"run": a["run"]}); Engine.slow = False # stops only that one
+        ev = self.join(b["run"]); self.assertEqual([(k, d.get("title")) for k, d in ev if k in ("queued", "go")], [("queued", "long one"), ("go", None)])
+        self.assertEqual([d["text"] for k, d in ev if k == "text"], ["ok"]); self.until(lambda: not self.states())
+        self.assertLess(len(self.req("GET", "/api/chat", id=a["id"])[1]["messages"][1]["content"]), 900)
+    def test_stopped_while_waiting(self):
+        Engine.slow = True; a = self.start("long one"); self.until(lambda: Engine.seen); b = self.start("never mind"); self.until(lambda: b["id"] in self.states())
+        self.req("POST", "/api/stop", {"run": b["run"]}); self.until(lambda: b["id"] not in self.states())
+        self.assertEqual(self.states(), {a["id"]: "working"}); self.assertEqual(len(Engine.seen), 1)
+        self.assertEqual(self.req("GET", "/api/chat", id=b["id"])[1]["messages"], [{"role": "user", "content": "never mind"}])
+    def test_questions_do_not_block_other_chats(self):
+        def play(r): # answers by chat, as two run at once
+            text = str(r["messages"][1]["content"])
+            Engine.script = ["fine"] if r["messages"][-1]["role"] == "tool" or text == "hello" else [[("write_file", {"path": text + ".txt", "content": text})]]
+            return 0
+        Engine.count = play
+        one, two = self.start("one", mode="code"), self.start("two", mode="code")
+        self.until(lambda: self.states() == {one["id"]: "asking", two["id"]: "asking"})
+        self.assertEqual("".join(d["text"] for k, d in self.send("hello") if k == "text"), "fine")
+        ask = {x["id"]: [d for k, d in self.peek(x["run"]) if k == "approve"][0] for x in (one, two)}
+        self.assertEqual(ask[one["id"]]["args"]["path"], "one.txt")
+        self.assertEqual(self.req("POST", "/api/approve", {"id": ask[two["id"]]["id"], "allow": True})[0], 200)
+        self.assertEqual(self.req("POST", "/api/approve", {"id": ask[two["id"]]["id"], "allow": True})[0], 409)
+        self.until(lambda: self.states() == {one["id"]: "asking"}); self.assertEqual((self.home / "two.txt").read_text(), "two"); self.assertFalse((self.home / "one.txt").exists())
+        self.assertEqual(self.req("POST", "/api/approve", {"id": ask[one["id"]]["id"], "allow": False})[0], 200)
+        ev = self.join(one["run"]); self.assertLess([k for k, d in ev].index("approve"), [k for k, d in ev].index("answered")); self.assertFalse((self.home / "one.txt").exists())
 class TestVision(Server):
     def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
     def errors(self, ev): return [d["text"] for t, d in ev if t == "error"]
