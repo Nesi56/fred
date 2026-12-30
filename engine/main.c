@@ -27,7 +27,7 @@ enum { THINKING, SAYING, CALLING };
 typedef struct Job {
     struct Job *next;
     Json *in;
-    int stream;
+    int stream, only_measure;
     /* what the connection takes from here */
     pthread_mutex_t lock; pthread_cond_t wake;
     Buf out;
@@ -37,7 +37,7 @@ typedef struct Job {
     Room *room;
     float *next_word;        /* how likely each token is to follow */
     double spent, begun, reading, writing, told; /* seconds */
-    int save_at[2], prompt, known, wrote, most, from;
+    int save_at[2], prompt, known, wrote, most, think_most, from;
     float heat, sure, least; int among; uint64_t dice;
     const Json *tools; int may_call;
     int state;
@@ -82,7 +82,7 @@ static void send_delta(Job *j, Json *delta, const char *why) {
         json_set_num(t, "predicted_n", j->wrote); json_set_num(t, "predicted_ms", j->writing * 1e3);
         json_set_num(t, "predicted_per_second", j->writing > 0 ? j->wrote / j->writing : 0);
         json_set(o, "timings", t);
-        if (j->reading > 0.05) total.read_per_s = (j->prompt - j->known) / j->reading;
+        if (j->reading > 0.05 && (j->prompt - j->known >= BATCH / 4 || total.read_per_s <= 0)) total.read_per_s = (j->prompt - j->known) / j->reading; /* a few words say little about it */
         if (j->writing > 0.05) total.wrote_per_s = j->wrote / j->writing;
     }
     send_json(j, o);
@@ -427,6 +427,7 @@ static void at_eye(int done, int all) {
 /* Looks at one picture and puts its tokens into the chat. NULL if all is well, else why not. */
 static const char *add_picture(Room *r, Job *j, const char *url) {
     size_t n = 0;
+    if (!j) { for (long i = 0; i < set.pixels / 1024; i++) token_add(&r->t, PICTURE); return NULL; } /* only counting: about that many */
     char *bytes = picture_bytes(url, &n);
     const char *why = "a picture was sent in a form Fred does not know";
     if (!bytes) return why;
@@ -449,50 +450,84 @@ static const char *add_picture(Room *r, Job *j, const char *url) {
     return NULL;
 }
 
-static int begin(Job *j) { /* 1: it has a room, 0: that chat is still busy, -1: refused */
-    const Json *in = j->in, *ms = json_get(in, "messages"), *system = NULL, *m = ms && ms->type == J_ARR ? ms->child : NULL;
-    const char *name = json_str(in, "chat", ""), *want = json_str(in, "reasoning_effort", "");
-    if (!m) { refuse(j, 400, "There are no messages."); return -1; }
-    for (int i = 0; *name && i < rooms_n; i++) if (rooms[i].busy && !strcmp(rooms[i].name, name)) return 0;
+/* What a request is about, as the rooms know it. */
+typedef struct { const char *name; const Json *system, *first; Buf tools; uint64_t rules, *marks; int n, effort; } Wish;
+static int understand(Job *j, Wish *w) { /* 0 if there are no messages */
+    const Json *in = j->in, *ms = json_get(in, "messages"), *m = ms && ms->type == J_ARR ? ms->child : NULL;
+    const char *want = json_str(in, "reasoning_effort", "");
+    memset(w, 0, sizeof *w);
+    if (!m) return 0;
+    w->name = json_str(in, "chat", "");
     const Json *k = json_get(json_get(in, "chat_template_kwargs"), "enable_thinking");
-    int effort = !strcmp(want, "off") || !strcmp(want, "none") || (k && !k->num) ? 0 : !strcmp(want, "low") || !strcmp(want, "minimal") ? 1 : !strcmp(want, "xhigh") ? 3 : 2;
-    if (!strcmp(json_str(m, "role", ""), "system")) { system = m; m = m->next; }
-    Buf tools = { 0 };
+    w->effort = !strcmp(want, "off") || !strcmp(want, "none") || (k && !k->num) ? 0 : !strcmp(want, "low") || !strcmp(want, "minimal") ? 1 : !strcmp(want, "xhigh") ? 3 : 2;
+    if (!strcmp(json_str(m, "role", ""), "system")) { w->system = m; m = m->next; }
+    w->first = m;
     j->tools = json_get(in, "tools");
     if (j->tools && (j->tools->type != J_ARR || !j->tools->child)) j->tools = NULL;
     j->may_call = j->tools && strcmp(json_str(in, "tool_choice", ""), "none");
     if (j->tools) {
-        buf_str(&tools, "\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n");
-        for (const Json *t = j->tools->child; t; t = t->next) { if (json_get(t, "function")) spaced(&tools, t); else { buf_str(&tools, "{\"type\": \"function\", \"function\": "); spaced(&tools, t); buf_str(&tools, "}"); } buf_str(&tools, "\n"); }
-        buf_str(&tools, "</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call>");
-    }
-    uint64_t rules = mix_in(system ? mark_of(system) : 1, tools.s ? tools.s : "", tools.n), old, *marks = NULL;
-    int n = 0, known = 0;
-    for (const Json *x = m; x; x = x->next) { marks = xrealloc(marks, sizeof *marks * (size_t)(n + 1)); marks[n++] = mark_of(x); }
-    Room *r = room_for(name, rules, marks, n, &known);
-    if (!r) { refuse(j, 507, "There is not enough free space on the disk for this chat."); free(marks); buf_free(&tools); return -1; }
+        Buf *b = &w->tools;
+        buf_str(b, "\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n");
+        for (const Json *t = j->tools->child; t; t = t->next) { if (json_get(t, "function")) spaced(b, t); else { buf_str(b, "{\"type\": \"function\", \"function\": "); spaced(b, t); buf_str(b, "}"); } buf_str(b, "\n"); }
+        buf_str(b, "</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call>");
+    } else buf_add(&w->tools, "", 0);
+    w->rules = mix_in(w->system ? mark_of(w->system) : 1, w->tools.s, w->tools.n);
+    for (const Json *x = m; x; x = x->next) { w->marks = xrealloc(w->marks, sizeof *w->marks * (size_t)(w->n + 1)); w->marks[w->n++] = mark_of(x); }
+    return 1;
+}
+static void forget(Wish *w) { free(w->marks); buf_free(&w->tools); }
+/* Says how many tokens of these messages it would have to read, and reads none. */
+static void measure(Job *j) {
+    Wish w;
+    Room r = { 0 };
+    int known, have, upto;
+    uint64_t old;
+    if (!understand(j, &w)) { refuse(j, 400, "There are no messages."); return; }
+    const Room *best = room_best(w.name, w.rules, w.marks, w.n, &known, &have, &upto);
+    const Json *m = w.first;
+    for (int i = 0; i < known; i++) m = m->next;
+    if (!best || !room_kind(best, RULES, &old) || old != w.rules) add_rules(&r, NULL, w.tools.s, w.system, w.rules, w.effort);
+    for (; m; m = m->next) add_message(&r, NULL, m);
+    Json *o = json_obj();
+    json_set_num(o, "read", upto - have + r.t.n); json_set_num(o, "known", have); json_set_num(o, "per_second", total.read_per_s);
+    pthread_mutex_lock(&j->lock); j->status = 200; json_write(&j->out, o); pthread_mutex_unlock(&j->lock);
+    json_free(o); free(r.t.t); free(r.part); forget(&w);
+}
+
+static int begin(Job *j) { /* 1: it has a room, 0: that chat is still busy, -1: refused */
+    const Json *in = j->in;
+    const char *name = json_str(in, "chat", "");
+    Wish w;
+    int known = 0;
+    uint64_t old;
+    for (int i = 0; *name && i < rooms_n; i++) if (rooms[i].busy && !strcmp(rooms[i].name, name)) return 0;
+    if (!understand(j, &w)) { refuse(j, 400, "There are no messages."); return -1; }
+    const Json *m = w.first;
+    Room *r = room_for(name, w.rules, w.marks, w.n, &known);
+    if (!r) { refuse(j, 507, "There is not enough free space on the disk for this chat."); forget(&w); return -1; }
     r->busy = 1; r->used_at = now_s();
     rooms_tidy(r);
     j->room = r; j->save_at[0] = j->save_at[1] = -1;
     int has = r->t.n;
-    if (!room_kind(r, RULES, &old) || old != rules) {
-        add_rules(r, j, tools.s ? tools.s : "", system, rules, effort);
+    if (!room_kind(r, RULES, &old) || old != w.rules) {
+        add_rules(r, j, w.tools.s, w.system, w.rules, w.effort);
         if (!has) j->save_at[0] = r->t.n; /* new chats with the same rules begin here */
     }
     uint64_t level = 0;
-    if (effort && (!room_kind(r, EFFORT, &level) || (int)level != effort)) { Buf b = { 0 }; buf_fmt(&b, "Reasoning effort is set to %s.", EFFORTS[effort]); room_part(r, EFFORT, (uint64_t)effort); add_system(&r->t, b.s, ""); buf_free(&b); }
+    if (w.effort && (!room_kind(r, EFFORT, &level) || (int)level != w.effort)) { Buf b = { 0 }; buf_fmt(&b, "Reasoning effort is set to %s.", EFFORTS[w.effort]); room_part(r, EFFORT, (uint64_t)w.effort); add_system(&r->t, b.s, ""); buf_free(&b); }
     for (int i = 0; i < known; i++) m = m->next;
-    for (int i = known; i < n; i++, m = m->next) { room_part(r, MESSAGE, marks[i]); add_message(r, j, m); }
+    for (int i = known; i < w.n; i++, m = m->next) { room_part(r, MESSAGE, w.marks[i]); add_message(r, j, m); }
     if (r->t.n > r->c.n) j->save_at[1] = r->t.n;
     room_part(r, MESSAGE, 0); /* the answer: its number is known when it is there */
     token_add(&r->t, TURN_START); words_add(&r->t, "assistant\n", 10); token_add(&r->t, THINK_START);
-    if (!effort) token_add(&r->t, THINK_END);
-    j->state = effort ? THINKING : SAYING;
+    if (!w.effort) token_add(&r->t, THINK_END);
+    j->state = w.effort ? THINKING : SAYING;
     j->from = r->c.n; j->known = r->c.n; j->prompt = r->t.n;
     j->most = (int)json_num(in, "max_tokens", json_num(in, "max_completion_tokens", 0));
+    j->think_most = (int)json_num(in, "thinking_budget", 0);
     int ctx = (int)json_num(in, "context", 0);
     if (ctx <= 0 || ctx > rooms_most()) ctx = rooms_most();
-    free(marks); buf_free(&tools);
+    forget(&w);
     if (j->prompt + 16 > ctx) {
         char s[160];
         snprintf(s, sizeof s, "Prompt (%d tokens) exceeds the available context size (%d tokens)", j->prompt, ctx);
@@ -607,12 +642,13 @@ static void step(Job *j, int alone) {
         j->reading += seconds() - t;
         return;
     }
-    int token = choose(j);
+    int thought = j->state == THINKING && j->think_most > 0 ? j->wrote - j->think_most : -1; /* it has thought enough: let it end the line, and then answer */
+    int token = thought >= 60 || (thought >= 0 && j->thought.n && j->thought.s[j->thought.n - 1] == '\n') ? THINK_END : choose(j);
     if (token == TURN_END || token == END_TEXT) { end(j, j->calls ? "tool_calls" : "stop"); return; }
     token_add(&r->t, token);
     j->wrote++; total.wrote++;
     write_out(j, token);
-    if (j->wrote >= j->most) { end(j, "length"); return; }
+    if (j->wrote >= j->most) { end(j, j->calls && j->state != CALLING ? "tool_calls" : "length"); return; } /* a call that is complete is not cut off */
     if (chat_room(&r->c, r->t.n)) { refuse(j, 507, "The disk is full."); end(j, NULL); return; }
     run(j, 1, 1);
     j->writing += seconds() - t;
@@ -634,7 +670,8 @@ static void *engine(void *x) {
         }
         double t = seconds();
         rested = 0;
-        if (j->stop) end(j, "stop");
+        if (j->stop) end(j, j->only_measure ? NULL : "stop");
+        else if (j->only_measure) { measure(j); end(j, NULL); }
         else if (!j->room) {
             if (!j->begun) j->begun = t;
             int k = begin(j);
@@ -716,13 +753,14 @@ static Json *experts_used(void) {
     json_set(o, "uses", a);
     return o;
 }
-static void chat_request(int fd, char *body) {
+static void chat_request(int fd, char *body, int only_measure) {
     Job *j = xmalloc(sizeof *j);
     memset(j, 0, sizeof *j);
     j->in = json_parse(body);
     if (!j->in || j->in->type != J_OBJ) { static const char *s = "{\"error\":{\"message\":\"That is not JSON.\"}}"; reply(fd, 400, "application/json", s, strlen(s)); json_free(j->in); free(j); return; }
     pthread_mutex_init(&j->lock, NULL); pthread_cond_init(&j->wake, NULL);
-    j->stream = json_true(j->in, "stream");
+    j->only_measure = only_measure;
+    j->stream = json_true(j->in, "stream") && !only_measure;
     j->next_word = xmalloc(sizeof(float) * VOCAB);
     j->all_calls = json_arr();
     j->heat = (float)json_num(j->in, "temperature", 1); j->sure = (float)json_num(j->in, "top_p", 0.95); j->among = (int)json_num(j->in, "top_k", 20); j->least = (float)json_num(j->in, "min_p", 0);
@@ -798,7 +836,8 @@ static void *serve(void *x) {
         reply_json(fd, o);
     } else if (!strcmp(method, "GET") && !strcmp(path, "/state")) reply_json(fd, state());
     else if (!strcmp(method, "GET") && !strcmp(path, "/experts")) reply_json(fd, experts_used());
-    else if (!strcmp(method, "POST") && !strcmp(path, "/v1/chat/completions")) chat_request(fd, body);
+    else if (!strcmp(method, "POST") && !strcmp(path, "/v1/chat/completions")) chat_request(fd, body, 0);
+    else if (!strcmp(method, "POST") && !strcmp(path, "/measure")) chat_request(fd, body, 1); /* the same request, to know how long it would take */
     else { static const char *s = "{\"error\":{\"message\":\"There is nothing here.\"}}"; reply(fd, 404, "application/json", s, strlen(s)); }
     free(body);
 done:

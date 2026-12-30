@@ -32,6 +32,8 @@ int rooms_most(void);
 void room_part(Room *r, int kind, uint64_t mark);       /* what follows in t belongs to a new message */
 /* A room for these messages. *known: how many of them it already holds. NULL if there is no space on the disk. */
 Room *room_for(const char *name, uint64_t rules, const uint64_t *marks, int n, int *known);
+/* The one it would go on from, or NULL, with nothing changed. *have: tokens it would not read again, *upto: tokens that agree. */
+const Room *room_best(const char *name, uint64_t rules, const uint64_t *marks, int n, int *known, int *have, int *upto);
 int room_wake(Room *r);
 void room_stop(Room *r);                                 /* remembers this moment */
 void room_rest(Room *r);                                 /* nothing to do for now: puts everything on the disk */

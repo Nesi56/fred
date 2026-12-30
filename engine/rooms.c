@@ -217,16 +217,25 @@ static Room *oldest(const Room *not, int only_used) {
     for (int i = 0; i < rooms_n; i++) { Room *r = &rooms[i]; if (r == not || r->busy || (only_used && !r->parts)) continue; if (!o || r->used_at < o->used_at) o = r; }
     return o;
 }
-Room *room_for(const char *name, uint64_t rules, const uint64_t *marks, int n, int *known) {
-    Room *best = NULL, *own = NULL;
-    int most = 0, upto = 0, stop = -1;
-    *known = 0;
+static Room *pick(const char *name, uint64_t rules, const uint64_t *marks, int n, int *known, int *have, int *upto, int *stop, Room **own) {
+    Room *best = NULL;
+    *known = *have = *upto = 0; *stop = -1; *own = NULL;
     for (int i = 0; i < rooms_n; i++) {
         Room *r = &rooms[i];
         int u, s, k, g = match(r, rules, marks, n, &u, &s, &k);
-        if (*name && !strcmp(r->name, name)) own = r;
-        if (g > most || (g == most && g && r == own)) { best = r; most = g; upto = u; stop = s; *known = k; }
+        if (*name && !strcmp(r->name, name)) *own = r;
+        if (g > *have || (g == *have && g && r == *own)) { best = r; *have = g; *upto = u; *stop = s; *known = k; }
     }
+    return best;
+}
+const Room *room_best(const char *name, uint64_t rules, const uint64_t *marks, int n, int *known, int *have, int *upto) {
+    int stop;
+    Room *own;
+    return pick(name, rules, marks, n, known, have, upto, &stop, &own);
+}
+Room *room_for(const char *name, uint64_t rules, const uint64_t *marks, int n, int *known) {
+    int have, upto, stop;
+    Room *own, *best = pick(name, rules, marks, n, known, &have, &upto, &stop, &own);
     if (own && own->busy) return NULL;
     /* Another chat's room is copied, not taken: only its beginning is the same. */
     if (best && best != own && (*name || best->busy || !*known)) {
