@@ -2,6 +2,8 @@
 #define FRED_UTIL_H
 #include <stddef.h>
 
+typedef _Atomic int Flag; /* set by one thread, watched by another */
+
 /* Growable byte buffer, always NUL terminated once anything is added. */
 typedef struct { char *s; size_t n, cap; } Buf;
 void buf_add(Buf *b, const void *p, size_t n);
@@ -24,7 +26,7 @@ int make_dirs(const char *path); /* mkdir -p */
 /* Runs argv without a shell and captures output (stdout, and stderr if both).
  * Stops it after ms or when *stop becomes non-zero. Returns the exit status,
  * -1 if it could not start, -2 on timeout, -3 when stopped. */
-int run_capture(char *const argv[], const char *dir, int both, int ms, size_t max, volatile int *stop, Buf *out);
+int run_capture(char *const argv[], const char *dir, int both, int ms, size_t max, Flag *stop, Buf *out);
 
 size_t utf8_cut(const char *s, size_t n); /* largest cut <= n that splits no character */
 
