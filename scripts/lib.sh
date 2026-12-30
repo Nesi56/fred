@@ -30,9 +30,11 @@ build_engine() {
   if [ ! -d "$SHARE/tarkh" ]; then git clone -q --depth 1 --branch "$TARKH_TAG" https://github.com/RubenTorney/tarkh "$SHARE/tarkh"; fi
   got=$(git -C "$SHARE/tarkh" rev-parse HEAD)
   case $got in "$TARKH_COMMIT"*) ;; *) die "Tarkh $TARKH_TAG is not the version Fred was checked with ($got). Stopping.";; esac
-  # Small changes to Tarkh: do not work through the same picture again for every reply, and save long chats less often.
-  local p
-  for p in "$PWD"/scripts/tarkh-pictures.patch "$PWD"/scripts/tarkh-saves.patch; do
+  # Small changes to Tarkh: do not work through the same picture again for every reply, save long chats less often,
+  # and write faster on Intel and AMD processors without VNNI.
+  local p changes=("$PWD"/scripts/tarkh-pictures.patch "$PWD"/scripts/tarkh-saves.patch)
+  if [ "$(uname -m)" = x86_64 ]; then changes+=("$PWD"/scripts/tarkh-older-computers.patch); fi
+  for p in "${changes[@]}"; do
     if git -C "$SHARE/tarkh" apply --check "$p" 2>/dev/null; then
       git -C "$SHARE/tarkh" apply "$p"
       rm -f -- "${SHARE:?}/quanta_core"
