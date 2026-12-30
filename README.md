@@ -18,7 +18,7 @@ Fred runs offline on a Raspberry Pi 5 (16 GB) and has three parts:
 
 ## Fred's engine
 
-`engine/` is about 6,000 lines of C that run the model. It knows nothing about any other
+`engine/` is about 4,800 lines of C that run the model. It knows nothing about any other
 engine's code; it reads the published weight file and does the arithmetic itself.
 
 | | |
@@ -28,6 +28,7 @@ engine's code; it reads the published weight file and does the arithmetic itself
 | **The model** | `engine/model.c`: 40 layers, 10 of them full attention and 30 DeltaNet, 4 streams, 256 experts a layer of which 8 work on each token, and the per-layer embeddings read from the second file. |
 | **Words** | `engine/words.c` is the tokenizer, in C, from the list inside the model file. It gives exactly the same tokens as the reference one on every file we tried, including a 137,545-token adversarial file. |
 | **Chats** | `engine/rooms.c` keeps each chat on disk, so a chat you come back to is not read again from the beginning, and a restart of the engine does not lose it. |
+| **Pictures** | `engine/decode.c` reads PNG, JPEG, GIF and BMP files, including the unpacking inside a PNG, with nothing but C. `engine/picture.c` shrinks the picture to whole patches of 32 pixels and runs the 27 rounds of attention that turn it into rows the model reads, one row for each 32 by 32 pixels. |
 | **The interface** | `engine/main.c` speaks the OpenAI chat format with streaming, progress while it reads, tool calls, and `/state` and `/experts` for the Model page. Several chats share the engine; a question in a chat goes before the steps of a long task. |
 
 Measured on a four-core cloud machine without VNNI, against the Tarkh engine on the same
@@ -36,8 +37,31 @@ instead of about 40. On 2,048 tokens of C code the loss was 1.2794 against Tarkh
 and the two engines chose the same next word 95.1% of the time, so the answers are the same
 model, not a cheaper copy of it.
 
-What it does not do yet: pictures, and guessing ahead with a small model. For those,
+Pictures work in Fred's own engine as of this version. What it does not do yet: guessing
+ahead with a small model, and the LoRA files that training produces. For those,
 `FRED_ENGINE=tarkh ./scripts/run-on-pc.sh` still starts the older engine.
+
+### How Fred looks at a picture
+
+The weights for this are a separate 614 MB file, the one with `mmproj` in its name, kept in
+the same place as the model. Without it Fred says he has no eyes, and everything else works
+as before.
+
+A picture is shrunk so that both sides are a whole number of 32-pixel patches and the whole
+is at most 589,824 pixels, then turned into one row of 2,048 numbers for every 32 by 32
+pixels: 540 rows for a large picture, which take the place of 540 tokens in the chat. The
+rows are written beside the chat, so a follow-up question — or a restart — does not look at
+the picture again. The same picture read from a PNG, a JPEG, a GIF or a BMP gives Fred the
+same thing to look at.
+
+On the four-core cloud machine a 640 by 420 picture took 9 seconds and a full-size one 23
+seconds. It is done before the answer starts, and the page says how far it is. Other chats
+wait while it happens. `FRED_PICTURE_PIXELS` sets the limit for both engines: a quarter of
+the pixels is about a quarter of the time, and reads small print less well.
+
+Fred reads the ordinary kinds of these files. He says so plainly, and answers anyway,
+when a file is something he cannot read: a progressive JPEG, an interlaced PNG, a CMYK
+JPEG, WEBP or HEIC. Saving it again as an ordinary PNG or JPEG is enough.
 
 ## Try it on a Linux PC
 
@@ -193,6 +217,7 @@ Click "Add picture", or paste or drop one on the message box. Fred can also open
 - A picture takes much longer to read than text. Follow-up questions about it are quick.
 - **Fred can misread small print**, including addresses and port numbers. In our tests with a terminal screenshot, cropping to the table got it right most often. When numbers matter, paste the text instead.
 - For full screenshots, `FRED_PICTURE_PIXELS=1048576` in `~/.config/fred/env` reads small print better, but takes about twice as long. `FRED_VISION=0` turns pictures off.
+- Both engines use the same weights for this and read pictures the same way. Fred's own engine writes what it saw beside the chat, so a restart does not read the picture again.
 
 This uses 0.6 GB of disk. `VISION=0 ./scripts/install-pi.sh` leaves it out. The installer makes a small change to Tarkh, `scripts/tarkh-pictures.patch`, so that it does not work through the same picture again for every reply. That patch is under Tarkh's licence, AGPL-3.0.
 
