@@ -315,26 +315,45 @@ async function watch(response, mine, sent) {
   };
   const rd = response.body.pipeThrough(new TextDecoderStream()).getReader();
   try {
-    for (const p of sent) await api("/api/file?" + q({ project, path: p.path }), { method: "PUT", body: p.blob });
-    if (sent.length) loadFiles();
-    const r = await post("/api/send", { chat, pictures: sent.map(p => p.path), project: $("project").value, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked });
-    const rd = r.body.pipeThrough(new TextDecoderStream()).getReader();
-    let buf = "";
-    for (;;) {
+    for (let buf = ""; ;) {
       const { value, done } = await rd.read();
+      if (mine !== look) { rd.cancel().catch(() => { }); return; }
       if (done) break;
       buf += value;
-      let n;
-      while ((n = buf.indexOf("\n\n")) >= 0) { const e = parse(buf.slice(6, n)); buf = buf.slice(n + 2); on[e.type]?.(e.data); }
+      let n, at = 0;
+      while ((n = buf.indexOf("\n\n", at)) >= 0) { const e = parse(buf.slice(at + 6, n)); at = n + 2; on[e.type]?.(e.data); }
+      buf = buf.slice(at);
     }
-  } catch (e) { problem(e.message); if (!$("text").value) $("text").value = text; if (!pictures.length) { pictures = sent; showPictures(); } }
-  closeText(); ask?.remove(); wait.remove();
+  } catch { } finally { if (mine !== look && frame) cancelAnimationFrame(frame); }
+  if (mine !== look) return;
+  closeText(); ask?.remove(); wait.remove(); run = "";
+  if (!ended) problem("The connection to Fred was lost.");
   if (speak) speaker.feed("", true);
   const facts = [];
   if (speed) facts.push(`${speed.toFixed(1)} tokens per second`);
   if (full) facts.push(`${Math.round(full.used).toLocaleString()} of ${full.of.toLocaleString()} tokens of context used`);
   if (facts.length) add(el("p", "note", facts.join(" · ")));
-  setBusy(false); loadChats(); $("text").focus();
+}
+
+async function send(text) {
+  const sent = pictures, project = $("project").value, mine = look, to = chat;
+  pictures = []; showPictures();
+  if ($("speak").checked) speaker.start(); else speaker.stop();
+  busy = true; showButtons();
+  for (const p of sent) { const i = add(el("img", "shot")); i.alt = p.name; i.src = p.url; }
+  add(el("div", "msg user", text)); log.scrollTop = log.scrollHeight;
+  try {
+    for (const p of sent) await api("/api/file?" + q({ project, path: p.path }), { method: "PUT", body: p.blob });
+    if (sent.length) loadFiles();
+    const r = await post("/api/send", { chat: to, pictures: sent.map(p => p.path), project, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked });
+    busy = false; loadChats();
+    if (mine === look) await watch(r, mine, true); else r.body.cancel().catch(() => { });
+  } catch (e) {
+    busy = false;
+    if (mine === look) { problem(e.message); if (!$("text").value) $("text").value = text; if (!pictures.length) { pictures = sent; showPictures(); } }
+    else { drafts.set(to, { text, pictures: sent }); problem(`Your message “${text.slice(0, 60)}” was not sent: ${e.message}`); }
+  }
+  showButtons(); loadChats(); if (mine === look) $("text").focus();
 }
 
 /* ---- side panel ---- */
