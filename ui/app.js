@@ -29,7 +29,7 @@ $("speak").checked = store.get("speak", false); $("speak").onchange = () => { st
 $("think").value = store.get("effort", ""); $("think").onchange = () => store.set("effort", $("think").value);
 
 /* ---- Fred's face: a 16 by 16 grid; the mouth follows the sound ---- */
-const LOOKS = { original: { name: "Original" }, pea: { name: "Pea soup", inside: "#9bbc0f", lines: "#000000" }, amber: { name: "Amber", inside: "#ffb000", lines: "#2b1600" }, blue: { name: "Blueprint", inside: "#2f6fd0", lines: "#0b1f42" }, own: { name: "Your own" } };
+const LOOKS = { original: { name: "Original" }, pea: { name: "Pea soup", inside: "#8bac0f", lines: "#000000" }, amber: { name: "Amber", inside: "#ffb000", lines: "#2b1600" }, blue: { name: "Blueprint", inside: "#2f6fd0", lines: "#0b1f42" }, own: { name: "Your own" } };
 const look0 = store.get("look", {}), logo = { look: LOOKS[look0.look] ? look0.look : "original", inside: look0.inside || "#f2a7c3", lines: look0.lines || "#40102a" };
 function colours(look = logo.look) {
   const css = getComputedStyle(document.documentElement);
