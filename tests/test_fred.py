@@ -13,13 +13,13 @@ def port():
 
 class Engine(http.server.BaseHTTPRequestHandler):
     """Replays scripted replies in the engine's streaming format."""
-    script, seen, slow, vision, ctx, count, pages = [], [], False, True, 32768, None, {}
+    script, seen, slow, vision, ctx, count, pages, own = [], [], False, True, 32768, None, {}, False
     def log_message(self, *a): pass
     def do_GET(self):
         if self.path.startswith("/tarkh/") or self.path in ("/state", "/experts"):
             b = json.dumps(Engine.pages.get(self.path, {})).encode()
             self.send_response(200 if self.path in Engine.pages else 404); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
-        b = json.dumps({"data": [{"id": "test-model", "supports_vision": Engine.vision, "max_ctx": Engine.ctx}]}).encode()
+        b = json.dumps({"data": [{"id": "test-model", "supports_vision": Engine.vision, "max_ctx": Engine.ctx, **({"engine": "fred"} if Engine.own else {})}]}).encode()
         self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
         Engine.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
@@ -78,7 +78,7 @@ class Server(unittest.TestCase):
         cls.proc.terminate(); cls.proc.wait(); cls.proc.stdout.close(); cls.engine.shutdown(); cls.engine.server_close()
         cls.err.seek(0); err = cls.err.read(); cls.err.close(); shutil.rmtree(cls.dir)
         assert alive and not err, "server crashed or complained: " + err
-    def setUp(self): Engine.script, Engine.seen, Engine.slow, Engine.vision, Engine.ctx, Engine.count, Engine.pages = [], [], False, True, 32768, None, {}
+    def setUp(self): Engine.script, Engine.seen, Engine.slow, Engine.vision, Engine.ctx, Engine.count, Engine.pages, Engine.own = [], [], False, True, 32768, None, {}, False
     def req(self, method, url, body=None, headers=None, raw=False, **query):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         if query: url += "?" + urllib.parse.urlencode(query)
@@ -251,6 +251,15 @@ class TestAgent(Server):
                 self.assertEqual(r["messages"][-1], {"role": "assistant", "content": "<think>"}); self.assertTrue(r["continue_final_message"])
         Engine.seen = []; self.send("go")
         self.assertFalse(Engine.seen[0]["chat_template_kwargs"]["enable_thinking"]); self.assertNotIn("Reasoning effort", json.dumps(Engine.seen))
+    def test_thinking_does_not_make_the_engine_read_again(self):
+        Engine.own = True # it goes on from what it has read, as long as each request begins with all of the one before
+        (self.home / "keep.py").write_text("x = 1\n")
+        Engine.script = [[("read_file", {"path": "keep.py"})], "THINK ONLY", "One.", "Two.", "Three."]
+        chat = self.send("go", mode="code", think="long")[0][1]["id"]
+        self.send("more", chat=chat, mode="code"); self.send("and", chat=chat, mode="code", think="short")
+        self.assertEqual([r["reasoning_effort"] for r in Engine.seen], ["high", "high", "off", "off", "low"])
+        for a, b in zip(Engine.seen, Engine.seen[1:]): self.assertEqual([b["messages"][:len(a["messages"])], b["tools"]], [a["messages"], a["tools"]])
+        self.assertFalse([x for x in ("<think>", "Reasoning effort", "continue_final") if x in json.dumps(Engine.seen)])
     def test_long_file_is_paged(self):
         (self.home / "big.txt").write_text("".join(f"line {i} é\n" for i in range(1, 3000)))
         Engine.script = [[("read_file", {"path": "big.txt"}), ("read_file", {"path": "big.txt", "start": 2990})], "ok"]

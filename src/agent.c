@@ -190,6 +190,7 @@ int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision, int
     *ctx = e->want && e->want < *most ? e->want : *most;
     snprintf(name, cap, "%s", "");
     char *s = engine_get(e, "/v1/models");
+    int ok = s != NULL;
     if (s) {
         Json *j = json_parse(s), *d = json_get(j, "data");
         if (d && d->child) {
@@ -198,10 +199,10 @@ int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision, int
             int has = (int)json_num(d->child, "max_ctx", 0); /* it may have less than it was asked for */
             if (has >= 1024 && (!e->ctx || has < e->ctx)) *most = has;
             *ctx = e->want && e->want < *most ? e->want : *most;
+            if (!strcmp(json_str(d->child, "engine", ""), "fred")) ok = 2;
         }
         json_free(j);
     }
-    int ok = s != NULL;
     free(s);
     return ok;
 }
@@ -271,10 +272,13 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     buf_fmt(b, "\"max_tokens\":%d,", task ? task->tokens : t->engine->max_tokens);
     if (t->think) buf_str(b, "\"temperature\":1.0,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,"); /* Qwen's advice for reasoning */
     else buf_fmt(b, "\"temperature\":%s,\"chat_template_kwargs\":{\"enable_thinking\":false},", stuck ? "1.0" : t->code ? "0.6,\"repeat_penalty\":1.0" : "0.7,\"repeat_penalty\":1.0"); /* more variety when it repeats itself */
+    /* Fred's own engine puts the effort into the chat itself, where it can change without anything being read again. */
+    if (t->own_engine) buf_fmt(b, "\"reasoning_effort\":\"%s\",", !t->think || t->skip || task ? "off" : t->think > 1 ? "high" : "low");
     buf_str(b, "\"messages\":[");
     /* Qwen4 is trained to obey this line, which must come first. Tarkh v2.4.3 leaves it out and
      * ignores the usual effort setting, so Fred writes it and opens the reasoning himself, below. */
-    if (t->think) buf_fmt(b, "{\"role\":\"system\",\"content\":\"Reasoning effort is set to %s.\"},", t->think > 1 ? "high" : "low");
+    int open_here = t->think && !t->own_engine;
+    if (open_here) buf_fmt(b, "{\"role\":\"system\",\"content\":\"Reasoning effort is set to %s.\"},", t->think > 1 ? "high" : "low");
     buf_str(b, "{\"role\":\"system\",\"content\":");
     Buf sys = { 0 };
     buf_fmt(&sys, t->code ? CODE_PROMPT : CHAT_PROMPT, t->online ? "" : ", offline");
@@ -306,7 +310,7 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
         buf_str(b, "}");
     }
     if (task) { buf_str(b, ",{\"role\":\"user\",\"content\":"); json_quote(b, task->text); buf_str(b, "}"); }
-    if (t->think) buf_fmt(b, ",{\"role\":\"assistant\",\"content\":\"<think>%s\"}],\"continue_final_message\":true", t->skip || task ? "</think>" : "");
+    if (open_here) buf_fmt(b, ",{\"role\":\"assistant\",\"content\":\"<think>%s\"}],\"continue_final_message\":true", t->skip || task ? "</think>" : "");
     else buf_str(b, "]");
     const char *const list[] = { t->code || tools > 1 ? READ_TOOLS : NULL, t->code ? WRITE_TOOLS : NULL, t->online ? WEB_TOOLS : NULL, t->github ? HUB_READ : NULL, t->github && t->code ? HUB_WRITE : NULL };
     for (int i = 0, n = 0; tools && i < 5; i++) if (list[i]) { buf_str(b, n++ ? "," : ",\"tools\":["); buf_str(b, list[i]); }
@@ -848,7 +852,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         json_push(messages, u);
         return 0;
     }
-    engine_alive(t->engine, model, sizeof model, &t->vision, &t->ctx, &t->most);
+    t->own_engine = engine_alive(t->engine, model, sizeof model, &t->vision, &t->ctx, &t->most) == 2;
     t->messages = messages; t->github = 0;
     json_free(t->own); t->own = json_arr(); t->writes = 0;
     if (t->online) { Json *g = git_state(t->root); t->github = *json_str(g, "repo", "") != 0; json_free(g); }

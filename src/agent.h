@@ -24,6 +24,7 @@ typedef struct Turn {
     int think;             /* reason first: 0 no, 1 briefly, 2 at length */
     int skip;              /* this reply only: answer without reasoning */
     int vision;            /* the engine can see pictures; set by turn_run */
+    int own_engine;        /* it is Fred's own, which takes the reasoning effort as a setting; set by turn_run */
     int rejected;          /* the engine refused the last request: 1 as invalid, 2 as too long */
     int ctx, most;         /* context in use, and the most there could be, in tokens; set by turn_run */
     int auto_edit;         /* file edits need no approval */
@@ -49,8 +50,8 @@ int turn_check(Turn *t, const Json *expert, Buf *why, Buf *notes);
 /* What the engine answers to a plain request such as /tarkh/telemetry, or NULL. */
 char *engine_get(const EngineConfig *e, const char *path);
 
-/* 1 if the engine answers; name gets the model name, vision whether it can
- * see, ctx the context to use and most the largest that could be chosen. */
+/* 0 if the engine does not answer, 2 if it is Fred's own, 1 if it is another one. name gets the model
+ * name, vision whether it can see, ctx the context to use and most the largest that could be chosen. */
 int engine_alive(const EngineConfig *e, char *name, size_t cap, int *vision, int *ctx, int *most);
 
 /* Tokens a chat takes: counted by the engine where it has read it, else guessed. */
