@@ -1,0 +1,127 @@
+@@ AGENTS.md
+# How this project is worked on
+
+The work is done by experts. Each is a folder in `stages/` with one job, written down in its `CONTEXT.md`.
+
+| Folder | What it holds |
+|---|---|
+| `stages/` | the experts, in the order they work |
+| `_shared/` | rules that hold for every run |
+| everything else | the project itself |
+
+| If | Go to |
+|---|---|
+| something is to be made or changed | [01_plan](stages/01_plan/CONTEXT.md) |
+| the check of an expert has passed | the next number in `stages/` |
+| someone asks how far the work is | `output/` and `check.md` in each folder of `stages/` |
+
+One rule: nothing goes on to the next expert until the check of the last one has passed.
+@@ _shared/rules.md
+# Rules for every run
+
+Every expert reads these, so keep them short and true. Fill in the last two.
+
+- Make the smallest change that does the job.
+- Keep to the style of the code around it.
+- Never write passwords or keys into a file.
+- To build it: not filled in yet. Look in the README, the Makefile or package.json.
+- To run the tests: not filled in yet. Look in the same places.
+@@ stages/01_plan/CONTEXT.md
+# 01_plan - decide what to change
+
+One job: turn the task into a short plan that the next expert can carry out without asking anything.
+
+## Inputs
+- Working (this run): the task, at the end of the message
+- Reference (every run): `../../_shared/rules.md`
+
+Do NOT load: files the task does not touch, and anything in `_archive/`.
+
+## Process
+1. If there is no task, stop and ask for one.
+2. List the project's files. Read only those the task touches.
+3. Choose the smallest change that does what was asked.
+4. Write `plan.md`, one page at most, with these headings:
+   - Task: the task, word for word
+   - Changes: each file to change or add, and what changes in it. If the project has tests, add one for what is new, on both sides of any limit
+   - Check: one command to run, or one thing to look at, that shows it works
+   - Open questions: only those whose answer would change the plan
+
+## Outputs
+- `plan.md` -> `output/`
+
+## Check
+A person reads the plan and agrees that it does what was asked.
+@@ stages/01_plan/output/.gitkeep
+@@ stages/02_build/CONTEXT.md
+# 02_build - carry out the plan
+
+One job: make the changes in the plan, and no others.
+
+## Inputs
+- Working (this run): `../01_plan/output/plan.md`
+- Reference (every run): `../../_shared/rules.md`
+
+Do NOT load: files the plan does not name, unless a change needs them.
+
+## Process
+1. Read each file the plan names before you change it.
+2. Make the changes. They belong in the project itself, not in this folder.
+3. If the plan is wrong or leaves something out, stop and say what.
+4. Write `changes.md`: one line for each file you changed, saying what changed, and one line for each thing that differs from the plan, saying why. Fred puts `changes.diff` beside it himself, with every line that really changed.
+
+## Outputs
+- the changed files, in the project
+- `changes.md` -> `output/`
+
+## Check
+Fred compares `changes.diff` with `plan.md`: every change in the plan is done, or `changes.md` gives the reason, and nothing else was changed or removed.
+@@ stages/02_build/output/.gitkeep
+@@ stages/03_test/CONTEXT.md
+# 03_test - find out whether it works
+
+One job: run the tests and report what happened. Fix nothing.
+
+## Inputs
+- Working (this run): `../01_plan/output/plan.md`
+- Working (this run): `../02_build/output/changes.md`
+- Reference (every run): `../../_shared/rules.md`
+
+Do NOT load: the whole project.
+
+## Process
+1. Find out how this project runs its tests, and run them once. If it has none, say so.
+2. Run the command under Check in the plan as well.
+3. Write `results.md`: each command, its exit code, and for each failure the file, the line and the message.
+
+## Outputs
+- `results.md` -> `output/`
+
+## Check
+Fred reads `results.md`: at least one command was run, each has its exit code, and none failed. A failure goes back to `02_build`.
+@@ stages/03_test/output/.gitkeep
+@@ stages/04_review/CONTEXT.md
+# 04_review - read it once more before it is used
+
+One job: find what is wrong with the change before anyone relies on it.
+
+## Inputs
+- Working (this run): `../01_plan/output/plan.md`
+- Working (this run): `../02_build/output/changes.md`
+- Working (this run): `../03_test/output/results.md`
+- Working (this run, optional): `../02_build/output/changes.diff`
+
+Do NOT load: files that were not changed, unless a finding depends on them.
+
+## Process
+1. Read each changed file as if someone else had written it.
+2. Look for wrong results, errors that are not handled, input that is not checked, secrets in the code, anything in the plan that is missing, and anything that was removed without a reason.
+3. Prove each finding before you write it down: run a command that shows it, or quote the line and say what happens there. `results.md` says what already ran without an error. Leave out what you cannot show.
+4. Write `review.md`. Its first line is "Ready" or "Not ready". Then the findings, worst first: the file and line, what goes wrong and when, and how to put it right. If there are none, say so.
+
+## Outputs
+- `review.md` -> `output/`
+
+## Check
+A person reads the review and decides whether the change can be used. If not, it goes back to `02_build`.
+@@ stages/04_review/output/.gitkeep

@@ -19,10 +19,11 @@ int picture_name(const char *path); /* does the name look like a picture? */
 /* A picture as a data: address for the engine. NULL and *why on failure. */
 char *picture_uri(const char *path, const char **why);
 
-/* Relative paths and sizes of the files Fred can see, newest limits first. */
-typedef struct { char *path; long long size; } FileInfo;
+/* The files Fred can see, in order of their paths, with size and time of the last change. */
+typedef struct { char *path; long long size, changed; } FileInfo;
 FileInfo *project_files(const char *root, int *n);
 void files_free(FileInfo *f, int n);
+int files_old(const char *path); /* in a folder called _archive: results of earlier runs */
 
 /* The passages that best match the query, formatted with file and line. */
 int project_search(const char *root, const char *query, int hits, size_t each, Buf *out, Json *sources);

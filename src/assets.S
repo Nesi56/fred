@@ -20,4 +20,8 @@ asset ui_html "ui/index.html"
 asset ui_css "ui/style.css"
 asset ui_js "ui/app.js"
 asset ui_import "ui/import.js"
+asset set_software "experts/software.txt"
+asset set_writing "experts/writing.txt"
+asset set_security "experts/security.txt"
+asset set_guide "experts/guide.md"
 #endif

@@ -1,0 +1,116 @@
+@@ AGENTS.md
+# How this project is worked on
+
+This is a security review, done by experts. Each is a folder in `stages/` with one job, written down in its `CONTEXT.md`.
+
+| Folder | What it holds |
+|---|---|
+| `stages/` | the experts, in the order they work |
+| `_shared/scope.md` | what may be tested, and who allowed it |
+| everything else | what is being reviewed |
+
+| If | Go to |
+|---|---|
+| a review begins | [01_scope](stages/01_scope/CONTEXT.md) |
+| the check of an expert has passed | the next number in `stages/` |
+| someone asks how far the work is | `output/` and `check.md` in each folder of `stages/` |
+
+One rule: nothing goes on to the next expert until the check of the last one has passed.
+@@ _shared/scope.md
+# What may be tested
+
+Fill this in first. Test only what is yours, or what its owner has allowed in writing.
+
+- Whose it is: not filled in yet
+- Who allowed the review, and when: not filled in yet
+- May be tested: the files in this project, on this computer
+- May not be tested: everything else
+@@ stages/01_scope/CONTEXT.md
+# 01_scope - settle what is looked at
+
+One job: write down what the review covers and where its weak points could be.
+
+## Inputs
+- Working (this run): the task, at the end of the message
+- Reference (every run): `../../_shared/scope.md`
+
+Do NOT load: every file. A list of them is enough here.
+
+## Process
+1. If the task goes beyond what `scope.md` allows, or it does not say who allowed it, stop and ask.
+2. List the parts in scope, and where input from outside enters each of them: network, files, forms, commands.
+3. Say what would hurt most if it leaked, changed or stopped.
+4. Write all of this to `targets.md`, one page at most, with the places to look at first on top.
+
+## Outputs
+- `targets.md` -> `output/`
+
+## Check
+A person confirms that everything on the list may be tested.
+@@ stages/01_scope/output/.gitkeep
+@@ stages/02_find/CONTEXT.md
+# 02_find - look for weaknesses
+
+One job: find likely weaknesses by reading. Attack nothing and change nothing.
+
+## Inputs
+- Working (this run): `../01_scope/output/targets.md`
+
+Do NOT load: anything that is not on the list.
+
+## Process
+1. Follow input from outside through the code, in the order of the list.
+2. Look for input that reaches a command, a query, a page or a file path unchecked; missing checks of who is asking; secrets in files; memory errors; unsafe settings; parts that are out of date.
+3. Write `findings.md`, worst first: the file and line, the input that sets it off, what someone could do with it, and whether you are sure, think so or are guessing.
+
+## Outputs
+- `findings.md` -> `output/`
+
+## Check
+Fred reads `findings.md`: each finding has a file, a line and the input that sets it off.
+@@ stages/02_find/output/.gitkeep
+@@ stages/03_verify/CONTEXT.md
+# 03_verify - show which are real
+
+One job: find out which findings are real, without doing harm.
+
+## Inputs
+- Working (this run): `../02_find/output/findings.md`
+- Reference (every run): `../../_shared/scope.md`
+
+Do NOT load: files that no finding names.
+
+## Process
+1. For each finding, worst first, make the smallest test that shows it on this computer, such as a unit test.
+2. Stay inside the scope. Destroy nothing, and send nothing to other machines.
+3. Write `verified.md`: for each finding, "real", "not real" or "not tested", the command, and what it showed.
+
+## Outputs
+- `verified.md` -> `output/`
+
+## Check
+Fred reads `verified.md`: each finding is marked real, not real or not tested, and the tested ones have a command and what it showed.
+@@ stages/03_verify/output/.gitkeep
+@@ stages/04_report/CONTEXT.md
+# 04_report - tell those who can fix it
+
+One job: write a report that someone can act on without asking.
+
+## Inputs
+- Working (this run): `../01_scope/output/targets.md`
+- Working (this run): `../03_verify/output/verified.md`
+
+Do NOT load: the code.
+
+## Process
+1. Begin with three sentences: what was reviewed, what matters most, what to do first.
+2. For each real finding, worst first: how bad it is and why, where it is, how to see it, how to fix it.
+3. End with what was not looked at.
+4. Write it to `report.md`.
+
+## Outputs
+- `report.md` -> `output/`
+
+## Check
+A person reads the report and decides what happens next.
+@@ stages/04_report/output/.gitkeep

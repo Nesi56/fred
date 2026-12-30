@@ -1,0 +1,94 @@
+@@ AGENTS.md
+# How this project is worked on
+
+The work is done by experts. Each is a folder in `stages/` with one job, written down in its `CONTEXT.md`.
+
+| Folder | What it holds |
+|---|---|
+| `stages/` | the experts, in the order they work |
+| `_shared/` | what holds for every text |
+| everything else | material to draw on |
+
+| If | Go to |
+|---|---|
+| there is something new to write | [01_research](stages/01_research/CONTEXT.md) |
+| the check of an expert has passed | the next number in `stages/` |
+| someone asks how far the work is | `output/` and `check.md` in each folder of `stages/` |
+
+One rule: nothing goes on to the next expert until the check of the last one has passed.
+@@ _shared/voice.md
+# How it should sound
+
+Every text follows this. Change it to fit you, and add a paragraph of yours that sounds right.
+
+- Plain words and short sentences, one idea in each.
+- Say the main point first.
+- Name things and numbers. Leave out words like "very" and "revolutionary".
+- Say what is not known.
+@@ stages/01_research/CONTEXT.md
+# 01_research - collect the facts
+
+One job: gather the facts the text needs, each with the place it comes from.
+
+## Inputs
+- Working (this run): the task, at the end of the message
+
+Do NOT load: `_shared/voice.md`, and anything in `_archive/`.
+
+## Process
+1. If there is no task, stop and ask for one.
+2. Search the project's files. If the internet is on, search there too.
+3. Keep only what the text needs. Copy names, numbers and quotes exactly.
+4. Write `notes.md`: the task, word for word; then the facts, one line each, each with its file or address; then what could not be found.
+
+## Outputs
+- `notes.md` -> `output/`
+
+## Check
+Fred reads `notes.md`: every fact has a file or an address, and nothing is stated without one.
+@@ stages/01_research/output/.gitkeep
+@@ stages/02_draft/CONTEXT.md
+# 02_draft - write the first version
+
+One job: turn the notes into a complete draft.
+
+## Inputs
+- Working (this run): `../01_research/output/notes.md`
+- Reference (every run): `../../_shared/voice.md`
+
+Do NOT load: the material behind the notes.
+
+## Process
+1. Decide on the one thing the reader should take away, and open with it.
+2. Use only facts from the notes. Where one is missing, write "[missing: what]" instead of guessing.
+3. Write the whole text to `draft.md`.
+
+## Outputs
+- `draft.md` -> `output/`
+
+## Check
+A person reads the draft and agrees with what it says and in what order.
+@@ stages/02_draft/output/.gitkeep
+@@ stages/03_edit/CONTEXT.md
+# 03_edit - make it shorter and clearer
+
+One job: turn the draft into the finished text without changing what it says.
+
+## Inputs
+- Working (this run): `../02_draft/output/draft.md`
+- Reference (every run): `../../_shared/voice.md`
+
+Do NOT load: the notes, unless a fact in the draft is unclear.
+
+## Process
+1. Cut what the reader does not need.
+2. Split long sentences and replace vague words. Follow the rules on voice.
+3. Leave facts, names and numbers as they are.
+4. Write the result to `final.md`.
+
+## Outputs
+- `final.md` -> `output/`
+
+## Check
+A person reads it aloud once and stumbles nowhere.
+@@ stages/03_edit/output/.gitkeep

@@ -3,6 +3,7 @@
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <math.h>
 #include <stdint.h>
@@ -13,7 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define MAX_FILES 5000
+#define MAX_FILES 20000
 #define MAX_FILE (32u << 20)   /* bytes on disk */
 #define MAX_TEXT (8u << 20)    /* text kept from one file */
 #define MAX_PICTURE (12u << 20)
@@ -167,36 +168,44 @@ static int skip_dir(const char *n) {
     for (size_t i = 0; i < sizeof S / sizeof *S; i++) if (!strcmp(n, S[i])) return 1;
     return 0;
 }
-static void walk(const char *root, const char *rel, List *l, int depth) {
-    Buf d = { 0 };
-    buf_fmt(&d, "%s%s%s", root, *rel ? "/" : "", rel);
-    DIR *dir = depth > 24 ? NULL : opendir(d.s);
-    struct dirent *e;
-    while (dir && (e = readdir(dir)) && l->n < MAX_FILES) {
-        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || strstr(e->d_name, ".fred-")) continue;
-        Buf r = { 0 }, f = { 0 };
-        buf_fmt(&r, "%s%s%s", rel, *rel ? "/" : "", e->d_name);
-        buf_fmt(&f, "%s/%s", d.s, e->d_name);
-        struct stat st;
-        if (lstat(f.s, &st)) { /* vanished */ }
-        else if (S_ISDIR(st.st_mode)) { if (!skip_dir(e->d_name)) walk(root, r.s, l, depth + 1); }
-        else if (S_ISREG(st.st_mode)) {
-            if (l->n == l->cap) { l->cap = l->cap ? l->cap * 2 : 64; l->v = xrealloc(l->v, (size_t)l->cap * sizeof *l->v); }
-            l->v[l->n].path = xstrdup(r.s); l->v[l->n++].size = st.st_size;
+static void walk(const char *root, List *l) { /* folder by folder, the upper ones first */
+    int n = 1;
+    char **todo = xmalloc(sizeof *todo);
+    todo[0] = xstrdup("");
+    for (int i = 0; i < n; i++) {
+        const char *rel = todo[i];
+        Buf d = { 0 };
+        buf_fmt(&d, "%s%s%s", root, *rel ? "/" : "", rel);
+        DIR *dir = l->n < MAX_FILES ? opendir(d.s) : NULL;
+        struct dirent *e;
+        while (dir && (e = readdir(dir)) && l->n < MAX_FILES) {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || strstr(e->d_name, ".fred-")) continue;
+            Buf r = { 0 };
+            buf_fmt(&r, "%s%s%s", rel, *rel ? "/" : "", e->d_name);
+            struct stat st;
+            if (fstatat(dirfd(dir), e->d_name, &st, AT_SYMLINK_NOFOLLOW)) { /* vanished */ }
+            else if (S_ISDIR(st.st_mode) && !skip_dir(e->d_name) && n < MAX_FILES) { todo = xrealloc(todo, (size_t)(n + 1) * sizeof *todo); todo[n++] = xstrdup(r.s); rel = todo[i]; }
+            else if (S_ISREG(st.st_mode)) {
+                if (l->n == l->cap) { l->cap = l->cap ? l->cap * 2 : 64; l->v = xrealloc(l->v, (size_t)l->cap * sizeof *l->v); }
+                l->v[l->n++] = (FileInfo){ xstrdup(r.s), st.st_size, st.st_mtim.tv_sec };
+            }
+            buf_free(&r);
         }
-        buf_free(&r); buf_free(&f);
+        if (dir) closedir(dir);
+        buf_free(&d);
     }
-    if (dir) closedir(dir);
-    buf_free(&d);
+    for (int i = 0; i < n; i++) free(todo[i]);
+    free(todo);
 }
 static int by_path(const void *a, const void *b) { return strcmp(((const FileInfo *)a)->path, ((const FileInfo *)b)->path); }
 FileInfo *project_files(const char *root, int *n) {
     List l = { 0 };
-    walk(root, "", &l, 0);
+    walk(root, &l);
     if (l.n) qsort(l.v, (size_t)l.n, sizeof *l.v, by_path);
     *n = l.n;
     return l.v;
 }
+int files_old(const char *p) { return !strncmp(p, "_archive/", 9) || strstr(p, "/_archive/"); }
 void files_free(FileInfo *f, int n) { for (int i = 0; i < n; i++) free(f[i].path); free(f); }
 
 /* ---- search ---- */
@@ -307,8 +316,14 @@ int project_search(const char *root, const char *query, int hits, size_t each, B
     }
     rank(&x, nq);
     Chunk *c = x.c;
-    for (size_t i = 0; i < x.n && found < hits && c[i].score > 0; i++) {
-        if (found && c[i].score < c[0].score * 0.35) break;
+    size_t now = 0; /* results of earlier runs count only if nothing else fits */
+    while (now < x.n && files_old(f[c[now].file].path)) now++;
+    if (now < x.n && c[now].score > 0) for (size_t i = 0; i < x.n; i++) if (files_old(f[c[i].file].path)) c[i].score = 0;
+    double best = 0;
+    for (size_t i = 0; i < x.n && found < hits; i++) {
+        if (c[i].score <= 0) continue;
+        if (!found) best = c[i].score;
+        else if (c[i].score < best * 0.35) break;
         Buf path = { 0 };
         buf_fmt(&path, "%s/%s", root, f[c[i].file].path);
         char *text = file_text(path.s, NULL);
