@@ -176,7 +176,10 @@ let choosing = 0; /* a size being chosen, not yet saved */
 const sizes = () => { const s = []; for (let n = LEAST; n < room.most; n *= 2) s.push(n); s.push(room.most); return s; };
 function showContext() {
   const size = choosing || room.size;
-  $("context-open").textContent = room.size ? `Context ${short(room.used)} of ${short(room.size)}` : "Context";
+  const part = room.size ? Math.min(1, room.used / room.size) : 0;
+  $("context-open").textContent = room.size ? `Context ${short(room.used)} of ${short(room.size)} · ${Math.round(100 * part)}%` : "Context";
+  $("context-open").style.setProperty("--full", `${(100 * part).toFixed(1)}%`);
+  $("context-open").classList.toggle("tight", part > 0.85);
   if (!room.most) return;
   const s = sizes(), at = s.findIndex(n => n >= size), slider = $("context-size");
   slider.max = s.length - 1; slider.value = at < 0 ? s.length - 1 : at; slider.setAttribute("aria-valuetext", `${size.toLocaleString()} tokens`);
@@ -315,11 +318,15 @@ async function openChat(id, again = 0) {
 
 /* Shows a task from its events until it ends or something else is shown. */
 async function watch(response, mine, sent) {
-  const project = $("project").value, wait = add(el("p", "note", "Reading…"));
-  let speak = sent && $("speak").checked, live = sent, body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading", ended = false, expert = "";
+  const project = $("project").value, wait = add(el("p", "note", "Reading…")), began = Date.now();
+  let saying = "Reading…"; /* what it is doing now; the clock is added to it */
+  const clock = ms => { const s = ms / 1000; return s < 10 ? `${s.toFixed(1)}s` : s < 60 ? `${Math.round(s)}s` : `${Math.floor(s / 60)}m ${String(Math.round(s) % 60).padStart(2, "0")}s`; };
+  const tick = () => { if (!wait.hidden) wait.textContent = `${saying} · ${clock(Date.now() - began)}`; };
+  const ticking = setInterval(tick, 1000);
+  let speak = sent && $("speak").checked, live = sent, body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading", ended = false, spent = null, expert = "";
   const paint = () => { frame = 0; if (body) follow(() => markdown(body, src)); };
   const closeText = () => { if (frame) { cancelAnimationFrame(frame); paint(); } body = null; src = ""; think = null; };
-  const show = text => { wait.textContent = text; wait.hidden = false; log.append(wait); };
+  const show = text => { saying = text; wait.hidden = false; log.append(wait); tick(); };
   const on = {
     chat(d) { const fresh = !chat; chat = d.id; run = d.run; expert = d.expert; showButtons(); if (fresh) loadChats(); },
     user(d) { if (sent) return; for (const p of d.pictures) wait.before(shot(p, project)); wait.before(el("div", "msg user", d.text)); log.scrollTop = log.scrollHeight; },
@@ -327,10 +334,10 @@ async function watch(response, mine, sent) {
     queued(d) { show(`Waiting for Fred to finish a step in “${d.title}”…`); loadChats(); },
     go() { show("Reading…"); loadChats(); },
     sources(d) { wait.before(el("p", "note", "From your files: " + d.files.join(", "))); },
-    reading(d) { if (d.total) { wait.textContent = `${stage} ${Math.round(100 * d.processed / d.total)}%`; wait.hidden = false; } },
+    reading(d) { if (d.total) show(`${stage} ${Math.round(100 * d.processed / d.total)}%`); },
     compacting() { closeText(); stage = "Making room: rereading the chat"; show("Making room: summing up the earlier part of this chat…"); },
-    summary() { wait.textContent = "Making room: writing the summary…"; },
-    compacted(d) { stage = "Reading"; wait.before(compacted(d.summary)); wait.textContent = "Reading…"; },
+    summary() { show("Making room: writing the summary…"); },
+    compacted(d) { stage = "Reading"; wait.before(compacted(d.summary)); show("Reading…"); },
     context(d) { full = d; room.used = d.used; showContext(); },
     thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
     text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
@@ -345,7 +352,7 @@ async function watch(response, mine, sent) {
     next(d) { if (d.error) problem(d.error); else Arch.nextNote(d); },
     speed(d) { if (d.predicted_per_second) speed = d.predicted_per_second; },
     error(d) { closeText(); problem(d.text); },
-    done() { ended = true; },
+    done(d) { ended = true; spent = d; },
   };
   const rd = response.body.pipeThrough(new TextDecoderStream()).getReader();
   try {
@@ -360,13 +367,23 @@ async function watch(response, mine, sent) {
     }
   } catch { } finally { if (mine !== look && frame) cancelAnimationFrame(frame); }
   if (mine !== look) return;
-  closeText(); ask?.remove(); wait.remove(); run = "";
+  closeText(); ask?.remove(); wait.remove(); clearInterval(ticking); run = "";
   if (!ended) problem("The connection to Fred was lost.");
   if (speak) speaker.feed("", true);
-  const facts = [];
+  const facts = [], ms = spent?.ms || Date.now() - began;
+  facts.push(clock(ms));
   if (speed) facts.push(`${speed.toFixed(1)} tokens per second`);
-  if (full) facts.push(`${Math.round(full.used).toLocaleString()} of ${full.of.toLocaleString()} tokens of context used`);
-  if (facts.length) add(el("p", "note", facts.join(" · ")));
+  if (full) facts.push(`${Math.round(full.used).toLocaleString()} of ${full.of.toLocaleString()} tokens of context used (${Math.round(100 * full.used / full.of)}%)`);
+  const p = el("p", "note", facts.join(" · "));
+  if (spent?.steps) { /* where the time went, for anyone who wonders */
+    const other = Math.max(0, ms - spent.read_ms - spent.write_ms), part = [];
+    if (spent.read) part.push(`read ${Math.round(spent.read).toLocaleString()} tokens in ${clock(spent.read_ms)} (${(spent.read / (spent.read_ms / 1000 || 1)).toFixed(0)} a second)`);
+    if (spent.wrote) part.push(`wrote ${Math.round(spent.wrote).toLocaleString()} in ${clock(spent.write_ms)} (${(spent.wrote / (spent.write_ms / 1000 || 1)).toFixed(1)} a second)`);
+    if (other > 1500) part.push(`${clock(other)} on tools and files`);
+    if (spent.steps > 1) part.push(`${spent.steps} turns with the model`);
+    p.title = part.join(", ");
+  }
+  add(p);
 }
 
 async function send(text, more = {}) {

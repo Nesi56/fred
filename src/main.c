@@ -566,6 +566,11 @@ static void *run_thread(void *arg) {
     if (next) on_event(r, "next", next);
     json_free(next); json_free(expert); json_free(t.own); free(before);
     json_set_str(o, "id", r->chat_id);
+    pthread_mutex_lock(&run_lock);
+    json_set_num(o, "ms", (double)(now_ms() - r->began - r->idle)); json_set_num(o, "steps", r->steps);
+    json_set_num(o, "read", r->read); json_set_num(o, "read_ms", r->read_ms);
+    json_set_num(o, "wrote", r->wrote); json_set_num(o, "write_ms", r->write_ms);
+    pthread_mutex_unlock(&run_lock);
     on_event(r, "done", o);
     json_free(o);
     json_free(r->chat); r->chat = NULL;

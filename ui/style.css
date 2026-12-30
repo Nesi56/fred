@@ -97,7 +97,9 @@ body:not(.coding, .arching, .by-expert) .code-only, body.by-expert .mode, body.a
 #context input[type=range] { accent-color: var(--ink); flex: 1; min-width: 120px; max-width: 320px; }
 #context .note { margin: 6px 0 0; max-width: 78ch; }
 #context-exact { width: 110px; font-variant-numeric: tabular-nums; }
-#context-open { font-variant-numeric: tabular-nums; margin-left: auto; white-space: nowrap; }
+#context-open { font-variant-numeric: tabular-nums; margin-left: auto; white-space: nowrap;
+  background-image: linear-gradient(to right, var(--soft) var(--full, 0%), transparent var(--full, 0%)); }
+#context-open.tight { font-weight: 700; }
 #status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #others { display: flex; align-items: center; gap: 10px; border-bottom: 1.5px solid var(--line); padding: 6px 12px; font-size: 14px; background: var(--soft); }
 #others span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
