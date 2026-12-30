@@ -1,13 +1,17 @@
 /* fred: the local web interface, chats and projects. Everything stays on this
- * machine; the only connection it makes is to the engine beside it. */
+ * machine. It connects to the engine beside it, and to the internet only when
+ * the user switched that on for a message or uses the GitHub window. */
 #include "agent.h"
 #include "files.h"
+#include "github.h"
 #include "util.h"
 #include "voice.h"
+#include "web.h"
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <netdb.h>
 #include <poll.h>
 #include <pthread.h>
@@ -401,7 +405,7 @@ static void *run_thread(void *arg) {
     Run *r = arg;
     const char *effort = json_str(r->in, "think", "");
     int think = !strcmp(effort, "long") ? 2 : !strcmp(effort, "short") ? 1 : 0;
-    Turn t = { .engine = &cfg.engine, .root = r->root, .code = !r->quick, .think = think, .auto_edit = json_true(r->in, "auto_edit"),
+    Turn t = { .engine = &cfg.engine, .root = r->root, .code = !r->quick, .online = json_true(r->in, "online"), .think = think, .auto_edit = json_true(r->in, "auto_edit"),
                .stop = &r->stop, .user = r, .step = on_step, .event = on_event, .approve = on_approve };
     turn_run(&t, json_get(r->chat, "messages"), json_str(r->in, "text", ""), json_get(r->in, "pictures"));
     Json *o = json_obj();
@@ -684,6 +688,100 @@ static void handle_settings(Req *r) {
     json_free(in);
 }
 
+/* ---- the internet: a search key, and the user's GitHub projects ---- */
+static void handle_search_key(Req *r) {
+    Json *in = json_parse(r->body);
+    const char *k = json_str(in, "key", "");
+    Buf f = { 0 }, l = { 0 };
+    buf_fmt(&f, "%s/search-key", cfg.data);
+    if (!strcmp(r->method, "GET")) { Json *o = json_obj(); json_set(o, "key", json_parse(access(f.s, F_OK) ? "false" : "true")); reply_json(r->fd, 200, o); json_free(o); }
+    else if (!*k) { unlink(f.s); done(r->fd); }
+    else if (!web_key_ok(k)) fail(r->fd, 400, "That does not look like a search key.");
+    else {
+        buf_fmt(&l, "X-Subscription-Token: %s\n", k);
+        unlink(f.s);
+        mode_t old = umask(077);
+        int fd = open(f.s, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        umask(old);
+        if (fd < 0 || write(fd, l.s, l.n) != (ssize_t)l.n) fail(r->fd, 500, "The key could not be saved."); else done(r->fd);
+        if (fd >= 0) close(fd);
+    }
+    buf_free(&f); buf_free(&l); json_free(in);
+}
+static void handle_github(Req *r) {
+    Json *in = json_parse(r->body);
+    const char *why = "";
+    int ok = 1;
+    if (!strcmp(r->method, "POST")) {
+        if (json_true(in, "forget")) github_forget();
+        else ok = json_true(in, "gh") ? github_borrow(&why) : github_connect(json_str(in, "token", ""), &why);
+    }
+    if (ok) { Json *o = github_state(); reply_json(r->fd, 200, o); json_free(o); } else fail(r->fd, 400, why);
+    json_free(in);
+}
+static void get_repos(Req *r) {
+    const char *why = "";
+    Json *a = github_repos(&why);
+    if (a) reply_json(r->fd, 200, a); else fail(r->fd, 400, why);
+    json_free(a);
+}
+/* Makes a project of a repository, or finds the one there is. */
+static void handle_open_repo(Req *r) {
+    static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER;
+    Json *in = json_parse(r->body);
+    char *repo = github_name(json_str(in, "repo", "")), name[49] = "";
+    Buf dir = { 0 }, half = { 0 }, why = { 0 };
+    if (!repo) { fail(r->fd, 400, "Give the project as owner/name, or its address on GitHub."); goto end; }
+    pthread_mutex_lock(&one);
+    int found = 0, free_name = 0;
+    for (int i = 0; i < 2 && !found && !free_name; i++) { /* its name, or with the owner if that is taken */
+        const char *s = i ? repo : strchr(repo, '/') + 1;
+        size_t n = 0;
+        for (; *s && n < 48; s++) if (isalnum((unsigned char)*s) || *s == '-' || *s == '_') name[n++] = *s; else if (n) name[n++] = '-';
+        name[n] = 0;
+        if (!n) continue;
+        char *root = project_root(name);
+        if (!root) { free_name = 1; break; }
+        Json *st = git_state(root);
+        found = !strcasecmp(json_str(st, "repo", ""), repo);
+        json_free(st); free(root);
+    }
+    if (!found && !free_name) fail(r->fd, 409, "There is a project with that name already.");
+    else {
+        int ok = found;
+        if (!found) { /* beside its place, so that half a copy is never taken for a project */
+            buf_fmt(&dir, "%s/projects/%s", cfg.data, name);
+            buf_fmt(&half, "%s/projects/.new-XXXXXX", cfg.data);
+            ok = mkdtemp(half.s) && !chmod(half.s, 0755) && github_clone(repo, half.s, &why);
+            if (ok && rename(half.s, dir.s)) { ok = 0; buf_str(&why, strerror(errno)); }
+            if (!ok) { char *rm[] = { "rm", "-rf", "--", half.s, NULL }; Buf o = { 0 }; run_capture(rm, NULL, 0, 120000, 1024, NULL, &o); buf_free(&o); }
+        }
+        if (ok) { Json *o = json_obj(); json_set_str(o, "project", name); reply_json(r->fd, 200, o); json_free(o); }
+        else fail(r->fd, 400, why.n ? why.s : "The project could not be saved here.");
+    }
+    pthread_mutex_unlock(&one);
+end:
+    free(repo); buf_free(&dir); buf_free(&half); buf_free(&why); json_free(in);
+}
+static void handle_git(Req *r) {
+    int get = !strcmp(r->method, "GET");
+    Json *in = get ? NULL : json_parse(r->body);
+    char *pn = get ? param(r, "project") : xstrdup(json_str(in, "project", "")), *root = project_root(pn);
+    Buf o = { 0 };
+    if (!root) fail(r->fd, 404, "No such project.");
+    else if (get && !strcmp(r->path, "/api/git")) { Json *s = git_state(root); if (!s) s = json_obj(); reply_json(r->fd, 200, s); json_free(s); }
+    else if (get) {
+        char *path = param(r, "path");
+        if (!git_diff(root, *path ? path : NULL, &o)) fail(r->fd, 404, "This project is not from GitHub.");
+        else reply(r->fd, 200, "text/plain; charset=utf-8", o.s, o.n, NULL);
+        free(path);
+    } else {
+        int ok = !strcmp(r->path, "/api/git/update") ? git_update(root, &o) : git_save(root, json_str(in, "branch", ""), json_str(in, "message", ""), json_get(in, "files"), NULL, &o);
+        if (ok) { Json *j = json_obj(); json_set_str(j, "text", o.s); reply_json(r->fd, 200, j); json_free(j); } else fail(r->fd, 400, o.s ? o.s : "That did not work.");
+    }
+    buf_free(&o); free(pn); free(root); json_free(in);
+}
+
 static void handle_speak(Req *r) {
     Json *in = json_parse(r->body);
     VoiceParams v = voice_fred();
@@ -748,6 +846,12 @@ static void route(Req *r) {
     else if (post && !strcmp(p, "/api/send")) handle_send(r);
     else if (post && !strcmp(p, "/api/import")) handle_import(r);
     else if (post && !strcmp(p, "/api/settings")) handle_settings(r);
+    else if (!strcmp(p, "/api/search-key")) handle_search_key(r);
+    else if (!strcmp(p, "/api/github")) handle_github(r);
+    else if (get && !strcmp(p, "/api/github/repos")) get_repos(r);
+    else if (post && !strcmp(p, "/api/github/open")) handle_open_repo(r);
+    else if (get && (!strcmp(p, "/api/git") || !strcmp(p, "/api/git/diff"))) handle_git(r);
+    else if (post && (!strcmp(p, "/api/git/save") || !strcmp(p, "/api/git/update"))) handle_git(r);
     else if (get && !strcmp(p, "/api/run")) handle_run(r);
     else if (post && !strcmp(p, "/api/stop")) handle_stop(r);
     else if (post && !strcmp(p, "/api/approve")) handle_approve(r);
@@ -829,11 +933,12 @@ int main(int argc, char **argv) {
         Buf b = { 0 };
         buf_fmt(&b, "%s/%s", cfg.data, DIRS[i]);
         if (!make_dirs(b.s)) { perror(b.s); return 1; }
-        if (i == 2) files_cache_dir(b.s);
+        if (i == 2) { files_cache_dir(b.s); web_init(b.s); }
         buf_free(&b);
     }
     chmod(cfg.data, 0700);
     settings_load();
+    github_init(cfg.data);
     if (strcmp(cfg.host, "127.0.0.1") && strcmp(cfg.host, "::1") && strcmp(cfg.host, "localhost")) cfg.token = load_token();
 
     struct addrinfo h = { 0 }, *a = NULL;

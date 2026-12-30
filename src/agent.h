@@ -13,6 +13,9 @@ typedef struct Turn {
     const EngineConfig *engine;
     const char *root;      /* project folder */
     int code;              /* 1: agent with tools that change things */
+    int online;            /* may search and read the web */
+    int github;            /* online, and the project is on GitHub; set by turn_run */
+    const Json *messages;  /* the chat; set by turn_run */
     int think;             /* reason first: 0 no, 1 briefly, 2 at length */
     int skip;              /* this reply only: answer without reasoning */
     int vision;            /* the engine can see pictures; set by turn_run */

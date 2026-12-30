@@ -10,7 +10,7 @@ HEAD    = $(wildcard src/*.h) src/assets.S voice/lexicon.txt
 
 all: fred fred-say
 
-fred: src/main.c src/agent.c src/files.c src/util.c $(VOICE) $(HEAD) $(wildcard ui/*)
+fred: src/main.c src/agent.c src/files.c src/github.c src/util.c src/web.c $(VOICE) $(HEAD) $(wildcard ui/*)
 	$(CC) $(FLAGS) $(CFLAGS) -DLEXICON -DUI $(filter %.c,$^) src/assets.S -lm -o $@
 
 fred-say: src/fred-say.c $(VOICE) $(HEAD)
