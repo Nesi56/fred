@@ -10,11 +10,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VISION=${VISION:-1}
-ENGINE=${FRED_ENGINE:-fred}
-export FRED_ENGINE=${FRED_PORT:-8484} FRED_ENGINE_PORT=${FRED_ENGINE_PORT:-8485} FRED_THREADS=${FRED_THREADS:-auto} FRED_CTX=${FRED_CTX:-1048576}
+export FRED_ENGINE=${FRED_ENGINE:-fred} FRED_PORT=${FRED_PORT:-8484} FRED_ENGINE_PORT=${FRED_ENGINE_PORT:-8485} FRED_THREADS=${FRED_THREADS:-auto} FRED_CTX=${FRED_CTX:-1048576}
 
 MODEL=${MODEL:-L}
 . scripts/lib.sh
+case $FRED_ENGINE in fred | tarkh) ;; *) die "FRED_ENGINE must be fred or tarkh.";; esac
 
 [ "$(uname -s)" = Linux ] || die "This script is for Linux."
 [ "$(id -u)" != 0 ] || die "Run this as your normal user. It asks for sudo when it needs it."
@@ -26,7 +26,7 @@ esac
 check_space
 
 missing=()
-for c in cc make git curl pdftotext unzip; do command -v "$c" >/dev/null || missing+=("$c"); done
+for c in cc g++ make git curl pdftotext unzip; do command -v "$c" >/dev/null || missing+=("$c"); done
 if [ ${#missing[@]} -gt 0 ]; then
   say "Missing: ${missing[*]}. Installing them with your package manager, which asks for your password."
   if command -v apt-get >/dev/null; then sudo apt-get update -q; sudo apt-get install -y build-essential git curl poppler-utils unzip
@@ -42,12 +42,12 @@ done
 
 say "Building Fred"
 make
-if [ "$ENGINE" = tarkh ]; then build_tarkh; else build_engine; fi
+if [ "$FRED_ENGINE" = tarkh ]; then build_tarkh; fi
 get_model
 
 export FRED_MODEL=$WEIGHTS FRED_VISION=$VISION FRED_LORA=${FRED_LORA-$UNCENSORED}
 start=scripts/fred-engine
-if [ "$ENGINE" = tarkh ]; then start=scripts/tarkh-engine; fi
+if [ "$FRED_ENGINE" = tarkh ]; then start=scripts/tarkh-engine; fi
 log=$SHARE/engine.log
 engine='' fred=''
 # shellcheck disable=SC2317,SC2329

@@ -25,11 +25,6 @@ check_space() {
   if [ "$VISION" = 1 ] && [ ! -f "$SHARE/$EYE" ]; then [ "$(df -BG --output=avail "$SHARE" | tail -1 | tr -dc 0-9)" -ge 1 ] || die "About 1 GB more is needed for pictures."; fi
 }
 
-build_engine() {
-  say "Building Fred's engine"
-  make -C "$PWD" -j"$(nproc 2>/dev/null || echo 4)" fred-engine
-}
-
 # The engine Fred used before his own: Tarkh v2.4.3, which can also read pictures.
 # FRED_ENGINE=tarkh uses it. Everything else here is Fred's own code.
 build_tarkh() {
