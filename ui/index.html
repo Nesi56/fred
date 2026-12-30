@@ -7,6 +7,7 @@
 <link rel="icon" id="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='2'/%3E%3Cpath fill='%23fff' d='M4 4h2v3H4zM10 4h2v3h-2zM4 10h8v2H4z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/style.css">
 <script src="/import.js" defer></script>
+<script src="/arch.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
 <body>
@@ -22,6 +23,7 @@
   <section>
     <label for="project">Project</label>
     <div class="row"><select id="project"></select><button id="new-project">New</button><button id="hub-open">GitHub</button></div>
+    <button type="button" id="arch-open"><span>Architecture</span><span id="arch-count"></span></button>
     <div id="git" hidden>
       <p class="note"><span></span><br><span id="git-note" role="status"></span></p>
       <div class="row"><button id="git-save">Save to GitHub</button><button id="git-update">Get updates</button></div>
@@ -53,22 +55,87 @@
       <button id="say-hello">Hear my voice</button>
     </div>
   </div>
+  <div id="arch" tabindex="-1" hidden>
+    <div class="row">
+      <h1 id="arch-title"></h1>
+      <span class="space"></span>
+      <fieldset class="switch"><legend class="hide">Show</legend>
+        <label><input type="radio" name="arch" value="project" checked><span>Project</span></label>
+        <label><input type="radio" name="arch" value="model"><span>Model</span></label>
+      </fieldset>
+      <button type="button" id="arch-back">Back to chat</button>
+    </div>
+    <div id="arch-project" hidden>
+      <p id="arch-about"></p>
+      <dl id="arch-facts" class="tiles"></dl>
+      <section id="arch-none" hidden>
+        <h2>Give this project experts</h2>
+        <p>An expert is a folder with one job. A page in it says what the expert reads, what it writes and how the result is checked. Fred works as one expert after another and passes on files, so each has little to read and starts quickly.</p>
+        <ul id="sets"></ul>
+        <form id="propose">
+          <label for="propose-text">Or let Fred look at the project and propose some</label>
+          <div class="row"><input type="text" id="propose-text" placeholder="What do you want to do here?" autocomplete="off"><button>Let Fred propose</button><button type="button" id="arch-add-first">Make one yourself</button></div>
+        </form>
+      </section>
+      <section id="arch-some" hidden>
+        <div class="row"><h2>Experts</h2><button type="button" id="arch-fresh">New run</button><button type="button" id="arch-add">Add an expert</button></div>
+        <div id="flow"></div>
+        <div id="expert" hidden></div>
+        <h2>How they perform</h2>
+        <div id="arch-times"></div>
+      </section>
+      <section id="arch-bad" hidden>
+        <div class="row"><h2>To put right</h2><button type="button" id="arch-ask">Ask Fred to do it</button></div>
+        <ul></ul>
+      </section>
+      <section>
+        <h2>Files</h2>
+        <p class="note">The bars show how much there is to read, in tokens.</p>
+        <div id="tree"></div>
+      </section>
+    </div>
+    <div id="arch-model" hidden>
+      <p id="model-note"></p>
+      <dl id="model-facts" class="tiles"></dl>
+      <section id="model-experts" hidden>
+        <h2>The experts inside the model</h2>
+        <p id="model-about"></p>
+        <div class="row">
+          <fieldset class="switch"><legend class="hide">Which work</legend>
+            <label><input type="radio" name="heat" value="all" checked><span>Since the engine started</span></label>
+            <label><input type="radio" name="heat" value="now"><span>Just now</span></label>
+          </fieldset>
+          <p class="note key" id="heat-key"><span><i class="h0"></i>Not picked</span><span>Least picked <i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><i class="h5"></i><i class="h6"></i><i class="h7"></i> Most picked</span></p>
+        </div>
+        <p id="heat-sum"></p>
+        <p class="note">Each row is a layer and each mark an expert. A word goes in at the top, and the next word comes out at the bottom.</p>
+        <div id="heat-box"><canvas id="heat" tabindex="0" role="application" aria-label="Map of the experts. The arrow keys move through it, with Shift ten at a time."></canvas><i id="heat-ring" hidden></i></div>
+        <p class="hide" id="heat-said" role="status"></p>
+        <details><summary>The 20 most picked, as a table</summary><table id="heat-table"></table></details>
+      </section>
+      <section>
+        <h2>How Fred performs</h2>
+        <div id="model-times"></div>
+      </section>
+    </div>
+  </div>
+  <p id="arch-note" role="status"></p>
   <form id="composer">
     <ul id="pictures" aria-label="Pictures to send" hidden></ul>
     <p id="picture-tip" class="note" hidden>Crop to the part you mean. Fred can misread small print, so check numbers that matter.</p>
     <p id="online-tip" class="note" hidden>Fred can search the web. What he searches for goes to the search site, and sites he opens see your internet address.</p>
     <textarea id="text" rows="2" placeholder="Message Fred" aria-label="Message Fred"></textarea>
     <div class="row">
-      <fieldset class="switch"><legend class="hide">Mode</legend>
+      <fieldset class="switch mode"><legend class="hide">Mode</legend>
         <label><input type="radio" name="mode" value="chat" checked><span>Chat</span></label>
         <label><input type="radio" name="mode" value="code"><span>Code</span></label>
       </fieldset>
       <label class="check"><input type="checkbox" id="online"> Online</label>
-      <label class="check"><input type="checkbox" id="speak"> Speak replies</label>
+      <label class="check chat-only"><input type="checkbox" id="speak"> Speak replies</label>
       <label class="check">Think first <select id="think"><option value="">No</option><option value="short">Briefly</option><option value="long">At length</option></select></label>
       <label class="check code-only"><input type="checkbox" id="auto-edit"> Edit files without asking</label>
       <button type="button" id="add-picture" hidden>Add picture</button>
-      <button type="button" id="voice-open">Voice</button>
+      <button type="button" id="voice-open" class="chat-only">Voice</button>
       <input type="file" id="pick-picture" accept="image/*" multiple hidden>
       <span class="space"></span>
       <button type="button" id="stop" hidden>Stop</button>
@@ -146,5 +213,25 @@
   <div class="bar"><strong></strong><span class="space"></span><button type="button" id="viewer-edit">Edit</button><button type="button" id="viewer-save" hidden>Save</button><button type="button" class="close">Close</button></div>
   <pre tabindex="0"></pre><textarea id="viewer-text" aria-label="Text of the file" spellcheck="false" hidden></textarea><img alt="" hidden>
 </dialog>
+<dialog id="reject" aria-labelledby="reject-title">
+  <div class="bar"><strong id="reject-title">What is not right?</strong><button type="button" class="close">Close</button></div>
+  <form class="body" id="reject-form">
+    <label class="hide" for="reject-why">What is not right</label>
+    <textarea id="reject-why" rows="3"></textarea>
+    <div class="row"><span class="space"></span><button class="main">Send it back</button></div>
+  </form>
+</dialog>
+<dialog id="recruit" aria-labelledby="recruit-title">
+  <div class="bar"><strong id="recruit-title">Add an expert</strong><button type="button" class="close">Close</button></div>
+  <form class="body" id="recruit-form">
+    <label for="recruit-name">Name</label>
+    <input type="text" id="recruit-name" maxlength="40" required autocomplete="off" placeholder="translate">
+    <label for="recruit-job">Its one job</label>
+    <input type="text" id="recruit-job" maxlength="300" required autocomplete="off" placeholder="Turn the finished text into Spanish.">
+    <p class="note">It works after the last one. Next you see the page that says what it reads, does and writes, and you can fill it in.</p>
+    <div class="row"><span id="recruit-note" class="note" role="status"></span><span class="space"></span><button class="main">Add</button></div>
+  </form>
+</dialog>
+<div id="tip" hidden></div>
 </body>
 </html>

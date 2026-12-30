@@ -272,7 +272,7 @@ function thoughts(text) { const d = el("details"); d.append(el("summary", "", "F
 let run = "", look = 0; /* the task shown, and a number that changes when something else is shown */
 const drafts = new Map(), unread = new Set();
 function leave() { /* before another chat is shown */
-  drafts.set(chat, { text: $("text").value, pictures });
+  drafts.set(chat, { text: $("text").value, pictures }); Arch.close(); document.body.classList.remove("by-expert");
   look++; run = ""; speaker.stop(); clearLog(); showButtons();
 }
 function arrive(id) {
@@ -291,6 +291,8 @@ async function openChat(id, again = 0) {
     if ([...$("project").options].some(o => o.value === c.project) && $("project").value !== c.project) { $("project").value = c.project; loadFiles(); }
     if (c.source) add(el("p", "note", `Imported from ${c.source.replace(/^A/, "a")}.${c.used > 6000 && !c.messages.some(m => m.tokens) ? ` It has about ${short(c.used)} tokens. Fred reads them when you send your next message, which can take a while the first time.` : ""}`));
     room.used = c.used || 0; showContext();
+    if (c.expert) { document.body.classList.add("by-expert"); add(Arch.chatNote(c.expert)); }
+    const last = c.messages[c.messages.length - 1];
     for (const m of c.messages) {
       if (m.summary) add(compacted(m.summary));
       if (m.role === "user") userMsg(m);
@@ -298,6 +300,7 @@ async function openChat(id, again = 0) {
         if (m.thinking) add(thoughts(m.thinking));
         if (m.content) { markdown(add(el("div", "msg")), m.content); if (m.cut) add(cutNote()); }
         for (const t of m.tool_calls || []) calls[t.id] = toolBox(t.function.name, t.function.arguments);
+        if (m.check) add(m === last && !c.run && m.check.result !== "pass" ? Arch.verdictBox(m.check, c.expert, id) : Arch.verdictNote(m.check));
       } else if (calls[m.tool_call_id]) toolResult(calls[m.tool_call_id], m.content);
     }
     log.scrollTop = log.scrollHeight;
@@ -313,12 +316,12 @@ async function openChat(id, again = 0) {
 /* Shows a task from its events until it ends or something else is shown. */
 async function watch(response, mine, sent) {
   const project = $("project").value, wait = add(el("p", "note", "Reading…"));
-  let speak = sent && $("speak").checked, live = sent, body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading", ended = false;
+  let speak = sent && $("speak").checked, live = sent, body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading", ended = false, expert = "";
   const paint = () => { frame = 0; if (body) follow(() => markdown(body, src)); };
   const closeText = () => { if (frame) { cancelAnimationFrame(frame); paint(); } body = null; src = ""; think = null; };
   const show = text => { wait.textContent = text; wait.hidden = false; log.append(wait); };
   const on = {
-    chat(d) { const fresh = !chat; chat = d.id; run = d.run; showButtons(); if (fresh) loadChats(); },
+    chat(d) { const fresh = !chat; chat = d.id; run = d.run; expert = d.expert; showButtons(); if (fresh) loadChats(); },
     user(d) { if (sent) return; for (const p of d.pictures) wait.before(shot(p, project)); wait.before(el("div", "msg user", d.text)); log.scrollTop = log.scrollHeight; },
     live() { live = true; if ($("speak").checked) { speaker.start(); speak = true; } },
     queued(d) { show(`Waiting for Fred to finish a step in “${d.title}”…`); loadChats(); },
@@ -336,6 +339,10 @@ async function watch(response, mine, sent) {
     approve(d) { ask?.remove(); ask = askBox(d, live); loadChats(); },
     answered() { ask?.remove(); ask = null; loadChats(); },
     result(d) { toolResult(tool, d.result); show("Reading…"); if (live && /^(write_file|edit_file|run_command|save_to_github)$/.test(d.name)) loadFiles(); },
+    writing() { closeText(); show("Writing…"); },
+    checking(d) { if (!d.by) return; closeText(); stage = "Checking the result:"; show("Checking the result…"); },
+    check(d) { wait.hidden = true; add(d.result === "pass" ? Arch.verdictNote(d) : Arch.verdictBox(d, expert, chat)); if (live) loadFiles(); },
+    next(d) { if (d.error) problem(d.error); else Arch.nextNote(d); },
     speed(d) { if (d.predicted_per_second) speed = d.predicted_per_second; },
     error(d) { closeText(); problem(d.text); },
     done() { ended = true; },
@@ -362,17 +369,18 @@ async function watch(response, mine, sent) {
   if (facts.length) add(el("p", "note", facts.join(" · ")));
 }
 
-async function send(text) {
+async function send(text, more = {}) {
   const sent = pictures, project = $("project").value, mine = look, to = chat;
   pictures = []; showPictures();
   if ($("speak").checked) speaker.start(); else speaker.stop();
   busy = true; showButtons();
+  for (const b of log.querySelectorAll(".verdict")) b.settle(); /* work goes on, so the last check is over */
   for (const p of sent) { const i = add(el("img", "shot")); i.alt = p.name; i.src = p.url; }
   add(el("div", "msg user", text)); log.scrollTop = log.scrollHeight;
   try {
     for (const p of sent) await api("/api/file?" + q({ project, path: p.path }), { method: "PUT", body: p.blob });
     if (sent.length) loadFiles();
-    const r = await post("/api/send", { chat: to, pictures: sent.map(p => p.path), project, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked, online: $("online").checked });
+    const r = await post("/api/send", { chat: to, pictures: sent.map(p => p.path), project, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked, online: $("online").checked, ...more });
     busy = false; loadChats();
     if (mine === look) await watch(r, mine, true); else r.body.cancel().catch(() => { });
   } catch (e) {
@@ -402,9 +410,11 @@ async function loadFiles() {
   try { files = await (await api("/api/files?" + q({ project }))).json(); } catch { files = []; }
   list.replaceChildren();
   if (!files.length) list.append(el("li", "none", "Drop files here to add them."));
-  for (const f of files.slice(0, 500)) row(list, f.path, () => view(f.path), async () => { await api("/api/file?" + q({ project, path: f.path }), { method: "DELETE" }); loadFiles(); }, "file");
-  if (files.length > 500) list.append(el("li", "none", `and ${files.length - 500} more`));
-  loadGit();
+  const now = files.filter(f => !/(^|\/)_archive\//.test(f.path)), old = files.length - now.length; /* results of earlier runs are on the architecture page */
+  for (const f of now.slice(0, 500)) row(list, f.path, () => view(f.path), async () => { await api("/api/file?" + q({ project, path: f.path }), { method: "DELETE" }); loadFiles(); }, "file");
+  if (now.length > 500) list.append(el("li", "none", `and ${now.length - 500} more`));
+  if (old) list.append(el("li", "none", `and ${old} from earlier runs, in _archive`));
+  loadGit(); await Arch.refresh();
 }
 
 /* ---- projects from GitHub ---- */
@@ -517,16 +527,16 @@ showOnline();
 const DOING = { working: "Working", waiting: "Waiting", asking: "Needs your answer" };
 let chats = [], timer = 0, shown = "";
 async function loadChats() {
-  const before = new Map(chats.filter(c => c.state).map(c => [c.id, c]));
+  const before = new Map(chats.filter(c => c.state).map(c => [c.id, c])), states = () => chats.map(c => c.id + c.state).join(), was = states();
   try { chats = await (await api("/api/chats")).json(); } catch { return; }
   for (const c of chats) if (before.has(c.id) && !c.state && c.id !== chat) unread.add(c.id);
-  showChats();
+  showChats(); if (Arch.on && was !== states()) Arch.refresh();
   clearTimeout(timer);
   if (chats.some(c => c.state)) timer = setTimeout(loadChats, 2000);
 }
 /* A line above the open chat about what goes on in others. */
 function showOthers() {
-  const list = chats.filter(c => c.id !== chat && (c.state || unread.has(c.id))), c = list.find(c => c.state === "asking") || list.find(c => c.state === "working") || list.find(c => c.state) || list[0], bar = $("others");
+  const list = chats.filter(c => c.id !== chat && (c.state || unread.has(c.id)) && (c.state === "asking" || !Arch.shows(c.id))), c = list.find(c => c.state === "asking") || list.find(c => c.state === "working") || list.find(c => c.state) || list[0], bar = $("others");
   document.title = chats.some(c => c.state === "asking") ? "Fred needs your answer" : chats.some(c => c.state) ? "Fred is working…" : "Fred";
   bar.hidden = !c;
   if (!c) return;
@@ -648,8 +658,9 @@ $("import-go").onclick = async () => {
 };
 $("find-chat").oninput = showChats;
 
-$("project").onchange = () => { store.set("project", $("project").value); newChat(); loadFiles(); };
-$("new-project").onclick = async () => { const name = prompt("Name for the new project")?.trim(); if (!name) return; try { await post("/api/projects", { name }); await loadProjects(name); newChat(); } catch (e) { alert(e.message); } };
+const elsewhere = () => Arch.on ? Arch.other() : newChat(); /* another project was chosen */
+$("project").onchange = () => { store.set("project", $("project").value); elsewhere(); loadFiles(); };
+$("new-project").onclick = async () => { const name = prompt("Name for the new project")?.trim(); if (!name) return; try { await post("/api/projects", { name }); elsewhere(); await loadProjects(name); } catch (e) { alert(e.message); } };
 $("new-chat").onclick = newChat;
 $("add-files").onclick = () => $("pick-files").click();
 $("add-folder").onclick = () => $("pick-folder").click();
@@ -664,9 +675,9 @@ const demo = () => { speaker.start(); speaker.feed("Hello, I am Fred. I run enti
 $("voice-test").onclick = demo; $("say-hello").onclick = demo;
 for (const r of document.getElementsByName("mode")) r.onchange = () => document.body.classList.toggle("coding", document.querySelector("[name=mode]:checked").value === "code");
 $("stop").onclick = () => { if (!run) return; speaker.stop(); $("stop").disabled = true; post("/api/stop", { run }).catch(() => { }); };
-$("composer").onsubmit = e => { e.preventDefault(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : ""); if (!t || busy || run) return; $("text").value = ""; send(t); };
+$("composer").onsubmit = e => { e.preventDefault(); if (Arch.on) return Arch.all(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : ""); if (!t || busy || run) return; $("text").value = ""; send(t); };
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } };
-for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); if ($("settings").open || $("hub").open || $("saver").open) return; if ($("importer").open) { if (t === "drop" && e.dataTransfer.files.length && !$("import-pick").disabled) readExport([...e.dataTransfer.files]); return; } document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
+for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); if ($("importer").open) { if (t === "drop" && e.dataTransfer.files.length && !$("import-pick").disabled) readExport([...e.dataTransfer.files]); return; } if (document.querySelector("dialog[open]")) return; document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
   const f = [...e.dataTransfer.files]; if (vision && e.target.closest?.("#composer") && f.every(x => x.type.startsWith("image/"))) addPictures(f); else upload(f); });
 
 async function status() {
@@ -674,5 +685,5 @@ async function status() {
   try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, ${$("online").checked ? "online" : "offline"}` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; $("add-picture").hidden = !vision; Object.assign(room, { size: j.context, most: j.engine ? j.context_most : 0, at: j.compact_at }); for (const id of ["context-size", "context-exact"]) $(id).disabled = !j.engine; if (!choosing) showContext(); }
   catch (e) { s.textContent = e.message; s.className = "bad"; }
 }
-status(); setInterval(() => { if (!document.hidden) { status(); if (!chats.some(c => c.state)) loadChats(); } }, 15000);
+Arch.init(); status(); setInterval(() => { if (!document.hidden) { status(); if (!chats.some(c => c.state)) loadChats(); } }, 15000);
 loadProjects().catch(e => problem(e.message)); loadChats();

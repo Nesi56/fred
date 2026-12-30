@@ -33,7 +33,7 @@
 #define MAX_CLIENTS 48
 #define MIN_CTX 8192
 
-extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[], ui_import_start[], ui_import_end[], set_guide_start[];
+extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[], ui_import_start[], ui_import_end[], ui_arch_start[], ui_arch_end[], set_guide_start[];
 
 static struct {
     char *data, *host, *port, *token; /* token is NULL when only this machine can connect */
@@ -1082,6 +1082,7 @@ static void route(Req *r) {
     if (get && !strcmp(p, "/style.css")) { reply(r->fd, 200, "text/css; charset=utf-8", ui_css_start, (size_t)(ui_css_end - ui_css_start), NULL); return; }
     if (get && !strcmp(p, "/app.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_js_start, (size_t)(ui_js_end - ui_js_start), NULL); return; }
     if (get && !strcmp(p, "/import.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_import_start, (size_t)(ui_import_end - ui_import_start), NULL); return; }
+    if (get && !strcmp(p, "/arch.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_arch_start, (size_t)(ui_arch_end - ui_arch_start), NULL); return; }
     if (!get && !r->ours) { fail(r->fd, 403, "Missing X-Fred header."); return; }
 
     if (get && !strcmp(p, "/api/status")) {
