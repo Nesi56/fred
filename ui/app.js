@@ -566,7 +566,7 @@ function closeSettings() {
 }
 $("settings-open").onclick = () => settingsOn ? closeSettings() : openSettings();
 $("settings-back").onclick = closeSettings;
-$("settings-import").onclick = () => { closeSettings(); $("import-open").click(); };
+$("settings-import").onclick = () => { closeSettings(); openImporter(); };
 async function saveKey(key, text) { try { await post("/api/search-key", { key }); $("search-note").textContent = text; } catch (e) { $("search-note").textContent = e.message; } showKey(); }
 $("search-form").onsubmit = e => { e.preventDefault(); const k = $("search-key").value.trim(); if (k) saveKey(k, "Saved."); };
 $("search-forget").onclick = () => saveKey("", "Removed.");
@@ -686,7 +686,7 @@ async function readExport(list) {
   $("import-project").replaceChildren(...[...$("project").options].map(o => new Option(o.value, o.value))); $("import-project").value = $("project").value;
   countPicks();
 }
-$("import-open").onclick = () => { $("import-found").hidden = true; $("import-note").textContent = ""; $("importer").showModal(); };
+function openImporter() { $("import-found").hidden = true; $("import-note").textContent = ""; $("importer").showModal(); }
 $("import-close").onclick = () => $("importer").close();
 $("import-pick").onclick = () => $("pick-import").click();
 $("pick-import").onchange = async e => { const f = [...e.target.files]; e.target.value = ""; if (f.length) await readExport(f); };

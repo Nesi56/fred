@@ -157,7 +157,7 @@ You can go to other chats while experts work. The layout is that of [icm-archite
 
 ## Chats from other assistants
 
-Press Import above the list of chats and choose an export: the zip, or the files in it. Then pick the chats you want. Nothing leaves your computer, and adding the same export again skips the chats you already have.
+Open Settings and, under Chats, press Import, then choose an export: the zip, or the files in it. Then pick the chats you want. Nothing leaves your computer, and adding the same export again skips the chats you already have.
 
 Fred reads the exports of ChatGPT, Gemini (Google Takeout, My Activity), Grok, DeepSeek, Google AI Studio, Open WebUI and LM Studio, most other JSON lists of messages, and text or Markdown in which turns start with a name such as "You:" and "Assistant:". "Where to get one" in the window says where to find them.
 
