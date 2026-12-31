@@ -119,6 +119,59 @@
       </section>
     </div>
   </div>
+  <div id="settings-page" tabindex="-1" hidden>
+    <div class="row"><h1>Settings</h1><span class="space"></span><button type="button" id="settings-back">Back to chat</button></div>
+    <section class="set">
+      <h2>Appearance</h2>
+      <h3>Theme</h3>
+      <fieldset class="switch" id="theme"><legend class="hide">Theme</legend>
+        <label><input type="radio" name="theme" value="system" checked><span>System</span></label>
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+      </fieldset>
+      <h3>Text size</h3>
+      <fieldset class="switch" id="textsize"><legend class="hide">Text size</legend>
+        <label><input type="radio" name="size" value="normal" checked><span>Normal</span></label>
+        <label><input type="radio" name="size" value="large"><span>Large</span></label>
+        <label><input type="radio" name="size" value="larger"><span>Larger</span></label>
+      </fieldset>
+      <h3>Logo</h3>
+      <fieldset id="looks"><legend class="hide">Logo</legend></fieldset>
+      <div class="row" id="own-look" hidden><label class="check">Inside <input type="color" id="look-inside"></label><label class="check">Lines <input type="color" id="look-lines"></label></div>
+    </section>
+    <section class="set">
+      <h2>Voice</h2>
+      <p class="note">Fred's voice is built here on this computer, not from a recording. Move a slider, then try it.</p>
+      <div id="voice">
+        <label>Speed <input type="range" id="rate" min="90" max="320" step="5"><output for="rate"></output></label>
+        <label>Pitch <input type="range" id="pitch" min="60" max="200" step="2"><output for="pitch"></output></label>
+        <label>Inflection <input type="range" id="inflection" min="0" max="1" step="0.05"><output for="inflection"></output></label>
+        <button type="button" id="voice-test">Try it</button>
+        <button type="button" id="voice-reset">Reset</button>
+      </div>
+    </section>
+    <section class="set">
+      <h2>Web search</h2>
+      <p id="search-how" class="note">When Online is ticked, Fred searches with DuckDuckGo, which needs no key but sometimes turns programs away. Then he uses Wikipedia. With a key for the Brave Search API he uses that first.</p>
+      <form class="row" id="search-form"><label class="hide" for="search-key">Brave Search key</label><input type="password" id="search-key" placeholder="Brave Search key" autocomplete="off"><button class="main">Save</button><button type="button" id="search-forget" hidden>Remove key</button></form>
+      <p class="note" id="search-note" role="status"></p>
+    </section>
+    <section class="set">
+      <h2>Chats</h2>
+      <p class="note">Bring in chats from another assistant. Fred reads the export on this computer.</p>
+      <button type="button" id="settings-import">Import chats</button>
+    </section>
+    <section class="set">
+      <h2>Speed</h2>
+      <p class="note">How fast Fred writes depends most on memory. The model is about 12 GB; while it fits in free memory, words come quickly, and when it does not, the parts he needs are read from the disk and he slows right down.</p>
+      <ul class="note">
+        <li><b>Free some memory.</b> Closing the web browser and other large programs before you run Fred is the single biggest change on a 16 GB machine.</li>
+        <li><b>Use the smaller model.</b> Start Fred with <code>MODEL=M</code> for a model that fits with room to spare and runs faster, a little less sharp.</li>
+        <li><b>The Raspberry Pi 5</b> is the real target: with nothing else running and the system tuned for it, it is faster than a loaded laptop.</li>
+      </ul>
+      <p class="note" id="speed-now" role="status"></p>
+    </section>
+  </div>
   <p id="arch-note" role="status"></p>
   <form id="composer">
     <ul id="pictures" aria-label="Pictures to send" hidden></ul>
@@ -140,13 +193,6 @@
       <span class="space"></span>
       <button type="button" id="stop" hidden>Stop</button>
       <button id="send" class="main">Send</button>
-    </div>
-    <div id="voice" hidden>
-      <label>Speed <input type="range" id="rate" min="90" max="320" step="5"><output for="rate"></output></label>
-      <label>Pitch <input type="range" id="pitch" min="60" max="200" step="2"><output for="pitch"></output></label>
-      <label>Inflection <input type="range" id="inflection" min="0" max="1" step="0.05"><output for="inflection"></output></label>
-      <button type="button" id="voice-test">Try it</button>
-      <button type="button" id="voice-reset">Reset</button>
     </div>
   </form>
 </main>
@@ -170,17 +216,6 @@
       <ul id="import-list"></ul>
       <div class="row"><label class="check">Add to project <select id="import-project"></select></label><span class="space"></span><button type="button" class="main" id="import-go">Import</button></div>
     </div>
-  </div>
-</dialog>
-<dialog id="settings" aria-labelledby="settings-title">
-  <div class="bar"><strong id="settings-title">Settings</strong><button type="button" class="close">Close</button></div>
-  <div class="body">
-    <fieldset id="looks"><legend>Logo</legend></fieldset>
-    <div class="row" id="own-look" hidden><label class="check">Inside <input type="color" id="look-inside"></label><label class="check">Lines <input type="color" id="look-lines"></label></div>
-    <h3>Web search</h3>
-    <p id="search-how">When Online is ticked, Fred searches with DuckDuckGo, which needs no key but sometimes turns programs away. Then he uses Wikipedia. With a key for the Brave Search API he uses that first.</p>
-    <form class="row" id="search-form"><label class="hide" for="search-key">Brave Search key</label><input type="password" id="search-key" placeholder="Brave Search key" autocomplete="off"><button class="main">Save</button><button type="button" id="search-forget" hidden>Remove key</button></form>
-    <p class="note" id="search-note" role="status"></p>
   </div>
 </dialog>
 <dialog id="hub" aria-labelledby="hub-title">

@@ -160,9 +160,19 @@ Fred reads the exports of ChatGPT, Gemini (Google Takeout, My Activity), Grok, D
 - Gemini's export does not always say which questions belong together. Fred then groups those less than half an hour apart.
 - You can go on with an imported chat. Fred reads all of it first, which takes a while for a long one.
 
-## Logo
+## Settings
 
-Settings has the logo in its original black and white, in pea-soup green with a black outline like an old handheld game, and in amber and blue, or you can choose both colours yourself. The icon in the browser tab follows.
+The **Settings** button at the top opens a page that gathers everything in one place, not a small dialog:
+
+- **Theme:** follow the system, or force light or dark.
+- **Text size:** normal, large or larger, for the whole window.
+- **Logo:** the original black and white, pea-soup green with a black outline like an old handheld game, amber or blue, or both colours chosen yourself. The icon in the browser tab follows.
+- **Voice:** speed, pitch and inflection, with a button to try them.
+- **Web search:** a key for the Brave Search API.
+- **Chats:** bring in an export from another assistant.
+- **Speed:** why Fred's pace depends on free memory, and what helps.
+
+Everything is kept in the browser on this computer. The window remembers your theme and text size the next time you open it.
 
 ## Uncensored
 

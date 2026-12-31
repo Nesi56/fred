@@ -62,6 +62,17 @@ for (const [k, v] of Object.entries(LOOKS)) {
 for (const [id, k] of [["look-inside", "inside"], ["look-lines", "lines"]]) $(id).oninput = () => { logo[k] = $(id).value; store.set("look", logo); showLook(); };
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", showLook);
 showLook();
+
+/* theme (system / light / dark) and text size, kept in this browser */
+const appear = { theme: store.get("theme", "system"), size: store.get("size", "normal") };
+function applyAppear() { const h = document.documentElement; h.dataset.theme = appear.theme; h.dataset.size = appear.size; showLook(); }
+function showAppear() {
+  for (const i of document.getElementsByName("theme")) i.checked = i.value === appear.theme;
+  for (const i of document.getElementsByName("size")) i.checked = i.value === appear.size;
+}
+for (const i of document.getElementsByName("theme")) i.onchange = () => { appear.theme = i.value; store.set("theme", appear.theme); applyAppear(); };
+for (const i of document.getElementsByName("size")) i.onchange = () => { appear.size = i.value; store.set("size", appear.size); applyAppear(); };
+applyAppear();
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => { if (!speaker.source) { drawFace(0, true); setTimeout(() => speaker.source || drawFace(), 130); } }, 4200);
 
 /* ---- speech: sentences are spoken as soon as they are complete ---- */
@@ -276,7 +287,7 @@ function thoughts(text) { const d = el("details"); d.append(el("summary", "", "F
 let run = "", look = 0; /* the task shown, and a number that changes when something else is shown */
 const drafts = new Map(), unread = new Set();
 function leave() { /* before another chat is shown */
-  drafts.set(chat, { text: $("text").value, pictures }); Arch.close(); document.body.classList.remove("by-expert");
+  drafts.set(chat, { text: $("text").value, pictures }); Arch.close(); closeSettings(); document.body.classList.remove("by-expert");
   look++; run = ""; speaker.stop(); clearLog(); showButtons();
 }
 function arrive(id) {
@@ -534,11 +545,32 @@ $("hub-find").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $(
 
 /* ---- settings ---- */
 async function showKey() { try { const k = (await (await api("/api/search-key")).json()).key; $("search-forget").hidden = !k; $("search-key").value = ""; $("search-key").placeholder = k ? "A key is saved" : "Brave Search key"; } catch { } }
-$("settings-open").onclick = () => { $("search-note").textContent = ""; showLook(); showKey(); $("settings").showModal(); };
+let settingsOn = false;
+function openSettings(section) {
+  if (settingsOn) return;
+  if (Arch.on) Arch.close();
+  settingsOn = true;
+  $("log").hidden = $("composer").hidden = $("arch").hidden = true;
+  $("context").hidden = true; $("context-open").setAttribute("aria-expanded", false);
+  $("settings-open").setAttribute("aria-current", "true");
+  $("settings-page").hidden = false;
+  $("search-note").textContent = ""; showLook(); showKey(); showVoice(); showAppear();
+  $("settings-page").scrollTop = 0;
+  if (section) $(section).scrollIntoView({ block: "start" }); else $("settings-page").focus();
+}
+function closeSettings() {
+  if (!settingsOn) return;
+  settingsOn = false;
+  $("settings-page").hidden = true; $("settings-open").removeAttribute("aria-current");
+  $("log").hidden = $("composer").hidden = false;
+}
+$("settings-open").onclick = () => settingsOn ? closeSettings() : openSettings();
+$("settings-back").onclick = closeSettings;
+$("settings-import").onclick = () => { closeSettings(); $("import-open").click(); };
 async function saveKey(key, text) { try { await post("/api/search-key", { key }); $("search-note").textContent = text; } catch (e) { $("search-note").textContent = e.message; } showKey(); }
 $("search-form").onsubmit = e => { e.preventDefault(); const k = $("search-key").value.trim(); if (k) saveKey(k, "Saved."); };
 $("search-forget").onclick = () => saveKey("", "Removed.");
-for (const id of ["settings", "hub", "saver"]) $(id).querySelector(".close").onclick = () => $(id).close();
+for (const id of ["hub", "saver"]) $(id).querySelector(".close").onclick = () => $(id).close();
 $("online").checked = store.get("online", false);
 const showOnline = () => { $("online-tip").hidden = !$("online").checked; };
 $("online").onchange = () => { store.set("online", $("online").checked); showOnline(); status(); };
@@ -688,7 +720,7 @@ $("menu").onclick = () => $("menu").setAttribute("aria-expanded", document.body.
 $("add-picture").onclick = () => $("pick-picture").click();
 $("pick-picture").onchange = async e => { await addPictures([...e.target.files]); e.target.value = ""; $("text").focus(); };
 $("text").onpaste = e => { const f = [...e.clipboardData.files].filter(x => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); addPictures(f); } };
-$("voice-open").onclick = () => $("voice").hidden = !$("voice").hidden;
+$("voice-open").onclick = () => openSettings("voice");
 $("voice-reset").onclick = () => { Object.assign(voice, VOICE); store.set("voice", voice); showVoice(); };
 const demo = () => { speaker.start(); speaker.feed("Hello, I am Fred. I run entirely on this computer.", true); };
 $("voice-test").onclick = demo; $("say-hello").onclick = demo;
