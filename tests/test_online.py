@@ -100,7 +100,7 @@ class TestWeb(Online):
     def test_search_and_read(self):
         Engine.script = [[("web_search", {"query": "marmalade & toast"})], [("read_page", {"url": self.at + "/page"})], "It has 4 grams."]
         ev = self.send("How much sugar?", online=True)
-        self.assertEqual(self.names(), {"web_search", "read_page"})
+        self.assertEqual(self.names(), {"web_search", "read_page", "list_chats", "read_chat"})
         self.assertNotIn("offline", Engine.seen[0]["messages"][0]["content"]); self.assertIn("(Today is ", Engine.seen[0]["messages"][1]["content"])
         found, page = self.results()
         self.assertIn(f"1. All about marmalade\n{self.at}/page\nMarmalade & toast facts.", found); self.assertNotIn("advertisement", found)

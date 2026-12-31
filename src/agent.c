@@ -8,6 +8,7 @@
 #include "syntax.h"
 #include "web.h"
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <limits.h>
 #include <netdb.h>
@@ -89,6 +90,10 @@ static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is
     FN("read_page", "Read a web page or PDF.", S("url", "address, from a search result or the user") "," S("about", "optional: what to look for in a long page") "," I("part", "part of a long page, default 1"), "\"url\"")
 #define HUB_READ FN("github_issues", "List the open issues and pull requests of this project, or read one.", I("number", "optional: which one to read"), "")
 #define HUB_WRITE FN("save_to_github", "Commit all changed files and push them to GitHub.", S("message", "what changed, in one line") "," S("branch", "optional: another branch, made if new"), "\"message\"")
+/* Other chats in this project, read-only, for when the user refers to one. */
+#define CHAT_TOOLS \
+    FN("list_chats", "List the other chats in this project, newest first, each with its id and a short piece of it. Use when the user refers to another chat or earlier work.", S("query", "optional words to find chats about"), "") "," \
+    FN("read_chat", "Read another chat in this project by its id, from list_chats.", S("id", "the chat's id"), "\"id\"")
 
 /* Other names the model gives an argument. It knows many programs' tools, and after a few steps it mixes them up. */
 static const char *const ALSO[][2] = {
@@ -96,6 +101,7 @@ static const char *const ALSO[][2] = {
     { "old_text", " old old_string old_str find search " }, { "new_text", " new new_string new_str replace replacement " },
     { "query", " query_str query_string pattern text words keywords " }, { "command", " cmd " }, { "folder", " path dir directory " },
     { "start", " start_line line offset " }, { "lines", " limit count num_lines " }, { "url", " address link " }, { "message", " commit_message " }, { "branch", " branch_name " },
+    { "id", " chat chat_id chatid chat_name " },
 };
 
 /* ---- engine connection ---- */
@@ -296,9 +302,11 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     if (open_here) buf_fmt(b, "{\"role\":\"system\",\"content\":\"Reasoning effort is set to %s.\"},", t->think > 1 ? "high" : "low");
     buf_str(b, "{\"role\":\"system\",\"content\":");
     Buf sys = { 0 };
+    int cross = !t->expert && t->data && t->project && *t->project;
     buf_fmt(&sys, t->code ? CODE_PROMPT : CHAT_PROMPT, t->online ? "" : ", offline");
     if (t->online) buf_str(&sys, WEB_PROMPT);
     if (t->github && t->code) buf_str(&sys, HUB_PROMPT);
+    if (cross) buf_str(&sys, "\nThis chat is one of several in this project. When the user refers to another chat or to earlier work not in front of you, use list_chats and read_chat to find it.");
     if (*summary && !brief) buf_fmt(&sys, "\n\nThis chat is long, so its earlier part was replaced by the summary below, which you wrote. Go on from there.\n\n%s", summary);
     json_quote(b, sys.s);
     buf_free(&sys);
@@ -327,8 +335,8 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     if (task && task->text) { buf_str(b, ",{\"role\":\"user\",\"content\":"); json_quote(b, task->text); buf_str(b, "}"); }
     if (open_here) buf_fmt(b, ",{\"role\":\"assistant\",\"content\":\"<think>%s\"}],\"continue_final_message\":true", t->skip || task ? "</think>" : "");
     else buf_str(b, "]");
-    const char *const list[] = { t->code || tools > 1 ? READ_TOOLS : NULL, t->code ? WRITE_TOOLS : NULL, t->online ? WEB_TOOLS : NULL, t->github ? HUB_READ : NULL, t->github && t->code ? HUB_WRITE : NULL };
-    for (int i = 0, n = 0; tools && i < 5; i++) if (list[i]) { buf_str(b, n++ ? "," : ",\"tools\":["); buf_str(b, list[i]); }
+    const char *const list[] = { t->code || tools > 1 ? READ_TOOLS : NULL, t->code ? WRITE_TOOLS : NULL, t->online ? WEB_TOOLS : NULL, t->github ? HUB_READ : NULL, t->github && t->code ? HUB_WRITE : NULL, cross ? CHAT_TOOLS : NULL };
+    for (int i = 0, n = 0; tools && i < 6; i++) if (list[i]) { buf_str(b, n++ ? "," : ",\"tools\":["); buf_str(b, list[i]); }
     if (tools) buf_str(b, "]");
     buf_str(b, "}");
 }
@@ -575,6 +583,29 @@ static char *line_ends(const char *text, const char *file) {
     return buf_take(&b);
 }
 
+/* ---- other chats in the same project, read only ---- */
+typedef struct { char id[17]; char *title; char *snip; long long when; } ChatRef;
+static int chatref_newer(const void *a, const void *b) {
+    long long x = ((const ChatRef *)a)->when, y = ((const ChatRef *)b)->when;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+static int chat_id_ok(const char *s) {
+    size_t n = strlen(s);
+    if (!n || n > 16) return 0;
+    for (size_t i = 0; i < n; i++) if (!isxdigit((unsigned char)s[i])) return 0;
+    return 1;
+}
+/* The first thing the user said in a chat, cut short and on one line, for the list. */
+static char *chat_snippet(const Json *c) {
+    const Json *ms = json_get(c, "messages");
+    for (const Json *m = ms ? ms->child : NULL; m; m = m->next)
+        if (!strcmp(json_str(m, "role", ""), "user")) {
+            const char *s = json_str(m, "content", "");
+            if (*s) { char *r = xstrndup(s, utf8_cut(s, 100)); for (char *p = r; *p; p++) if (*p == '\n' || *p == '\r') *p = ' '; return r; }
+        }
+    return NULL;
+}
+
 /* again: the model asks a second time for lines it was told it has. part: the answer was full before the call was complete.
  * Returns 1 if it was told that it has those lines. */
 static int run_tool(Turn *t, const char *name, const char *raw, int again, int part, Buf *out, Json *result) {
@@ -612,6 +643,78 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
     }
     if (!strcmp(name, "search_files")) {
         if (!project_search(t->root, json_str(a, "query", ""), 6, 900, out, NULL)) buf_str(out, "Nothing matched.");
+        goto end;
+    }
+    if (!strcmp(name, "list_chats") || !strcmp(name, "read_chat")) {
+        if (!t->data || !t->project || !*t->project) { buf_str(out, "Error: this chat is not in a project, so it has no others to look at."); goto end; }
+        Buf dir = { 0 };
+        buf_fmt(&dir, "%s/chats", t->data);
+        if (!strcmp(name, "read_chat")) {
+            const char *id = json_str(a, "id", "");
+            if (!chat_id_ok(id)) { buf_str(out, "Error: give the id of a chat, as list_chats shows it."); buf_free(&dir); goto end; }
+            if (t->chat_id && !strcmp(id, t->chat_id)) { buf_str(out, "That is this chat, the one you are already in."); buf_free(&dir); goto end; }
+            Buf cf = { 0 };
+            buf_fmt(&cf, "%s/%s.json", dir.s, id);
+            char *s = file_text(cf.s, NULL);
+            buf_free(&cf);
+            Json *c = s ? json_parse(s) : NULL;
+            free(s);
+            if (!c) { buf_str(out, "Error: there is no chat with that id in this project."); buf_free(&dir); goto end; }
+            if (strcmp(json_str(c, "project", ""), t->project)) { buf_str(out, "Error: that chat is in another project, so it is not yours to read from here."); json_free(c); buf_free(&dir); goto end; }
+            buf_fmt(out, "Chat \"%s\":\n\n", json_str(c, "title", "Untitled"));
+            const Json *ms = json_get(c, "messages");
+            for (const Json *m = ms ? ms->child : NULL; m; m = m->next) {
+                const char *role = json_str(m, "role", ""), *content = json_str(m, "content", "");
+                if (!*content) continue;
+                if (out->n > TOOL_CHARS - 500) { buf_str(out, "\n[the rest of this chat is left out; it is long]\n"); break; }
+                buf_fmt(out, "%s: %s\n\n", !strcmp(role, "user") ? "User" : !strcmp(role, "assistant") ? "Fred" : role, content);
+            }
+            json_free(c);
+            buf_free(&dir);
+            goto end;
+        }
+        const char *query = json_str(a, "query", "");
+        ChatRef *cs = NULL;
+        int cn = 0, cc = 0;
+        DIR *dh = opendir(dir.s);
+        for (struct dirent *e; dh && (e = readdir(dh)); ) {
+            char idb[256];
+            snprintf(idb, sizeof idb, "%s", e->d_name);
+            char *dot = strstr(idb, ".json");
+            if (!dot || dot[5]) continue;
+            *dot = 0;
+            if (!chat_id_ok(idb) || (t->chat_id && !strcmp(idb, t->chat_id))) continue;
+            Buf cf = { 0 };
+            buf_fmt(&cf, "%s/%s", dir.s, e->d_name);
+            char *s = file_text(cf.s, NULL);
+            buf_free(&cf);
+            Json *c = s ? json_parse(s) : NULL;
+            free(s);
+            if (!c) continue;
+            if (strcmp(json_str(c, "project", ""), t->project)) { json_free(c); continue; }
+            const char *title = json_str(c, "title", "Untitled");
+            char *snip = chat_snippet(c);
+            if (*query && !strcasestr(title, query) && !(snip && strcasestr(snip, query))) { free(snip); json_free(c); continue; }
+            if (cn == cc) { cc = cc ? cc * 2 : 16; cs = xrealloc(cs, (size_t)cc * sizeof *cs); }
+            snprintf(cs[cn].id, sizeof cs[cn].id, "%.16s", idb);
+            cs[cn].title = xstrdup(title);
+            cs[cn].snip = snip;
+            cs[cn].when = atoll(json_str(c, "updated", "0"));
+            cn++;
+            json_free(c);
+        }
+        if (dh) closedir(dh);
+        qsort(cs, (size_t)cn, sizeof *cs, chatref_newer);
+        if (!cn) buf_fmt(out, *query ? "No other chats in this project match \"%s\".\n" : "No other chats in this project yet.\n", query);
+        for (int i = 0; i < cn && i < 25; i++) {
+            buf_fmt(out, "%s — %s", cs[i].id, cs[i].title);
+            if (cs[i].snip) buf_fmt(out, " (%s)", cs[i].snip);
+            buf_str(out, "\n");
+        }
+        if (cn > 25) buf_fmt(out, "... and %d more; narrow it with a query.\n", cn - 25);
+        for (int i = 0; i < cn; i++) { free(cs[i].title); free(cs[i].snip); }
+        free(cs);
+        buf_free(&dir);
         goto end;
     }
     int web = !strcmp(name, "web_search") || !strcmp(name, "read_page"), hub = !strcmp(name, "github_issues") || !strcmp(name, "save_to_github");

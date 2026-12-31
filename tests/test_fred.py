@@ -130,7 +130,7 @@ class TestChat(Server):
         self.assertIn("marmalade & toast.", Engine.seen[0]["messages"][-1]["content"])
         self.send("Summarise fruit.txt please")
         self.assertIn("[fruit.txt]", Engine.seen[1]["messages"][-1]["content"])
-        self.assertEqual({t["function"]["name"] for t in Engine.seen[0]["tools"]}, {"list_files", "search_files", "read_file"})
+        self.assertEqual({t["function"]["name"] for t in Engine.seen[0]["tools"]}, {"list_files", "search_files", "read_file", "list_chats", "read_chat"})
         for p in ("docs/plan.docx", "fruit.txt"): self.req("DELETE", "/api/file", project="Home", path=p)
     @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
     def test_pdf(self):
@@ -168,6 +168,36 @@ class TestAgent(Server):
         Engine.script = [[("edit_file", {"path": "a.py", "old_text": "y = 2", "new_text": "y = 3"})], "done"]
         ev = self.send("change y", mode="code", auto_edit=True)
         self.assertNotIn("approve", [t for t, _ in ev]); self.assertIn("y = 3", f.read_text())
+    def test_reading_other_chats_in_the_project(self):
+        chats = Path(self.dir, "d/chats"); chats.mkdir(exist_ok=True)
+        def mkchat(cid, project, title, msgs, when):
+            (chats / f"{cid}.json").write_text(json.dumps({"id": cid, "project": project, "title": title, "updated": str(when),
+                "messages": [{"role": r, "content": c} for r, c in msgs]}))
+        # newest timestamps so these stay at the top of the list even when other tests have left chats behind
+        mkchat("aaaa0000aaaa0001", "Home", "Racing game", [("user", "Build a racing car game"), ("assistant", "Here is the game loop in main.js.")], 9999999999991)
+        mkchat("bbbb0000bbbb0002", "Home", "Grocery list", [("user", "remind me to buy milk")], 9999999999992)
+        mkchat("cccc0000cccc0003", "Elsewhere", "Secret project", [("user", "the password is hunter2")], 9999999999993)
+        try:
+            Engine.script = [[("list_chats", {})], [("read_chat", {"id": "aaaa0000aaaa0001"})], "I found the racing game chat."]
+            ev = self.send("continue the racing game we made", mode="code")
+            me = ev[0][1]["id"]
+            names = {t["function"]["name"] for t in Engine.seen[0]["tools"]}
+            self.assertIn("list_chats", names); self.assertIn("read_chat", names)
+            listed = Engine.seen[1]["messages"][-1]["content"]
+            self.assertIn("Racing game", listed); self.assertIn("aaaa0000aaaa0001", listed)   # a chat in this project, with its id
+            self.assertNotIn("Secret project", listed); self.assertNotIn("hunter2", listed)   # another project stays hidden
+            self.assertNotIn(me, listed)                                                      # this chat is left out of its own list
+            read = Engine.seen[2]["messages"][-1]["content"]
+            self.assertIn("game loop in main.js", read)                                       # the other chat's content
+            Engine.seen = []; Engine.script = [[("read_chat", {"id": "cccc0000cccc0003"})], "ok"]   # reading across projects is refused
+            self.send("x", mode="code"); self.assertIn("another project", Engine.seen[1]["messages"][-1]["content"])
+            Engine.seen = []; Engine.script = [[("read_chat", {"id": "deadbeef"})], "ok"]           # a bogus id is refused
+            self.send("y", mode="code"); self.assertIn("no chat", Engine.seen[1]["messages"][-1]["content"])
+            Engine.seen = []; Engine.script = [[("list_chats", {"query": "racing"})], "ok"]         # a query narrows the list
+            self.send("z", mode="code"); q = Engine.seen[1]["messages"][-1]["content"]
+            self.assertIn("Racing game", q); self.assertNotIn("Grocery list", q)
+        finally:
+            for cid in ("aaaa0000aaaa0001", "bbbb0000bbbb0002", "cccc0000cccc0003"): (chats / f"{cid}.json").unlink(missing_ok=True)
     def test_commands_and_parallel_calls(self):
         Engine.script = [[("write_file", {"path": "src/new.txt", "content": "héllo\n"}), ("run_command", {"command": "cat src/new.txt; pwd; exit 3"})], "done"]
         self.send("go", allow=True, mode="code")

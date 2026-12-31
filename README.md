@@ -111,6 +111,12 @@ The model writes one reply at a time, so more chats at once do not make more wor
 
 If Fred himself is stopped, a task ends there. The steps he had finished are saved in the chat, so you can tell him to continue.
 
+### One chat referring to another
+
+The chats in a project are connected. When you refer to another one — "carry on with the racing game from the other chat", "what did we settle on about the layout?" — Fred can look it up himself: he has `list_chats` to find the other chats in the project, each with a short piece of it, and `read_chat` to read one. He only looks when what you ask points to another chat, he stays inside the same project, and he never changes another chat, only reads it. A chat in a different project, and one that is not in any project, stay out of reach.
+
+This is separate from how he already knows the project's **files**: every message, he searches them and brings in the parts that fit, which is how he can point you to the game's `src/main.js` without being told where it is.
+
 ## Online
 
 Fred is offline until you tick "Online" under the message box. Then he can search the web and read pages, PDF files included, and tells you which addresses his answer comes from. Untick it and he has no way to look anything up.

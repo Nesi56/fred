@@ -13,6 +13,9 @@ typedef struct {
 typedef struct Turn {
     const EngineConfig *engine;
     const char *root;      /* project folder */
+    const char *data;      /* the data folder, to reach other chats; NULL leaves cross-chat off */
+    const char *project;   /* this chat's project, so its other chats can be found */
+    const char *chat_id;   /* this chat, left out of the list of others */
     int code;              /* 1: agent with tools that change things */
     int online;            /* may search and read the web */
     int github;            /* online, and the project is on GitHub; set by turn_run */
