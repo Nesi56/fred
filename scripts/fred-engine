@@ -24,8 +24,10 @@ args=(--model "$share/$model" --pairs "$share/qwen4_ple.tarkh" --port "${FRED_EN
 eye=${FRED_PICTURES:-$share/mmproj-Qwen4-35B-A3B-Q8_0.gguf}
 if [ "${FRED_VISION:-1}" = 1 ] && [ -f "$eye" ]; then args+=(--pictures "$eye" --pixels "${FRED_PICTURE_PIXELS:-589824}"); fi
 # How far the model is opened: 0 leaves it exactly as its makers published it.
-open=${FRED_OPEN:-1.5}
-if [ "$open" != 0 ] && [ -f "$here/models/uncensored.dirs" ]; then args+=(--open "$here/models/uncensored.dirs" --open-by "$open"); fi
+# FRED_DIRS points at another set of directions, such as one training/heretic.py worked out.
+open=${FRED_OPEN:-1.5} dirs=${FRED_DIRS:-$here/models/uncensored.dirs}
+if [ "$open" != 0 ] && [ -n "${FRED_DIRS:-}" ] && [ ! -f "$dirs" ]; then echo "fred-engine: no directions at $dirs" >&2; exit 1; fi
+if [ "$open" != 0 ] && [ -f "$dirs" ]; then args+=(--open "$dirs" --open-by "$open"); fi
 # One thread for each real core by default.
 if [ -n "${FRED_THREADS:-}" ] && [ "$FRED_THREADS" != auto ]; then args+=(--threads "$FRED_THREADS"); fi
 if [ -n "${FRED_MEMORY:-}" ]; then args+=(--memory "$FRED_MEMORY"); fi

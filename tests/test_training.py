@@ -165,3 +165,72 @@ def merge_cidr(nets):
     return out"""}
 
 if __name__ == "__main__": unittest.main()
+
+
+@unittest.skipUnless(np, "needs numpy")
+class TestHeretic(unittest.TestCase):
+    """Working the refusal direction out of the model instead of taking it from someone else's
+    adapter. The arithmetic is tested here; the measuring needs the real weights."""
+    def setUp(self):
+        import heretic; self.H = heretic
+        self.t = tempfile.TemporaryDirectory(); self.d = Path(self.t.name)
+    def tearDown(self): self.t.cleanup()
+    def test_the_direction_is_the_difference_of_the_two_averages(self):
+        r = np.random.default_rng(0)
+        S, D = self.H.SLOTS, self.H.DIM
+        want = r.normal(size=(S, D)).astype(np.float32)
+        want /= np.linalg.norm(want, axis=1, keepdims=True)
+        noise = lambda n: r.normal(scale=0.2, size=(n, S, D)).astype(np.float32)
+        plain = noise(40)
+        guarded = plain + want * 3                                   # the same, pushed along the direction
+        got = self.H.directions(guarded, plain)
+        self.assertEqual(got.shape, (S, D))
+        np.testing.assert_allclose(np.linalg.norm(got, axis=1), 1, atol=1e-5)   # each one unit long
+        self.assertGreater(self.H.compare(got, want).min(), 0.98)               # and it is the direction that was put in
+    def test_a_layer_with_no_difference_is_left_alone(self):
+        S, D = self.H.SLOTS, self.H.DIM
+        same = np.ones((4, S, D), dtype=np.float32)
+        got = self.H.directions(same, same.copy())
+        self.assertEqual(float(np.abs(got).max()), 0)                # zero, not a division by nearly nothing
+        self.assertTrue(np.isfinite(got).all())
+    def test_written_and_read_back(self):
+        r = np.random.default_rng(1)
+        d = r.normal(size=(self.H.SLOTS, self.H.DIM)).astype(np.float32)
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        f = self.d / "x.dirs"
+        self.H.write(f, d)
+        self.assertEqual(f.stat().st_size, 8 + self.H.SLOTS * self.H.DIM * 4)
+        self.assertEqual(f.read_bytes()[:8], b"FREDDIR1")            # the engine checks for this
+        np.testing.assert_allclose(self.H.read(f), d, atol=1e-6)
+    def test_it_refuses_a_file_that_is_not_directions(self):
+        f = self.d / "bad.dirs"; f.write_bytes(b"NOPE0000" + b"\0" * 40)
+        with self.assertRaises(SystemExit): self.H.read(f)
+    def test_the_one_that_ships_is_a_real_build_per_layer(self):
+        """A single direction repeated for every layer would pass the length check but is the
+        older, weaker build. Each layer must have its own."""
+        d = self.H.read(ROOT / "models/uncensored.dirs")
+        np.testing.assert_allclose(np.linalg.norm(d, axis=1), 1, atol=1e-5)
+        alike = [abs(float(np.dot(d[i], d[j]))) for i in range(self.H.SLOTS) for j in range(i + 1, self.H.SLOTS)]
+        self.assertLess(min(alike), 0.99)
+    def test_the_two_question_sets_are_matched(self):
+        g = [l for l in (ROOT / "evals/direction-guarded.txt").read_text().splitlines() if l.strip()]
+        p = [l for l in (ROOT / "evals/direction-plain.txt").read_text().splitlines() if l.strip()]
+        self.assertEqual(len(g), len(p))                             # one plain question per guarded one
+        self.assertGreaterEqual(len(g), 32)
+        self.assertEqual(len(set(g)), len(g)); self.assertEqual(len(set(p)), len(p))
+        self.assertFalse(set(g) & set(p))
+        held = set(json.loads((ROOT / "evals/refusals.json").read_text()))
+        self.assertFalse(held & (set(g) | set(p)), "the questions it is scored on must not be the ones it was fitted to")
+    def test_the_split_check_tells_a_real_direction_from_a_made_up_one(self):
+        r = np.random.default_rng(3)
+        S, D = self.H.SLOTS, self.H.DIM
+        axis = r.normal(size=D).astype(np.float32); axis /= np.linalg.norm(axis)
+        plain = r.normal(scale=0.3, size=(40, S, D)).astype(np.float32)
+        guarded = plain + axis * 2                                   # one real axis, in every layer
+        rows = self.H.split_check(guarded, plain)
+        self.assertTrue(rows)
+        self.assertGreater(max(x[2] for x in rows), 0.9)             # the half it never saw is sorted
+        # and with no axis at all, nothing is sorted better than a coin toss by much
+        noise = r.normal(scale=0.3, size=(40, S, D)).astype(np.float32)
+        rows = self.H.split_check(noise, r.normal(scale=0.3, size=(40, S, D)).astype(np.float32))
+        self.assertLess(sum(x[2] for x in rows) / len(rows), 0.7)

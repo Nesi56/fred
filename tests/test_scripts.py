@@ -128,3 +128,42 @@ class Starting(unittest.TestCase):
         self.assertNotEqual(code, 0)
 
 if __name__ == "__main__": unittest.main()
+
+
+class Directions(unittest.TestCase):
+    """Which set of refusal directions the engine is started with. A build of your own
+    (training/heretic.py) is no use if there is no way to try it."""
+
+    def launch(self, **env):
+        with tempfile.TemporaryDirectory() as tmp:
+            echo = Path(tmp) / "echo-args"
+            echo.write_text('#!/bin/sh\nfor a; do echo "$a"; done\n'); echo.chmod(0o755)
+            r = subprocess.run(["bash", "scripts/fred-engine"], cwd=HERE, capture_output=True, text=True, timeout=60,
+                               env={**os.environ, "HOME": tmp, "FRED_CACHE": tmp + "/cache",
+                                    "FRED_ENGINE_BIN": str(echo), "FRED_VISION": "0", **env})
+            return r
+
+    def args(self, r):
+        self.assertEqual(r.returncode, 0, r.stderr[-1000:])
+        a = r.stdout.split("\n")
+        return dict(zip(a, a[1:]))
+
+    def test_the_file_that_ships_is_the_default(self):
+        a = self.args(self.launch())
+        self.assertEqual(a.get("--open"), str(HERE / "models/uncensored.dirs"))
+        self.assertEqual(a.get("--open-by"), "1.5")
+
+    def test_another_set_can_be_used_instead(self):
+        with tempfile.NamedTemporaryFile(suffix=".dirs") as f:
+            a = self.args(self.launch(FRED_DIRS=f.name, FRED_OPEN="1.8"))
+            self.assertEqual(a.get("--open"), f.name)
+            self.assertEqual(a.get("--open-by"), "1.8")
+
+    def test_a_set_that_is_not_there_is_said_plainly(self):
+        r = self.launch(FRED_DIRS="/no/such/file.dirs")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("/no/such/file.dirs", r.stderr)
+
+    def test_zero_leaves_the_model_as_published(self):
+        a = self.args(self.launch(FRED_OPEN="0"))
+        self.assertNotIn("--open", a)

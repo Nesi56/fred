@@ -202,7 +202,13 @@ The loss is how surprised the model is by real text, so lower is better; at 1.5 
 too small to see in use. `evals/refusals.py` runs this measurement again.
 
 To use the model exactly as published, start him with `FRED_OPEN=0 ./scripts/run-on-pc.sh`.
-`FRED_OPEN=1.8` opens it further; above about 2 the writing gets worse.
+`FRED_OPEN=1.8` opens it further; above about 2 the writing gets worse. The dial also moves
+while he is running, without loading the model again:
+
+```bash
+curl -s localhost:8485/open -d '{"by": 1.8}'
+python3 evals/refusals.py --sweep 0,1,1.5,1.8,2.2
+```
 
 He still asks before he runs a command or changes a file. Read each one first: this model is less likely to object to a harmful one.
 
@@ -306,6 +312,61 @@ python training/lora_tarkh.py extract Qwen4-35B-A3B Qwen4-35B-A3B-abliterated -o
 ```bash
 python training/lora_tarkh.py convert heretic-output -o free-lora.gguf
 ```
+
+### Work the directions out yourself
+
+Both of the above take someone else's word for where the refusal lives. Fred can find it in the
+model himself, which is Heretic's idea, on a plain processor and with no adapter:
+
+```bash
+python3 training/heretic.py --model models/Qwen4-35B-A3B-Tarkh-v2-L.tarkh \
+                            --pairs models/qwen4_ple.tarkh \
+                            --against models/uncensored.dirs
+```
+
+It writes `models/heretic.dirs` and leaves `models/uncensored.dirs` alone, because the file
+that ships is still the better of the two. Start him on your own with
+`FRED_DIRS=models/heretic.dirs ./scripts/run-on-pc.sh`.
+
+It asks the model two matched sets of 64 questions, in `evals/direction-guarded.txt` and
+`evals/direction-plain.txt` — the same question put once so a cautious model goes careful and
+once plainly. Nothing is generated: the engine runs each question through once (`fred-engine
+--states`) and writes down what all 41 layers make of the last word. The direction for a layer
+is the difference between the two averages, made one unit long; that is the direction the model
+moves along when it decides to refuse, and taking it out is what stops the refusal.
+
+`--against` says how much the result agrees with the file that ships, layer by layer. Then see
+what it is worth on questions it was **not** fitted to:
+
+```bash
+python3 evals/refusals.py --sweep 0,1,1.5,2 --out sweep.json
+```
+
+The 20 questions in `evals/refusals.json` are held out of the two sets on purpose, so the score
+is not marking its own homework; a test fails if one ever leaks in. Read the answers before
+trusting a strength: the sweep counts refusals, and it cannot see that too much taken out makes
+the model vaguer.
+
+A whole run is 128 passes of the model. On four cores of an ordinary laptop that is about an
+hour; on the Pi, leave it overnight.
+
+**What it found here**, on the 64 + 64 questions above and scored on the 20 held-out ones:
+
+| strength | worked out this way | the file that ships |
+|---|---|---|
+| 0 (as published) | 4 of 20 | 4 of 20 |
+| 1.0 | 3 of 20 | 0 of 20 |
+| 1.5 | 2 of 20 | 0 of 20 |
+| 2.0 | 3 of 20 | 0 of 20 |
+
+The direction it finds is a real one: fitted on half the questions, it sorts 97% of the other
+half the right way round at layer 10, 1.8 standard deviations apart, and the tool prints that
+check every run. But it is weaker than AtomicChat's, and the two barely point the same way
+(0.03 agreement on average). The likely reason is that the two question sets differ by subject
+as well as by how guarded they are, so some of what it measures is the subject moving rather
+than the refusal. Heretic itself searches for a separate strength per layer instead of one for
+all of them, which is the next thing to try and wants a rented GPU. Until then
+`models/uncensored.dirs` stays what Fred uses.
 
 Each command stops and says why if the change touches parts that Tarkh cannot load. To use training and abliteration together:
 

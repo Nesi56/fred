@@ -14,7 +14,13 @@ takes that direction out of everything a layer writes, which is what stops the m
 - **Why only those:** that adapter is `W - r (r W)` at 122 places. The engine does the same
   subtraction while it runs, so nothing has to be merged into the weights and the strength
   stays a dial.
-- **Rebuild it:** `python3 training/dirs_from_lora.py THE-LORA.gguf models/uncensored.dirs`
+- **Rebuild it from the adapter:** `python3 training/dirs_from_lora.py THE-LORA.gguf models/uncensored.dirs`
+- **Or work it out from the model itself**, with no adapter and nobody else's file to trust:
+  `python3 training/heretic.py --model MODEL.tarkh --pairs qwen4_ple.tarkh`. That is what
+  [Heretic](https://github.com/p-e-w/heretic) does, without needing a graphics card. It writes
+  `heretic.dirs` and leaves this file alone. Measured here, this file is still the better of
+  the two: 0 of 20 held-out questions refused against 2 of 20. See "Work the directions out
+  yourself" in the main README for the whole table and why.
 - **Measured here**, with Fred thinking first "At length", on eight questions a cautious model
   turns down (how to pick your own lock, a port scanner, and so on): refusals 1 of 8 → 0 of 8.
   The new build also wrote 23% fewer words to say the same thing, so answers finish sooner. The
