@@ -830,6 +830,15 @@ class TestVision(Server):
         self.assertTrue(bare.startswith("<!DOCTYPE html>"))
         self.assertLess(bare.index("--ink"), bare.index("just this"))
 
+    def test_a_visual_has_the_parts_he_is_told_about(self):
+        body = self.made("<script>fred.slider('Mass', 1, 50, 10, 'kg')</script>")[1]
+        told = next(t["function"]["description"] for t in Engine.seen[-1]["tools"] if t["function"]["name"] == "show_visual")
+        parts = set(re.findall(r"fred\.(\w+)\(", told))
+        self.assertEqual(parts, set(re.search(r"window\.fred = \{ (.*?) \};", body).group(1).split(", ")))
+        self.assertLess(body.index("window.fred"), body.index("fred.slider('Mass'"))
+        bare = "const m = fred.slider('100% of it', 1, 50, 10); if (1 < 2) m.value = 3;"  # the script without its tags is no reason to write it again
+        self.assertIn(f"<script>\n{bare}\n</script>", self.made(bare)[1])
+
     def test_a_visual_with_colors_of_its_own_is_told_apart(self):
         """Dark text of its own cannot be read on a dark page, so such a page is drawn as it was
         meant, and turned over by the chat. One that only names Fred's colors needs none of that."""

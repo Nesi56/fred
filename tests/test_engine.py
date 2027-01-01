@@ -239,8 +239,8 @@ class Together(Base):
         for think in ("long", "", "short", "short"):
             read = self.say("Say yes again.", chat=chat, think=think)[1]
             self.assertLess(sum(read), 200, f"think={think!r}: he read the chat again")
-        read = self.say("And again.", chat=chat, mode="chat")[1] # other instructions and tools, about 800 tokens, but not the chat
-        self.assertLess(sum(read), 1200)
+        read = self.say("And again.", chat=chat, mode="chat")[1] # other instructions and tools, about 1,300 tokens, but not the chat
+        self.assertLess(sum(read), 1800)
 
 def picture(width, height, colour):
     """A PNG of this size. colour(x, y) gives red, green and blue."""

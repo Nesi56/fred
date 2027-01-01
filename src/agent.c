@@ -99,7 +99,16 @@ static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is
 /* Putting a picture in the chat: one he found on the web, or one the project made, such as a
  * screenshot of a program he just ran. He sees it too, so he can say whether it is the right one. */
 #define VISUAL_BYTES (256u << 10) /* the biggest page show_visual will keep */
-#define VISUAL_TOOL FN("show_visual", "Put a small working thing in the chat that the user can take hold of and change: a slider, a drag, a button. Use it whenever showing beats telling, above all for how something works, a shape, a force, a circuit, a rate, a trade-off. Write one whole HTML page, everything inside it. No address is fetched, so put every script and style in the page itself; canvas, SVG and plain elements all work. Label the controls and say what the numbers mean. Answer with the idea in a sentence or two as well, not the page alone.", S("title", "one line saying what it shows") "," S("html", "the whole page, from <!DOCTYPE html> to </html>"), "\"title\",\"html\"")
+/* The parts are in ui/visual.html. They place, size and redraw themselves, so what he writes is the idea and little else. */
+#define VISUAL_TOOL FN("show_visual", "Put a small working thing in the chat that the user can take hold of and change. Use it whenever showing beats telling, above all for how something works, a shape, a force, a circuit, a rate, a trade-off.\\n" \
+    "Its parts are ready, so a short script is enough:\\n" \
+    "const m = fred.slider('Mass', 1, 50, 10, 'kg'); a slider from 1 to 50 that starts at 10. m.value is its number.\\n" \
+    "fred.number('Weight', 'N', () => m.value * 9.81); a result, rounded.\\n" \
+    "fred.graph({ x: 'Time, s', from: 0, to: 5, y: 'Height, m', curve: x => ... }); a graph, which finds its own scale upward. to can be a function, when how far it goes depends on a slider.\\n" \
+    "fred.drawing(260, (ctx, width, height) => { ... }); a drawing on a canvas 260 pixels high. y grows downward: what falls, sags or hangs lower gets a larger y. For something that moves by itself take a fourth, (ctx, width, height, seconds): the time since it began.\\n" \
+    "const k = fred.fit(bend, 80); in a drawing, the scale for a size that a slider changes, such as how far a beam bends: the pixels for each unit, so that bend * k is 80 at most. It is picked once and kept as long as everything fits, so a change still shows. This is the only place to make something look bigger: the formulas keep real values, such as the stiffness of a steel beam, so that the numbers are right as well. What never changes, such as the length of a beam, takes the whole width.\\n" \
+    "fred.button('Shuffle', () => { ... }); a button.\\n" \
+    "They label and place themselves, look like the rest of Fred, light or dark, and are worked out and drawn again after every change. So write no elements, styles, layout or events of your own. To draw, the colors are 'var(--ink)', 'var(--mute)', 'var(--green)', 'var(--blue)', 'var(--red)', 'var(--orange)' and 'var(--violet)'. Keep it small: one drawing or graph, and the controls that were asked for. Write each formula once, as a function, and use that everywhere. No address is fetched. Call this first, and say after it, in a sentence or two, what to try.", S("title", "one line saying what it shows") "," S("html", "the page: a <script> that uses these parts"), "\"title\",\"html\"")
 #define SHOW_TOOL FN("show_picture", "Put a picture in the chat, where the user sees it and you can look at it yourself. Use it whenever the user asks to be shown something rather than told about it: a picture from the web, or one the project made, such as a screenshot of a program you ran. Never answer with the address of a picture when you could show it.", S("path", "a file in the project, or a web address ending in .png, .jpg and so on") "," S("about", "optional: one line saying what it shows"), "\"path\"")
 
 /* Other chats in this project, read-only, for when the user refers to one. */
@@ -684,14 +693,16 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     size_t n = strlen(html);
     if (!n) { buf_str(out, "Error: html is missing. Give the whole page."); return; }
     if (n > VISUAL_BYTES) { buf_fmt(out, "Error: that page is %zu KB and the most is %u KB. Make it simpler.", n / 1024, VISUAL_BYTES / 1024); return; }
-    if (!strstr(html, "<") ) { buf_str(out, "Error: that is not a page. Give HTML, from <!DOCTYPE html> to </html>."); return; }
+    int bare = !strstr(html, "<script") && strstr(html, "fred."); /* only the script, without its tags */
+    if (!bare && !strstr(html, "<")) { buf_str(out, "Error: that is not a page. Give HTML: a <script> that uses the parts."); return; }
 
     Buf page = { 0 };
     /* default-src 'none' stops it reaching anything at all; the rest lets it draw and run itself. */
     static const char RULE[] = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; "
         "script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:\">\n";
     size_t at = page_head(html);
-    buf_add(&page, html, at); buf_str(&page, at ? "\n" : ""); buf_str(&page, RULE); buf_str(&page, html + at);
+    buf_add(&page, html, at); buf_str(&page, at ? "\n" : ""); buf_str(&page, RULE);
+    buf_fmt(&page, bare ? "<script>\n%s\n</script>\n" : "%s", html + at);
 
     Buf name = { 0 };
     static unsigned seq;

@@ -324,7 +324,9 @@ This uses 0.6 GB of disk. `VISION=0 ./scripts/install-pi.sh` leaves it out. The 
 
 Ask Fred to *show* you something rather than tell you, and he can make a small working thing
 and put it in the chat. "Show me how a beam bends and let me change the load", "draw the gear
-ratio so I can play with it", "explain a PID loop with something I can turn". The chat gives it a box you can drag taller by the bottom edge. They are kept in
+ratio so I can play with it", "explain a PID loop with something I can turn". He puts it
+together from ready-made sliders, buttons, graphs and drawings, so he only has to write the
+idea itself. The chat gives it a box you can drag taller by the bottom edge. They are kept in
 the project's `visuals` folder, so opening the chat again brings them back.
 
 It looks like the rest of Fred, light or dark. Change the theme and it changes too, and keeps

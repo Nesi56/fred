@@ -1,6 +1,7 @@
 <style>
-/* What every page made by show_visual starts with: the look of the rest of Fred. The page's own
-   styles come after these and win. */
+/* What every page made by show_visual starts with: the look of the rest of Fred, and the parts that
+   most of them need, so that only the idea itself has to be written. The page's own styles come
+   after these and win. */
 :root { color-scheme: light; --paper: #fff; --ink: #111; --soft: #ecece8; --mute: #5d5e59; --line: #111; --green: #6f8b00; --blue: #2457c5; --red: #c4282a; --orange: #b45f06; --violet: #7b3fb5; }
 :root:where([data-look=dark]) { color-scheme: dark; --paper: #1b1c1a; --ink: #ecece6; --soft: #2a2b28; --mute: #a3a49c; --line: #85867e; --green: #8bac0f; --blue: #5b8def; --red: #e5605f; --orange: #d4862a; --violet: #a277de; }
 html { background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
@@ -28,6 +29,16 @@ svg { max-width: 100%; }
 :where(svg:not([fill])) { fill: var(--ink); }
 table { border-collapse: collapse; }
 td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
+.fred { display: grid; gap: 14px; }
+.fred canvas { display: block; width: 100%; }
+.fred .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 28px; }
+.fred .sliders label { display: grid; grid-template-columns: 1fr auto; margin: 0; font-size: 14px; }
+.fred .sliders input { grid-column: 1 / -1; width: 100%; margin: 2px 0 0; }
+.fred :is(.buttons, .numbers) { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.fred .numbers { gap: 8px 34px; }
+.fred .numbers span { display: block; color: var(--mute); font-size: 13px; }
+.fred .numbers output { font-weight: 600; font-size: 17px; }
+.fred > div:empty { display: none; }
 </style>
 <script>
 (() => {
@@ -68,5 +79,146 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   const soon = () => { clearTimeout(timer); timer = setTimeout(say, 50); };
   addEventListener("load", soon); addEventListener("resize", soon);
   new ResizeObserver(soon).observe(root);
+
+  /* ---- The parts: window.fred ----
+   * One call each. They bring their labels, and are worked out and drawn again after every change,
+   * so his script has no events, sizes or scales to get wrong. */
+  const el = (tag, name, text) => { const e = document.createElement(tag); if (name) e.className = name; if (text) e.textContent = text; return e; };
+  const own = (e, what) => Object.defineProperties(e, Object.fromEntries(Object.entries(what).map(([k, v]) => [k, { configurable: true, ...v }])));
+  const now = v => typeof v === "function" ? v() : v;
+  const show = (v, unit, figures = 3) => {
+    const put = s => unit ? s + (/^[°%]$/.test(unit) ? "" : " ") + unit : s;
+    if (typeof v !== "number") return v?.trim?.() && Number.isFinite(+v) ? put(v) : String(v ?? ""); /* he may have rounded it himself */
+    const size = Math.abs(v), s = !Number.isFinite(v) ? "–" : size && (size < 1e-4 || size >= 1e9) ? v.toExponential(2)
+      : v.toLocaleString("en", size >= 100 && figures < 4 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: figures });
+    return put(s);
+  };
+  const round = (v, ways, up) => { /* to one of these times a power of ten */
+    const ten = 10 ** Math.floor(Math.log10(v) + 1e-9), fits = ways.map(w => +(w * ten).toPrecision(12));
+    return up ? fits.find(w => w >= v * (1 - 1e-9)) : fits.filter(w => w <= v * (1 + 1e-9)).pop();
+  };
+  const ticks = (a, b, n) => { const s = round((b - a) / n, [1, 2, 5, 10], true), l = []; for (let i = Math.ceil(a / s - 1e-6); i * s <= b + s * 1e-6; i++) l.push(+(i * s).toPrecision(12)); return l; };
+
+  let zone, due, clock = 0, last = 0, turn = 0, pause, nth = -1; /* -1: nothing is being drawn */
+  const drawn = [], worked = [];
+  const paint = () => { clearTimeout(due); due = nth = 0; for (const f of drawn) f(); for (const f of worked) f(); nth = -1; }; /* numbers last: they may use what a drawing worked out */
+  const again = () => { due ||= setTimeout(paint); }; /* when his script is through */
+  const place = (kind, e) => {
+    if (!zone) {
+      const box = el("div", "fred"), here = document.currentScript, put = () => document.body.append(box);
+      zone = {};
+      for (const k of ["drawings", "buttons", "sliders", "numbers"]) box.append(zone[k] = el("div", k));
+      if (document.body?.contains(here)) here.before(box); else if (document.body) put(); else addEventListener("DOMContentLoaded", put);
+    }
+    zone[kind].append(e); again();
+  };
+
+  const slider = (label, from, to, start = from, unit = "", step) => {
+    if (from > to) [from, to] = [to, from];
+    if (typeof unit === "number") [unit, step] = [step ?? "", unit]; /* the order of a browser's own */
+    const whole = [from, to, start].every(Number.isInteger), range = to - from, at = new Set([from, to, start]), E12 = [1, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
+    step = +step || (whole && range >= 30 ? Math.max(1, round(range / 360, [1, 2, 5])) : whole && !unit && (from > 0 || range > 2) ? 1 : round(range / 100, [1, 2, 5])); /* things are counted, but a share from 0 to 1 is not */
+    step = Math.max(step, range / 2000);
+    if (from > 0 && to / from >= 1000) for (let ten = 10 ** Math.floor(Math.log10(from)); ten < to; ten *= 10) for (const k of E12) at.add(+(k * ten).toPrecision(12)); /* too wide for even steps */
+    else for (let i = Math.ceil(from / step); i * step < to; i++) at.add(+(i * step).toPrecision(12));
+    const marks = [...at].filter(v => v >= from && v <= to).sort((a, b) => a - b);
+    const box = el("label"), out = el("output"), i = el("input"), raw = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    const say = () => { out.textContent = show(i.value, unit, 12); i.setAttribute("aria-valuetext", out.textContent); again(); };
+    i.type = "range"; i.min = 0; i.max = marks.length - 1;
+    box.htmlFor = i.id = `fred-${zone?.sliders.childElementCount ?? 0}`; /* or the label would be the output's */
+    own(i, { /* numbers, where a browser has text: "10" + 5 is 105 */
+      value: { get: () => marks[raw.get.call(i)], set: v => { raw.set.call(i, marks.reduce((b, m, k) => Math.abs(m - v) < Math.abs(marks[b] - v) ? k : b, 0)); say(); } },
+      min: { value: from }, max: { value: to },
+      ...Object.fromEntries(["valueOf", "toString", "toFixed", "toPrecision"].map(k => [k, { value: (...a) => i.value[k](...a) }])) }); /* he may write m * 2 for m.value * 2 */
+    i.value = start; i.addEventListener("input", say);
+    box.append(el("span", "", label), out, i); place("sliders", box);
+    return i;
+  };
+  const button = (label, f) => { const b = el("button", "", label); b.onclick = () => { f?.(); again(); }; place("buttons", b); return b; };
+  const number = (label, unit = "", f) => {
+    if (typeof unit === "function") [unit, f] = [f ?? "", unit];
+    const box = el("div"), out = el("output"); let v;
+    own(out, { value: { get: () => v, set: x => { v = x; out.textContent = show(x, unit); } }, set: { value: x => { out.value = x; } } });
+    if (f) worked.push(() => { out.value = f(); });
+    box.append(el("span", "", label), out); place("numbers", box);
+    return out;
+  };
+
+  const run = on => {
+    cancelAnimationFrame(turn); pause.textContent = on ? "Pause" : "Play"; pause.on = on; last = performance.now();
+    const step = t => { clock += Math.min(Math.max(t - last, 0), 100) / 1000; last = t; turn = requestAnimationFrame(step); paint(); };
+    if (on) turn = requestAnimationFrame(step);
+  };
+  const drawing = (height, f) => {
+    if (typeof height === "function") [height, f] = [f ?? 300, height];
+    const c = el("canvas"), g = c.getContext("2d");
+    drawn.push(() => {
+      const wide = c.clientWidth || 700, w = Math.max(wide, 480), k = wide / w * (devicePixelRatio || 1); /* on a phone it is drawn smaller, not cut off */
+      c.width = Math.round(w * k); c.height = Math.round(height * k); /* clean again */
+      g.scale(k, k); g.lineWidth = 2; g.lineCap = g.lineJoin = "round"; g.font = "14px system-ui, sans-serif";
+      f(g, w, height, clock);
+    });
+    const time = /\(([^)]*)\)/.exec(f)?.[1].split(/[,=]/)[3]?.trim(); /* asked for, and not only named: then it moves */
+    if (time && String(f).split(new RegExp(`(?<![\\w$.])${time.replaceAll("$", "\\$")}(?![\\w$])`)).length > 2 && !pause) {
+      pause = button("Pause", () => run(!pause.on)); button("Start again", () => { clock = 0; run(true); });
+      addEventListener("load", () => run(!matchMedia("(prefers-reduced-motion: reduce)").matches));
+    }
+    place("drawings", c); new ResizeObserver(again).observe(c);
+    return c;
+  };
+  /* How many pixels one unit takes. At first the largest value gets half of the room. Then the scale stays, so that
+   * a change shows, and gives way only to what would not fit. Each place that asks while a drawing is made has its own. */
+  const sizes = [];
+  const fit = (largest, room = 80) => {
+    const v = Math.abs(largest), i = nth < 0 ? -1 : nth++;
+    if (!(v > 0 && v < Infinity)) return sizes[i] ?? 1;
+    const first = sizes[i] ?? room / 2 / v;
+    if (i >= 0) sizes[i] = first;
+    return Math.min(first, room / v);
+  };
+  const graph = ({ x = "", y = "", from = 0, to = 1, curve, height = 280 }) => {
+    const INKS = ["--blue", "--orange", "--violet", "--green"], WAYS = [1, 1.5, 2, 3, 4, 5, 6, 8, 10], n = 400;
+    const [[xname, xunit], [yname, yunit]] = [x, y].map(s => (/^(.+?)(?:, *| *\()([^(),]+)\)?$/.exec(s) || [s, s, ""]).slice(1));
+    let top = 0, low = 0, hand = null, wide = 1;
+    const c = drawing(height, (g, w, h) => {
+      const a = now(from), b = now(to), lines = typeof curve === "function" ? [["", curve]] : Object.entries(curve);
+      const at = i => a + (b - a) * i / n, ys = lines.map(([, f]) => Array.from({ length: n + 1 }, (_, i) => f(at(i)))), all = ys.flat().filter(Number.isFinite);
+      const max = Math.max(0, ...all), min = Math.min(0, ...all);
+      /* The scale stays as long as it fits, so that a change shows in the line, not only in the figures beside it. */
+      if (max > top || max < top / 4) top = max && round(max * (top ? 1 : 1.25), WAYS, true);
+      if (min < low || min > low / 4) low = min && -round(-min * (low ? 1 : 1.25), WAYS, true);
+      if (top === low) top = 1;
+      wide = w; g.font = "13px system-ui, sans-serif";
+      const up = ticks(low, top, 4), T = 32, B = 44, R = 16, L = Math.max(...up.map(v => g.measureText(show(v)).width)) + 10;
+      const X = v => L + (v - a) / (b - a || 1) * (w - L - R), Y = v => h - B - (v - low) / (top - low) * (h - T - B);
+      const line = (ink, ...at) => { g.strokeStyle = `var(${ink})`; g.beginPath(); at.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
+      const text = (ink, side, s, x, y) => { g.fillStyle = `var(${ink})`; g.textAlign = side; g.fillText(s, x, y); };
+      g.lineWidth = 1;
+      for (const v of up) { line(v ? "--soft" : "--mute", [L, Y(v)], [w - R, Y(v)]); text("--mute", "right", show(v), L - 8, Y(v) + 4.5); }
+      for (const v of ticks(a, b, 6)) text("--mute", "center", show(v), X(v), h - B + 19);
+      text("--ink", "left", y, 0, 14); text("--ink", "right", x, w - R, h - 5);
+      g.lineWidth = 2;
+      let side = w - R;
+      ys.forEach((l, k) => {
+        g.strokeStyle = `var(${INKS[k % 4]})`; g.beginPath();
+        l.forEach((v, i) => Number.isFinite(v) ? Number.isFinite(l[i - 1]) ? g.lineTo(X(at(i)), Y(v)) : g.moveTo(X(at(i)), Y(v)) : 0);
+        g.stroke();
+        if (lines.length > 1) { text("--ink", "right", lines[k][0], side, 14); side -= g.measureText(lines[k][0]).width + 8; line(INKS[k % 4], [side - 16, 9.5], [side, 9.5]); side -= 34; }
+      });
+      if (hand === null) return;
+      const i = Math.round(Math.min(Math.max((hand - L) / (w - L - R), 0), 1) * n), rows = [`${xname}: ${show(at(i), xunit)}`, ...ys.map((l, k) => `${lines[k][0] || yname}: ${show(l[i], yunit)}`)];
+      const room = Math.max(...rows.map(s => g.measureText(s).width)) + 20, left = X(at(i)) + 12 + room > w ? X(at(i)) - 12 - room : X(at(i)) + 12;
+      g.lineWidth = 1; line("--mute", [X(at(i)), T - 8], [X(at(i)), h - B]);
+      ys.forEach((l, k) => { if (!Number.isFinite(l[i])) return; g.beginPath(); g.arc(X(at(i)), Y(l[i]), 5, 0, 7); g.fillStyle = `var(${INKS[k % 4]})`; g.fill(); g.lineWidth = 2; g.strokeStyle = "var(--paper)"; g.stroke(); });
+      g.beginPath(); g.rect(left, T, room, rows.length * 19 + 11); g.fillStyle = "var(--paper)"; g.fill(); g.lineWidth = 1; g.strokeStyle = "var(--mute)"; g.stroke();
+      rows.forEach((s, k) => text("--ink", "left", s, left + 10, T + 19 + k * 19));
+    });
+    c.onpointermove = e => { const r = c.getBoundingClientRect(); hand = (e.clientX - r.left) * wide / r.width; again(); };
+    c.onpointerleave = () => { hand = null; again(); };
+    c.setAttribute("role", "img"); c.setAttribute("aria-label", `Graph of ${y} against ${x}`);
+    return c;
+  };
+  window.fred = { slider, button, number, graph, drawing, fit };
+  for (const f of ["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sqrt", "hypot", "exp", "PI"]) window[f] ??= Math[f]; /* he forgets the Math now and then */
 })();
 </script>
