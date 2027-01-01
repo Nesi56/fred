@@ -843,7 +843,14 @@ static void *serve(void *x) {
         double by = json_num(in, "by", -1);
         if (by < 0 || by > 8) reply(fd, 400, "application/json", "{\"error\":{\"message\":\"by must be between 0 and 8\"}}", 0);
         else if (model_open_by(by)) reply(fd, 409, "application/json", "{\"error\":{\"message\":\"this engine was started without directions\"}}", 0);
-        else { open_by_now = by; Json *o = json_obj(); json_set_num(o, "open", by); reply_json(fd, o); }
+        else {
+            /* What the chats have on disk was worked out at the old strength. Reading it back now
+             * would mix the two, so it goes; the next question is read again from the start. */
+            int busy = rooms_forget();
+            open_by_now = by;
+            Json *o = json_obj(); json_set_num(o, "open", by); json_set_num(o, "kept", busy);
+            reply_json(fd, o);
+        }
         json_free(in);
     }
     else { static const char *s = "{\"error\":{\"message\":\"There is nothing here.\"}}"; reply(fd, 404, "application/json", s, strlen(s)); }

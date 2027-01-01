@@ -37,6 +37,7 @@ const Room *room_best(const char *name, uint64_t rules, const uint64_t *marks, i
 int room_wake(Room *r);
 void room_stop(Room *r);                                 /* remembers this moment */
 void room_rest(Room *r);                                 /* nothing to do for now: puts everything on the disk */
+int rooms_forget(void);                                  /* throws away every chat; gives back how many were busy and kept */
 void rooms_tidy(const Room *now);                         /* closes the chats that were not used for a while */
 void room_note(Room *r);                                 /* writes down what it holds */
 int room_kind(const Room *r, int kind, uint64_t *mark);  /* the last part of that kind: 1 if there is one */

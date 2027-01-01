@@ -99,6 +99,17 @@ static void empty(Room *r) { /* forget it, but keep its place */
     r->t.n = r->parts = 0; r->name[0] = 0; r->used_at = 0;
     if (home) { gone(r, "chat", -1); gone(r, "past", -1); }
 }
+/* Everything kept of every chat is thrown away. Needed when the model itself changes under
+ * them: what a chat has on disk was worked out by the old model and would be read back as if
+ * the new one had written it. A chat being answered right now is left alone. */
+int rooms_forget(void) {
+    int busy = 0;
+    for (int i = 0; i < rooms_n; i++) {
+        if (rooms[i].busy) { busy++; continue; }
+        empty(&rooms[i]);
+    }
+    return busy;
+}
 void room_part(Room *r, int kind, uint64_t mark) {
     if (r->parts == r->room_for) r->part = xrealloc(r->part, sizeof(Part) * (size_t)(r->room_for = r->room_for * 2 + 32));
     r->part[r->parts++] = (Part){ r->t.n, kind, mark };
