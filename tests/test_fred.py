@@ -63,6 +63,10 @@ class Engine(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError): pass
 
 WORDS = "".join(f"word {i} " for i in range(200)) # what the slow engine writes first
+STAMP = re.compile(r"\n\n\(Today is .*?\)\Z", re.S)
+def said(m): # what was typed, without the day and time Fred puts on the end of every message
+    c = m["content"] if isinstance(m, dict) else m
+    return STAMP.sub("", c) if isinstance(c, str) else c
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(250))
 def seen_pictures(request): return [p["image_url"]["url"] for m in request["messages"] if isinstance(m["content"], list) for p in m["content"] if p["type"] == "image_url"]
 
@@ -114,12 +118,22 @@ class TestChat(Server):
         chat = ev[0][1]["id"]
         Engine.script = ["Again."]
         self.send("More", chat=chat)
-        self.assertEqual([m["content"] for m in Engine.seen[1]["messages"][1:]], ["Hi Fred", "Hello **there**, naïve ☃ \U0001F600.", "More"])
+        self.assertEqual([said(m) for m in Engine.seen[1]["messages"][1:]], ["Hi Fred", "Hello **there**, naïve ☃ \U0001F600.", "More"])
         saved = self.req("GET", "/api/chat", id=chat)[1]
         self.assertEqual([len(saved["messages"]), saved["title"]], [4, "Hi Fred"])
         self.assertIn(chat, [c["id"] for c in self.req("GET", "/api/chats")[1]])
         self.assertEqual(self.req("DELETE", "/api/chat", id=chat)[0], 200)
         self.assertEqual(self.req("GET", "/api/chat", id=chat)[0], 404)
+    def test_he_knows_the_day_and_the_time(self):
+        """He has no clock. Offline too: "what time is it" used to depend on Online being ticked."""
+        Engine.script = ["Half past nine."]
+        ev = self.send("what time is it?")
+        sent = Engine.seen[0]["messages"][-1]["content"]
+        now = time.strftime("(Today is %A %-d %B %Y. The time is %-I:%M %p.)")
+        self.assertIn(now, sent)
+        self.assertTrue(sent.startswith("what time is it?"))                 # what was typed comes first
+        saved = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"][0]
+        self.assertEqual(saved.get("display", saved["content"]), "what time is it?")  # the chat shows what was typed
     def test_documents_reach_the_model(self):
         z = io.BytesIO()
         with zipfile.ZipFile(z, "w") as f: f.writestr("word/document.xml", "<w:p><w:t>The reactor code word is</w:t></w:p><w:p><w:t>marmalade &amp; toast.</w:t></w:p>")
@@ -499,7 +513,7 @@ class TestImport(Server):
         self.assertEqual(c["messages"], [{"role": "user", "content": "My boat is called Heron.", "display": "Boat"}, {"role": "assistant", "content": "Nice.", "thinking": "hm"}])
         self.assertEqual((c["title"], c["source"], c["updated"]), ("Old chat", "ChatGPT", "1700000000")); self.assertGreater(c["used"], 1500)
         Engine.script = ["Heron."]; self.send("What is my boat called?", chat=self.chat["id"])
-        self.assertEqual([m["content"] for m in Engine.seen[-1]["messages"][1:]], ["My boat is called Heron.", "Nice.", "What is my boat called?"])
+        self.assertEqual([said(m) for m in Engine.seen[-1]["messages"][1:]], ["My boat is called Heron.", "Nice.", "What is my boat called?"])
     def test_refuses_what_is_not_a_chat(self):
         for change in ({"id": "../../etc/x"}, {"id": ""}, {"messages": []}, {"messages": "x"}, {"messages": [{"role": "assistant", "content": "a"}]}, {"messages": [{"role": "user", "content": {"a": 1}}]}):
             self.assertEqual(self.put(**{"id": "00000000000000bb", **change})[0], 400, change)
@@ -586,7 +600,7 @@ class TestTasks(Server):
         self.assertEqual(kinds[:2], ["chat", "user"]); self.assertEqual(ev[1][1], {"text": "count", "pictures": []}); self.assertIn("live", kinds); self.assertEqual(kinds[-1], "done")
         self.assertEqual("".join(d["text"] for k, d in ev if k == "text"), WORDS + "ok")
         self.assertEqual("".join(d["text"] for k, d in self.join(a["run"]) if k == "text"), WORDS + "ok") # again, after the end
-        c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual([m["content"] for m in c["messages"]], ["count", WORDS + "ok"]); self.assertNotIn("run", c)
+        c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual([said(m) for m in c["messages"]], ["count", WORDS + "ok"]); self.assertNotIn("run", c)
         self.assertEqual(self.req("GET", "/api/run", id="0" * 16)[0], 404)
     def test_a_question_waits_its_turn(self):
         Engine.slow = True; a = self.start("long one"); self.until(lambda: Engine.seen); b = self.start("short one")
@@ -602,7 +616,7 @@ class TestTasks(Server):
         self.assertEqual(self.req("GET", "/api/chat", id=b["id"])[1]["messages"], [{"role": "user", "content": "never mind"}])
     def test_questions_do_not_block_other_chats(self):
         def play(r): # answers by chat, as two run at once
-            text = str(r["messages"][1]["content"])
+            text = str(said(r["messages"][1]))
             Engine.script = ["fine"] if r["messages"][-1]["role"] == "tool" or text == "hello" else [[("write_file", {"path": text + ".txt", "content": text})]]
             return 0
         Engine.count = play
@@ -627,7 +641,7 @@ class TestTasks(Server):
     def test_a_question_comes_between_the_steps_of_a_task(self):
         (self.home / "n.txt").write_text("n\n" * 5000); order = []
         def play(r):
-            first = r["messages"][1]["content"]; order.append(first); n = order.count("task")
+            first = said(r["messages"][1]); order.append(first); n = order.count("task")
             if first == "task" and n == 2 and not self.streams: self.start("quick", leave=False); self.until(lambda: "waiting" in self.states().values())
             Engine.script = [[("read_file", {"path": "n.txt", "start": n * 10})]] if first == "task" and n < 5 else ["done"]
             return 0
@@ -636,7 +650,7 @@ class TestTasks(Server):
     def test_coding_tasks_take_turns(self):
         order = []
         def play(r):
-            first = r["messages"][1]["content"]; order.append(first); n = order.count(first); time.sleep(0.05)
+            first = said(r["messages"][1]); order.append(first); n = order.count(first); time.sleep(0.05)
             Engine.script = [[("list_files", {"folder": "x" * n})]] if n < 3 else ["done"]
             return 0
         Engine.count = play; runs = [self.start(t, mode="code") for t in ("one", "two", "three")]

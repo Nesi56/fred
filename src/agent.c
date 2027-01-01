@@ -1240,12 +1240,13 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         buf_str(&full, text);
         if (extra.n) { buf_fmt(&full, "\n\n---\n%s", extra.s); json_set_str(u, "display", text); }
     }
-    if (t->online) { /* the model has no calendar; said in the message, so that what it read before stays as it was */
-        char day[80];
+    { /* The model has no clock or calendar. It goes in the message, not the prompt, so that
+       * everything it read before stays byte for byte as it was and does not have to be read again. */
+        char day[96];
         time_t now = time(NULL);
         struct tm tm;
         int told = 0;
-        strftime(day, sizeof day, "(Today is %A %-d %B %Y.)", localtime_r(&now, &tm));
+        strftime(day, sizeof day, "(Today is %A %-d %B %Y. The time is %-I:%M %p.)", localtime_r(&now, &tm));
         for (const Json *m = messages->child; m; m = m->next) told |= !strcmp(json_str(m, "role", ""), "user") && strstr(json_str(m, "content", ""), day);
         if (!told) { buf_fmt(&full, "\n\n%s", day); if (!json_get(u, "display")) json_set_str(u, "display", text); }
     }
