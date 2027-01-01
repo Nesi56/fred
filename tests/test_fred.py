@@ -856,6 +856,18 @@ class TestVision(Server):
         self.assertIn(b"no longer in the project", body)
         self.assertIn(b"--ink", body)
 
+    def test_what_he_made_to_show_something_is_not_one_of_your_files(self):
+        """Pages he made used to be quoted to him as the user's files, whole passages of script."""
+        self.made("<!DOCTYPE html><html><body>zebra stripes in the savanna</body></html>")
+        Engine.seen = []; Engine.script = ["Yes."]
+        ev = self.send("tell me about zebra stripes in the savanna")
+        self.assertEqual([d for t, d in ev if t == "sources"], [])
+        self.assertNotIn("zebra stripes in the savanna</body>", json.dumps(Engine.seen[0]["messages"]))
+        self.put("zoo.txt", b"zebra stripes in the savanna, feeding at nine")
+        Engine.script = ["Yes."]
+        ev = self.send("tell me about zebra stripes in the savanna")
+        self.assertEqual([d["files"] for t, d in ev if t == "sources"], [["zoo.txt:1"]])
+
     def test_showing_what_is_not_a_picture(self):
         self.put("notes.txt", b"hello"); self.put("broken.png", b"not a picture")
         for path, why in (("notes.txt", "not a picture"), ("broken.png", "cannot open"),

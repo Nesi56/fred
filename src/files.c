@@ -316,6 +316,7 @@ int project_search(const char *root, const char *query, int hits, size_t each, B
     Index x = { 0 };
     size_t scanned = 0;
     for (int i = 0; i < nf && scanned < MAX_SCAN; i++) {
+        if (sources && !strncmp(f[i].path, "visuals/made-", 13)) continue; /* what Fred made to show something tells him nothing new */
         Buf path = { 0 };
         buf_fmt(&path, "%s/%s", root, f[i].path);
         char *text = file_text(path.s, NULL);
