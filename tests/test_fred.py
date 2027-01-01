@@ -747,6 +747,48 @@ class TestVoice(unittest.TestCase):
         for t in ("", " ", "...", "\xff\xfe", "é" * 50, "x" * 5000, "🙂🙂", "```\nunclosed", "9" * 400, "'''", "a'", "$", "1.", "--", "-", "B" * 200): self.wav("-m", "--", t); self.wav("--", t)
 
 
+class TestDataFolder(unittest.TestCase):
+    """Fred's chats live beside the program, in one folder you can move or copy whole."""
+    def run_fred(self, home, where):
+        env = {**os.environ, "HOME": str(home), "FRED_KEY": "k" * 20, "FRED_ENGINE_PORT": "1"}
+        env.pop("FRED_DATA", None)
+        p = subprocess.Popen([str(where / "fred"), "--port", str(port())], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=str(home))
+        try:
+            time.sleep(1.2)
+            p.terminate(); out = p.communicate(timeout=10)[0]
+        finally:
+            if p.poll() is None: p.kill(); p.wait()
+        return out
+    def test_data_sits_next_to_the_program(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d); home, where = d / "home", d / "opt"
+            home.mkdir(); where.mkdir(); shutil.copy(FRED, where / "fred")
+            self.run_fred(home, where)
+            self.assertTrue((where / "data/chats").is_dir(), "data should be beside the program")
+            self.assertFalse((home / "fred-data").exists(), "nothing should be left in the home folder")
+    def test_an_old_fred_data_folder_is_brought_along(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d); home, where = d / "home", d / "opt"
+            (home / "fred-data/chats").mkdir(parents=True); where.mkdir(); shutil.copy(FRED, where / "fred")
+            (home / "fred-data/chats/old0000old00001.json").write_text('{"id":"old0000old00001","project":"Home","title":"Before the move","messages":[]}')
+            out = self.run_fred(home, where)
+            self.assertIn("Moved your chats", out)
+            self.assertTrue((where / "data/chats/old0000old00001.json").is_file(), "the old chat should have come along")
+            self.assertFalse((home / "fred-data").exists(), "the old folder should be gone")
+    def test_an_explicit_folder_still_wins(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d); home, where, mine = d / "home", d / "opt", d / "mine"
+            home.mkdir(); where.mkdir(); shutil.copy(FRED, where / "fred")
+            env = {**os.environ, "HOME": str(home), "FRED_KEY": "k" * 20, "FRED_ENGINE_PORT": "1", "FRED_DATA": str(mine)}
+            p = subprocess.Popen([str(where / "fred"), "--port", str(port())], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                time.sleep(1.2); p.terminate(); p.communicate(timeout=10)
+            finally:
+                if p.poll() is None: p.kill(); p.wait()
+            self.assertTrue((mine / "chats").is_dir()); self.assertFalse((where / "data").exists())
+
+
 class TestPage(unittest.TestCase):
     """The page and its script have to agree. A $("id") for an element the page does not have
     returns null, and the next line throws: one stale line took the whole Settings page down."""
@@ -756,6 +798,5 @@ class TestPage(unittest.TestCase):
         for js in ("app.js", "arch.js", "import.js"):
             for name in sorted(set(re.findall(r'\$\("([^"]+)"\)', (ROOT / "ui" / js).read_text()))):
                 self.assertIn(name, ids, f"{js} asks for #{name}, which the page does not have")
-
 
 if __name__ == "__main__": unittest.main()

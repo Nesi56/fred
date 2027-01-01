@@ -6,7 +6,7 @@
 #   FRED_OPEN=0 ./scripts/run-on-pc.sh   the model exactly as published, with its refusals
 #   FRED_ENGINE=tarkh ./scripts/run-on-pc.sh   the old engine, which can guess ahead with a small model
 # Nothing is started at boot. To remove everything: rm -r ~/.local/share/fred ~/.cache/fred
-# Your chats and projects are in ~/fred-data.
+# Your chats and projects are in the data folder beside the fred program.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VISION=${VISION:-1}

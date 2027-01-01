@@ -1211,10 +1211,42 @@ static char *load_token(void) {
     return t;
 }
 
+/* The folder the running program is in, so Fred's data can sit beside it instead of off in the
+ * home folder: one folder holds the program and everything it keeps. NULL if it cannot be told. */
+static char *own_folder(const char *argv0) {
+    char path[4096];
+    ssize_t n = readlink("/proc/self/exe", path, sizeof path - 1);
+    if (n > 0) path[n] = 0;
+    else if (!argv0 || !strchr(argv0, '/') || !realpath(argv0, path)) return NULL;
+    char *slash = strrchr(path, '/');
+    if (!slash || slash == path) return NULL;
+    *slash = 0;
+    return xstrdup(path);
+}
+
+/* Older versions kept everything in ~/fred-data. Move it in beside the program, once.
+ * If it cannot be moved, nothing is lost: Fred goes on using the old folder. */
+static char *bring_data_along(char *want) {
+    const char *home = getenv("HOME");
+    if (!home) return want;
+    Buf old = { 0 };
+    struct stat a, b;
+    buf_fmt(&old, "%s/fred-data", home);
+    if (stat(old.s, &a) || !S_ISDIR(a.st_mode) || !stat(want, &b)) { buf_free(&old); return want; }
+    if (!rename(old.s, want)) { printf("Moved your chats and projects from %s into %s.\n", old.s, want); buf_free(&old); return want; }
+    printf("Your chats are still in %s. Move that folder to %s when you can.\n", old.s, want);
+    free(want);
+    return buf_take(&old);
+}
+
 int main(int argc, char **argv) {
     Buf d = { 0 };
-    buf_fmt(&d, "%s/fred-data", getenv("HOME") ? getenv("HOME") : ".");
+    char *beside = own_folder(argc ? argv[0] : NULL);
+    if (beside) buf_fmt(&d, "%s/data", beside);
+    else buf_fmt(&d, "%s/fred-data", getenv("HOME") ? getenv("HOME") : ".");
     cfg.data = env("FRED_DATA", d.s);
+    char *wanted = beside && !strcmp(cfg.data, d.s) ? xstrdup(d.s) : NULL; /* the default: no FRED_DATA */
+    free(beside);
     buf_free(&d);
     cfg.host = env("FRED_HOST", "127.0.0.1");
     cfg.port = env("FRED_PORT", "8484");
@@ -1231,12 +1263,15 @@ int main(int argc, char **argv) {
             int help = !strcmp(argv[i], "--help") || !strcmp(argv[i], "-h");
             fputs("fred [--host ADDRESS] [--port 8484] [--data FOLDER]\n"
                   "Listens on this machine only, unless --host is given (0.0.0.0 for your network).\n"
+                  "Chats and projects are kept in the data folder beside this program.\n"
                   "Settings can also come from FRED_HOST, FRED_PORT, FRED_DATA, FRED_ENGINE_HOST,\n"
                   "FRED_ENGINE_PORT, FRED_CTX and FRED_MAX_TOKENS.\n", help ? stdout : stderr);
             return help ? 0 : 2;
         }
         free(*dst); *dst = xstrdup(argv[++i]);
     }
+    if (wanted && !strcmp(cfg.data, wanted)) cfg.data = bring_data_along(cfg.data); /* --data was not given either */
+    free(wanted);
     signal(SIGPIPE, SIG_IGN);
     static const char *const DIRS[] = { "projects/Home", "chats", "cache" };
     for (int i = 0; i < 3; i++) {
