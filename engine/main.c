@@ -42,7 +42,7 @@ typedef struct Job {
     float *rows;             /* [GUESS_MOST + 1][VOCAB] while guessing ahead, or NULL */
     int cool;                /* tokens to wait before guessing again, after guesses that did not stand */
     double spent, begun, reading, writing, told; /* seconds */
-    int save_at[2], prompt, known, wrote, most, think_most, from;
+    int save_at[2], prompt, known, wrote, most, think_most, think_least, from;
     float heat, sure, least; int among; uint64_t dice;
     const Json *tools; int may_call;
     int state;
@@ -265,11 +265,14 @@ static void add_rules(Room *r, Job *j, const char *tools, const Json *system, ui
 /* ---- the next token ---- */
 static uint64_t roll(uint64_t *s) { uint64_t z = *s += 0x9e3779b97f4a7c15ull; z = (z ^ z >> 30) * 0xbf58476d1ce4e5b9ull; z = (z ^ z >> 27) * 0x94d049bb133111ebull; return z ^ z >> 31; }
 #define CHOICES 256
+#define THINK_LEAST 24 /* tokens. Asked to think hard, it sometimes ends the thought before it has begun, and answers wrong */
 static int choose_from(Job *j, float *o) {
     struct { float p; int t; } c[CHOICES];
     int n = 0, k = j->among > 0 && j->among < CHOICES ? j->among : CHOICES;
     for (int i = END_TEXT; i < VOCAB; i++) if (i != END_TEXT && i != TURN_END && i != THINK_END && i != CALL_END && !(i == CALL_START && j->may_call)) o[i] = -INFINITY;
-    if (j->state != THINKING) o[THINK_END] = -INFINITY;
+    int soon = j->state == THINKING && j->wrote < j->think_least;
+    if (j->state != THINKING || soon) o[THINK_END] = -INFINITY;
+    if (soon) o[TURN_END] = o[END_TEXT] = -INFINITY;
     if (j->state != CALLING) o[CALL_END] = -INFINITY;
     if (j->heat <= 0) k = 1;
     for (int i = 0; i < VOCAB; i++) {
@@ -541,7 +544,7 @@ static int begin(Job *j) { /* 1: it has a room, 0: that chat is still busy, -1: 
     j->state = w.effort ? THINKING : SAYING;
     j->from = r->c.n; j->known = r->c.n; j->prompt = r->t.n;
     j->most = (int)json_num(in, "max_tokens", json_num(in, "max_completion_tokens", 0));
-    j->think_most = w.think;
+    j->think_most = w.think; j->think_least = w.effort > 1 ? THINK_LEAST : 0;
     int ctx = (int)json_num(in, "context", 0);
     if (ctx <= 0 || ctx > rooms_most()) ctx = rooms_most();
     forget(&w);

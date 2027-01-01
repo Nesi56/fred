@@ -75,6 +75,13 @@ class Engine(Base):
         a = self.ask([{"role": "user", "content": "Is 91 a prime?"}], max_tokens=200, reasoning_effort="high", chat_template_kwargs={})
         self.assertTrue(a["choices"][0]["message"].get("reasoning_content"), a["choices"][0]["message"])
 
+    def test_a_thought_does_not_end_before_it_has_begun(self):
+        """Asked to think hard, it ended the thought with its first word in 3 of 20 tries, and was
+        wrong then. So hot that it picks words almost at random, that would happen here soon."""
+        for seed in range(1, 11):
+            a = self.ask([{"role": "user", "content": "Say hello."}], max_tokens=20, seed=seed, temperature=3, reasoning_effort="high", chat_template_kwargs={})["choices"][0]
+            self.assertEqual((a["finish_reason"], a["message"]["content"]), ("length", ""), f"seed {seed}: {a['message']}")
+
     def test_he_thinks_briefly_for_a_program_that_does_not_say(self):
         """Other programs are made for faster machines and set no limit. One of them had him
         think for seven minutes before a single step."""
