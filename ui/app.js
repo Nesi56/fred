@@ -429,8 +429,8 @@ async function watch(response, mine, sent) {
     answered() { ask?.remove(); ask = null; loadChats(); },
     result(d) {
       toolResult(tool, d.result);
-      for (const path of d.pictures || []) wait.before(shot(path, project)); /* show_picture: in the chat, not as an address */
-      (d.visuals || []).forEach((path, i) => wait.before(visual(path, d.titles?.[i], project))); /* show_visual: something to take hold of */
+      for (const path of d.pictures || []) add(shot(path, project)); /* show_picture: in the chat, not as an address */
+      (d.visuals || []).forEach((path, i) => add(visual(path, d.titles?.[i], project))); /* show_visual: something to take hold of */
       show("Reading…");
       if (live && /^(write_file|edit_file|run_command|save_to_github|show_picture)$/.test(d.name)) loadFiles();
     },
