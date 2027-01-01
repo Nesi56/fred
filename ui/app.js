@@ -374,6 +374,27 @@ function compacted(text) { const d = el("details"); d.append(el("summary", "", "
 function cutNote() { return el("p", "note", "Fred began to write the same lines over and over, so the rest was left out."); }
 function fullNote() { return el("p", "note", "This is as long as one answer can get. Say “go on” and Fred continues."); }
 function thoughts(text) { const d = el("details"); d.append(el("summary", "", "Fred's reasoning"), el("pre", "", text)); return d; }
+
+/* Once an answer is finished, everything on the way to it goes into one line that opens again on a
+ * click: the reads, the searches, the reasoning and the remarks in between. What came out of the work
+ * stays where it is — the answer, the pictures, the things to try, a question waiting to be answered,
+ * and anything that went wrong. A thing to try is never moved: moving a frame loads its page again,
+ * and whatever the user had set in it would be lost. */
+const A_STEP = "details:not(.steps), .msg:not(.user)";
+function foldSteps() {
+  const all = [...log.children], starts = all.flatMap((n, i) => n.matches(".msg.user") ? i : []);
+  starts.forEach((begin, k) => {
+    const stop = k + 1 < starts.length ? starts[k + 1] : all.length;
+    let answer = -1;
+    for (let i = begin + 1; i < stop; i++) if (all[i].matches(".msg:not(.user)")) answer = i;
+    if (answer < 0) return; /* he is still working, or was stopped before he said anything */
+    const steps = all.slice(begin + 1, answer).filter(n => n.matches(A_STEP) || (n.matches("p.note") && !n.querySelector("button")));
+    if (steps.length < 2) return; /* one line folds into one line */
+    const d = el("details", "steps"), s = el("summary", "", `How he got there · ${steps.length} steps`);
+    steps[0].before(d);
+    d.append(s, ...steps); /* moving them in keeps the order they were in */
+  });
+}
 /* ---- tasks go on in the background; the page shows the one in the open chat ---- */
 let run = "", look = 0; /* the task shown, and a number that changes when something else is shown */
 const drafts = new Map(), unread = new Set();
@@ -415,6 +436,7 @@ async function openChat(id, again = 0) {
         (m.visuals || []).forEach((path, i) => add(visual(path, m.titles?.[i], c.project)));
       }
     }
+    foldSteps(); /* everything but the last answer is finished, so it is folded away at once */
     log.scrollTop = log.scrollHeight;
     showChats();
     if (!c.run) return;
@@ -504,6 +526,7 @@ async function watch(response, mine, sent) {
     if (spent.steps > 1) part.push(`${spent.steps} turns with the model`);
     p.title = part.join(", ");
   }
+  follow(() => foldSteps()); /* he is through: the way he got there folds into one line */
   add(p);
 }
 

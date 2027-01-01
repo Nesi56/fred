@@ -80,6 +80,11 @@ pre code { background: none; padding: 0; }
 .bad-note { border: 1.5px solid var(--line); border-radius: 4px; padding: 8px 12px; margin: 0 0 16px; }
 details { margin: 0 0 12px; font-size: 14px; }
 details summary { cursor: pointer; color: var(--mute); overflow-wrap: anywhere; }
+/* the whole way to a finished answer, in one line */
+details.steps > summary { font-style: italic; }
+details.steps[open] { border-left: 1.5px solid var(--soft); padding-left: 12px; margin-left: -2px; }
+details.steps[open] > summary { margin: 0 0 12px -12px; }
+details.steps > :last-child { margin-bottom: 0; }
 details pre { max-height: 300px; border: 1px solid var(--mute); border-radius: 4px; padding: 8px 10px; margin-top: 6px; white-space: pre-wrap; }
 .ask { border: 2px solid var(--line); border-radius: 6px; margin: 0 0 16px; }
 .ask h3 { margin: 0; padding: 10px 12px 6px; font-size: 15px; overflow-wrap: anywhere; }
