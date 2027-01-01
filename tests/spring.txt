@@ -1,0 +1,59 @@
+Here's a live spring–mass simulation. Drag the sliders to change the mass, the spring stiffness, and the damping, then press the button to pull the weight down and release it.
+
+const m = fred.slider('Mass', 'kg', () => 1);
+const k = fred.slider('Spring constant', 'N/m', () => 20);
+const c = fred.slider('Damping', 'N·s/m', () => 0.4);
+const stretch = fred.number('Stretch pulled before release', 'm', () => 0.5);
+const freq = fred.number('Natural frequency', 'Hz', () => Math.sqrt(k.value / m.value) / (2 * Math.PI));
+
+const S = { t: 0, x: 0.5, v: 0, last: -1, hist: [] };
+
+fred.button('Pull & release', () => { S.x = stretch.value; S.v = 0; S.t = 0; S.last = -1; S.hist = []; });
+
+fred.drawing(260, (ctx, w, h, sec) => {
+  const top = 24, restY = h * 0.55;
+  const kfit = fred.fit(S.x, 80);
+  let y = restY + S.x * kfit;
+
+  const dtMax = 0.02, sub = 20, dt = 0.005;
+  if (S.last >= 0) {
+    let steps = Math.min(Math.floor((sec - S.last) / dt), Math.floor(4 / dt));
+    for (let i = 0; i < steps; i++) {
+      S.v += (-k.value / m.value * S.x - c.value / m.value * S.v) * dt;
+      S.x += S.v * dt;
+      S.t += dt;
+    }
+    if (steps > 0) S.hist.push({ t: S.t, x: S.x });
+    if (S.hist.length > 2000) S.hist.shift();
+  }
+  S.last = sec;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = 'var(--ink)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, top); ctx.lineTo(w, top); ctx.stroke();
+
+  const massY = restY + S.x * kfit;
+  const coils = 10;
+  ctx.strokeStyle = 'var(--blue)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(w/2, top);
+  for (let i = 0; i <= coils; i++) {
+    const yy = top + (massY - top - 30) * (i / coils);
+    ctx.lineTo(w/2 + (i % 2 ? 14 : -14), yy);
+  }
+  ctx.lineTo(w/2, massY - 18); ctx.stroke();
+
+  ctx.fillStyle = 'var(--ink)';
+  ctx.fillRect(w/2 - 20, massY - 18, 40, 40);
+  ctx.fillStyle = 'var(--mute)';
+  ctx.font = '12px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('m = ' + m.value.toFixed(1) + ' kg', w/2, massY + 34);
+});
+
+fred.graph({ x: 'Time, s', from: 0, to: 12, y: 'Stretch, m', curve: t => {
+  let v = 0;
+  for (const p of S.hist) if (p.t <= t) v = p.x;
+  return v;
+}});
+
+Try it: with damping low you get a long, slowly dying oscillation; crank the damping up and the weight creeps back to rest without overshooting. A heavy mass with a stiff spring swings fast, a light mass with a weak spring swings slowly. Press the button each time you want to pull the weight down again.

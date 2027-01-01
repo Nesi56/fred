@@ -853,7 +853,26 @@ class TestVision(Server):
                 self.assertEqual(chat["messages"][1]["tool_calls"][0]["function"]["name"], "show_visual")
         Engine.script = [as_json, "Try it."]                   # nothing said beside it, so he still has to
         self.assertEqual("".join(d["text"] for t, d in self.send("show me") if t == "text")[-7:], "Try it.")
-        for said in ('{"title": "x", "html": "<p>for my web site</p>"}', "A <visual> tag holds a picture.", "```html\n<script>alert(1)</script>\n```", "```\n[1, \"two\", [3]]\n```", "```\n5\n```", "```json\n{}\n```", "```", "```\n", "{\"title\": [1], \"html\": 3}", "<fred_visual title=", "<fred_visual>", "a < b > c visual", '{"a": {"b": ', "<visual "):
+
+        # The spring, word for word as the real model wrote it: the bare script among his words, with
+        # nothing to mark it off, so all of it was shown as text. The words before and after are his answer.
+        spring = (Path(__file__).parent / "spring.txt").read_text()
+        Engine.seen = []; Engine.script = [spring, "It swings."]
+        ev = self.send("show me a spring")
+        got = [d for t, d in ev if t == "result"]
+        self.assertEqual([d["name"] for d in got], ["show_visual"])
+        page = (self.home / got[0]["visuals"][0]).read_text()
+        for line in ("const m = fred.slider('Mass', 'kg', () => 1);", "fred.drawing(260, (ctx, w, h, sec) => {", "}});"):
+            self.assertIn(line, page)                          # the whole of it, from the first line of code to the last
+        self.assertIn("<script>", page)                        # and wrapped, since he left the tags off
+        kept = [d["text"] for t, d in ev if t == "said"][0]
+        self.assertTrue(kept.startswith("Here's a live spring") and kept.endswith("pull the weight down again."), kept)
+        self.assertNotIn("fred.slider", kept)                  # no script is left in what he says
+        self.assertEqual(kept.count("\n\n"), 1)                # the words before it, then the words after
+
+        for said in ("Use fred.slider('Mass', 1, 50, 10, 'kg'); it gives you a slider.",   # one line: he is explaining, not making
+                     "```js\nconst m = fred.slider('Mass', 1, 50, 10, 'kg');\n```",
+                     '{"title": "x", "html": "<p>for my web site</p>"}', "A <visual> tag holds a picture.", "```html\n<script>alert(1)</script>\n```", "```\n[1, \"two\", [3]]\n```", "```\n5\n```", "```json\n{}\n```", "```", "```\n", "{\"title\": [1], \"html\": 3}", "<fred_visual title=", "<fred_visual>", "a < b > c visual", '{"a": {"b": ', "<visual "):
             with self.subTest(said=said):                      # code that was asked for stays what it is
                 Engine.script = [said]
                 ev = self.send("write it")

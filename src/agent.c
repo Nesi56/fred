@@ -1436,6 +1436,48 @@ static int looping(Loop *l, const char *name, const char *args) {
     return 0;
 }
 
+/* A line of a script rather than of an answer: 1 code, 0 words, -1 empty. */
+static int code_line(const char *s, size_t n) {
+    static const char *const OPENS[] = { "const ", "let ", "var ", "function ", "async ", "await ", "return", "if (", "if(", "for (", "for(",
+        "while (", "while(", "do {", "else", "switch", "case ", "break", "continue", "try", "catch", "throw ", "new ", "class ", "//", "/*",
+        "fred.", "ctx.", "g.", "c.", "document.", "window.", "Math.", "console.", "<script", "</script" };
+    while (n && (unsigned char)s[n - 1] <= ' ') n--;
+    while (n && (*s == ' ' || *s == '\t')) { s++; n--; }
+    if (!n) return -1;
+    for (size_t i = 0; i < sizeof OPENS / sizeof *OPENS; i++) { size_t k = strlen(OPENS[i]); if (n >= k && !strncmp(s, OPENS[i], k)) return 1; }
+    if (strchr("{};", s[n - 1]) || strchr("})]", *s)) return 1;
+    return n >= 2 && !strncmp(s + n - 2, "=>", 2);
+}
+static int how_many_parts(const char *s) {
+    static const char *const PARTS[] = { "fred.slider(", "fred.number(", "fred.graph(", "fred.drawing(", "fred.button(" };
+    int n = 0;
+    for (int i = 0; i < 5; i++) for (const char *p = s; (p = strstr(p, PARTS[i])); p++) n++;
+    return n;
+}
+/* A whole script, written out without its tags: the longest run of lines that are all code, with
+ * the parts of a visual among them and enough of it to be more than a mention. 0 if there is none. */
+static int script_span(const char *s, size_t *from, size_t *to) {
+    size_t begin = 0, stop = 0, at = 0, first = 0, last = 0;
+    int going = 0, lines = 0, most = 0, ok;
+    for (;; at += strcspn(s + at, "\n") + 1) {
+        size_t n = strcspn(s + at, "\n");
+        int kind = code_line(s + at, n);
+        if (kind == 1) { if (!going) { going = 1; first = at; lines = 0; } last = at + n; lines++; }
+        else if (kind == 0) { if (lines > most) { most = lines; begin = first; stop = last; } going = 0; lines = 0; }
+        if (!s[at + n]) break;
+    }
+    if (lines > most) { most = lines; begin = first; stop = last; }
+    if (!most) return 0;
+    char *part = xstrndup(s + begin, stop - begin);
+    ok = how_many_parts(part) >= (most >= 3 ? 1 : 2);
+    free(part);
+    if (ok) { *from = begin; *to = stop; }
+    return ok;
+}
+static int whole_script(const char *s) { /* all of it is that script, and nothing else */
+    size_t from = 0, to = 0;
+    return script_span(s, &from, &to) && !s[to + strspn(s + to, " \t\r\n")] && from == strspn(s, " \t\r\n");
+}
 /* The arguments of show_visual in a piece of text: the JSON of them, or just the page. NULL if it is neither. */
 static Json *page_in(const char *s, const char *end, const char *title, int bare) {
     char *in = xstrndup(s, (size_t)(end - s));
@@ -1446,14 +1488,16 @@ static Json *page_in(const char *s, const char *end, const char *title, int bare
         if (title) { char *is = xstrndup(title, strcspn(title, "\"")); json_set_str(a, "title", is); free(is); }
     }
     free(in);
-    if (!strstr(json_str(a, "html", ""), "<script")) { json_free(a); a = NULL; }
+    const char *html = json_str(a, "html", "");
+    if (!strstr(html, "<script") && !whole_script(html)) { json_free(a); a = NULL; }
     return a;
 }
 /* Now and then he writes a page into his answer instead of calling for it: in a tag of his own, such
- * as <fred_visual title="...">, as the JSON of the call, or as a block of code that uses the parts,
- * which work nowhere else. What he means is clear, so it becomes the call, and is taken out of what
- * he says. Returns whether there was one. Any other code stays what it is. */
-static int meant_visual(Json *m) {
+ * as <fred_visual title="...">, as the JSON of the call, as a block of code that uses the parts,
+ * which work nowhere else, or (alone: only when he has shown nothing yet) as the bare script among
+ * his words, with no block around it at all. What he means is clear, so it becomes the call, and is
+ * taken out of what he says. Returns whether there was one. Any other code stays what it is. */
+static int meant_visual(Json *m, int alone) {
     const char *s = json_str(m, "content", ""), *from = s, *to = s;
     Json *a = NULL;
     while (!a && (from = strpbrk(to, "`<{"))) {
@@ -1484,6 +1528,10 @@ static int meant_visual(Json *m) {
             a = page_in(from, end, NULL, 0);
             if (a) to = end;
         }
+    }
+    if (!a && alone) { /* nothing marks it off: the run of lines that is the script */
+        size_t begin = 0, stop = 0;
+        if (script_span(s, &begin, &stop) && (a = page_in(s + begin, s + stop, NULL, 1))) { from = s + begin; to = s + stop; }
     }
     if (!a) return 0;
     Json *call = json_obj(), *f = json_obj(), *calls = json_arr();
@@ -1618,7 +1666,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         }
         t->skip = 0;
         if (t->mull == 2 || t->mull == 4) t->mull = 3;
-        int meant = !json_get(m, "tool_calls") && meant_visual(m);
+        int meant = !json_get(m, "tool_calls") && meant_visual(m, !t->made);
         if (meant) note(t, "said", "text", json_str(m, "content", ""));
         json_push(messages, m);
         Json *c = json_obj();
