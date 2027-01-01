@@ -981,8 +981,9 @@ class TestPage(unittest.TestCase):
         css = (ROOT / "ui/style.css").read_text()
         self.assertRegex(css, r"(?m)^\.hide \{ position: absolute;")
         placed = ", ".join(re.findall(r"(?m)^([^{}\n]+) \{ position: relative; \}$", css)).split(", ")
-        panels = re.findall(r"(?m)^(#[\w-]+|aside ul) \{[^}]*overflow: (?:hidden )?auto", css)
-        self.assertIn("#settings-page", panels)
+        panels = re.findall(r"(?m)^(#[\w-]+|\.page|aside ul) \{[^}]*overflow: (?:hidden )?auto", css)
+        self.assertIn(".page", panels)
+        self.assertRegex((ROOT / "ui/index.html").read_text(), r'<div id="settings-page" class="page"')
         self.assertEqual([p for p in panels if p not in placed], [])
         # and a section is then counted from the panel, with only a little air above it
         body = re.search(r"function openSettings\(.*?\n\}", (ROOT / "ui/app.js").read_text(), re.S).group(0)

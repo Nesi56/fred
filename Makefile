@@ -13,7 +13,7 @@ HEAD    = $(wildcard src/*.h) src/assets.S voice/lexicon.txt
 
 all: fred fred-say fred-engine
 
-fred: src/main.c src/agent.c src/experts.c src/files.c src/github.c src/seen.c src/syntax.c src/util.c src/web.c $(VOICE) $(HEAD) $(wildcard ui/* experts/*)
+fred: src/main.c src/agent.c src/binny.c src/experts.c src/files.c src/github.c src/seen.c src/syntax.c src/util.c src/web.c $(VOICE) $(HEAD) $(wildcard ui/* experts/*) scripts/binny.sh
 	$(CC) $(FLAGS) $(CFLAGS) -DLEXICON -DUI $(filter %.c,$^) src/assets.S -lm -o $@
 
 fred-say: src/fred-say.c $(VOICE) $(HEAD)

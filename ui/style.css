@@ -147,7 +147,7 @@ body:not(.coding, .arching, .by-expert) .code-only, body.by-expert .mode, body.a
 /* A panel that scrolls only holds what is placed inside it. Those hidden labels are placed by
  * hand, so without this they belong to the page: one far down Settings made the whole page
  * taller than the window, and the wheel then carried the app out of frame. */
-#log, #arch, #settings-page, aside ul { position: relative; }
+#log, #arch, .page, aside ul { position: relative; }
 dialog { border: 1.5px solid var(--line); border-radius: 4px; padding: 0; width: min(820px, 94vw); background: var(--paper); color: var(--ink); }
 dialog::backdrop { background: rgb(0 0 0 / .4); }
 dialog img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; }
@@ -204,9 +204,9 @@ dialog textarea { margin-bottom: 10px; }
 button.link { border: 0; background: none; padding: 0; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .ask .body { padding: 0 12px 10px; font-size: 14px; }
 .ask .body p { margin: 0 0 6px; }
-#arch-open { width: 100%; margin-top: 8px; display: flex; justify-content: space-between; gap: 8px; }
-#arch-open[aria-current], #arch-open[aria-current]:hover { background: var(--ink); color: var(--paper); }
-#arch-count { opacity: .75; }
+:is(#arch-open, #binny-open) { width: 100%; margin-top: 8px; display: flex; justify-content: space-between; gap: 8px; }
+:is(#arch-open, #binny-open)[aria-current] { background: var(--ink); color: var(--paper); }
+:is(#arch-count, #binny-is) { opacity: .75; }
 #arch { flex: 1; overflow: hidden auto; padding: 16px 20px; outline: 0; container-type: inline-size; }
 #arch h1 { font-size: 22px; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
 #arch :where(h2) { font-size: 16px; margin: 0 0 6px; }
@@ -320,14 +320,20 @@ body.drop main { outline: 3px dashed var(--focus); outline-offset: -8px; }
   .msg.user { margin-left: 4%; }
 }
 @media (max-width: 420px) { header strong { display: none; } }
-#settings-page { flex: 1; overflow: auto; padding: 24px max(20px, calc((100% - 760px) / 2)); outline: 0; }
-#settings-page h1 { font-size: 22px; margin: 0; }
-#settings-page .set { margin: 0 0 30px; }
-#settings-page .set h2 { font-size: 16px; flex: none; margin: 0 0 10px; padding-bottom: 5px; border-bottom: 1.5px solid var(--line); }
-#settings-page h3 { font-size: 14px; margin: 16px 0 6px; }
-#settings-page .set .note { max-width: 78ch; }
-#settings-page .set ul.note { padding-left: 20px; }
-#settings-page .set li { margin: 0 0 6px; }
-#settings-page #looks { display: flex; flex-wrap: wrap; gap: 10px; border: 0; padding: 0; margin: 0; }
-#settings-page #search-form { max-width: 520px; }
-#settings-page code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+.page { flex: 1; overflow: auto; padding: 24px max(20px, calc((100% - 760px) / 2)); outline: 0; }
+.page h1 { font-size: 22px; margin: 0; }
+.page .set { margin: 0 0 30px; }
+.page .set h2 { font-size: 16px; flex: none; margin: 0 0 10px; padding-bottom: 5px; border-bottom: 1.5px solid var(--line); }
+.page h3 { font-size: 14px; margin: 16px 0 6px; }
+.page .set .note { max-width: 78ch; }
+.page .set ul.note { padding-left: 20px; }
+.page .set li { margin: 0 0 6px; }
+.page #looks { display: flex; flex-wrap: wrap; gap: 10px; border: 0; padding: 0; margin: 0; }
+.page #search-form { max-width: 520px; }
+.page code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+#binny-do { margin: 16px 0 0; }
+#binny-note { min-height: 1.5em; margin: 10px 0; }
+#binny-said { margin: 0 0 30px; }
+#binny-said p { margin: 0 0 6px; max-width: 78ch; }
+#binny-said .row { margin: 0 0 12px; }
+#binny-said code { overflow-wrap: anywhere; }

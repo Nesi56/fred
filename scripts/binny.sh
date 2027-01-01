@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
 # Connects Binny, a workbench for taking programs apart (https://github.com/openbin-ai/binny),
-# to Fred: Binny brings the tools and Fred does the thinking. Start Fred first.
+# to Fred: Binny brings the tools and Fred does the thinking. The Binny button in Fred runs this.
+# It works in a terminal too. Start Fred first.
 #   ./scripts/binny.sh            starts Binny and opens it in your browser
 #   ./scripts/binny.sh FOLDER     the same, with a folder of source or decompiled code open
 #   BINNY_PORT=9000 ./scripts/binny.sh   on another port
 # Ctrl+C stops Binny and leaves Fred running. To remove it, with its settings and all it found:
 #   rm -r ~/.local/share/fred/binny* ~/.local/share/binny ~/.local/share/openbin ~/.config/binny
 # Binny is a program of its own, under the AGPL. None of its code is in Fred.
+# This file is compiled into fred, which may run where there is no scripts folder, so it uses no other.
 set -euo pipefail
+SHARE=$HOME/.local/share/fred
+say() { printf '\n%s\n' "$*"; }
+die() { printf '\n%s\n' "$*" >&2; exit 1; }
+opens=${BINNY_OPEN:-1} # 0 from Fred's page, which opens the tab itself and shows what is said here
 folder=
 if [ $# -gt 0 ]; then
-  if [ ! -d "$1" ]; then echo "$1 is not a folder. To take a program apart, start Binny without it and choose Open file on its page." >&2; exit 1; fi
+  [ -d "$1" ] || die "$1 is not a folder. To take a program apart, start Binny without it and choose Open file on its page."
   folder=$(cd -- "$1" && pwd)
 fi
-cd "$(dirname "$0")/.."
-MODEL=${MODEL:-L} VISION=0
-. scripts/lib.sh
 
 # This version was read and tried with Fred. The sums are of the archives its makers publish,
 # and the programs inside are byte for byte what their public source makes.
@@ -27,15 +30,16 @@ case "$(uname -s) $(uname -m)" in
 esac
 binny=${BINNY_BIN:-$SHARE/binny-$BINNY_TAG}
 at=http://127.0.0.1:${BINNY_PORT:-8899}
-brain=http://127.0.0.1:${FRED_ENGINE_PORT:-8485}/v1
+brain=http://${FRED_ENGINE_HOST:-127.0.0.1}:${FRED_ENGINE_PORT:-8485}/v1
 
 show() {
-  echo "Binny is at $at"
-  if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null; then setsid -f xdg-open "$at" >/dev/null 2>&1 || true; fi
+  say "Binny is at $at"
+  if [ "$opens" != 0 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null; then setsid -f xdg-open "$at" >/dev/null 2>&1 || true; fi
 }
 ask() { curl -fsS -m 10 "$@"; }
 
-ask -o /dev/null "$brain/models" 2>/dev/null || die "Fred is not running, and Binny needs him to think. In another terminal: ./scripts/run-on-pc.sh"
+if [ "$opens" = 0 ]; then start="Try again when the line at the top says that it runs."; else start="Start Fred first: ./scripts/run-on-pc.sh"; fi
+ask -o /dev/null "$brain/models" 2>/dev/null || die "Fred's engine is not running, and Binny needs it to think. $start"
 if ask "$at/api/version" >/dev/null 2>&1; then
   if [ -n "$folder" ]; then die "Binny is already running, and it can only open a folder when it starts. Stop it with Ctrl+C in its terminal, then run this again."; fi
   say "Binny is already running."; show; exit 0
@@ -46,7 +50,7 @@ if [ ! -x "$binny" ]; then
   mkdir -p "$SHARE"
   got=$(mktemp -d "$SHARE/binny.XXXXXX")
   trap 'rm -rf -- "$got"' EXIT
-  curl -fL --retry 5 -o "$got/archive" "${BINNY_FROM:-https://github.com/openbin-ai/binny/releases/download/$BINNY_TAG}/binny-$kind.tar.gz"
+  curl -fsSL --retry 5 -o "$got/archive" "${BINNY_FROM:-https://github.com/openbin-ai/binny/releases/download/$BINNY_TAG}/binny-$kind.tar.gz"
   echo "$sum  $got/archive" | sha256sum -c --quiet 2>/dev/null || die "What was downloaded is not the Binny that was checked with Fred, so it was not kept."
   tar -xzOf "$got/archive" "binny-$kind/binny" > "$got/binny"
   chmod 755 "$got/binny"
@@ -73,15 +77,17 @@ fi
 
 args=(--serve --serve-addr "${at#http://}")
 if [ -n "$folder" ]; then args+=(--serve-dir "$folder"); fi
-"$binny" "${args[@]}" &
-run=$!
+log=/dev/stdout
+if [ "$opens" = 0 ]; then log=$SHARE/binny.log; mkdir -p "$SHARE"; fi
+"$binny" "${args[@]}" > "$log" 2>&1 &
+run=$! up=
 # shellcheck disable=SC2317,SC2329
-stop() { trap - EXIT INT TERM; kill "$run" 2>/dev/null || true; wait 2>/dev/null || true; echo; echo "Binny has stopped. Fred is still running."; }
+stop() { trap - EXIT INT TERM; kill "$run" 2>/dev/null || true; wait 2>/dev/null || true; if [ -n "$up" ]; then say "Binny has stopped. Fred is still running."; fi; }
 trap stop EXIT
 trap 'exit 130' INT TERM
 for _ in $(seq 1 50); do
   if ask "$at/api/version" >/dev/null 2>&1; then break; fi
-  kill -0 "$run" 2>/dev/null || die "Binny did not start."
+  kill -0 "$run" 2>/dev/null || { if [ "$opens" = 0 ]; then tail -n 5 "$log" >&2; fi; die "Binny did not start."; }
   sleep 0.2
 done
 
@@ -94,8 +100,10 @@ if ! grep -qF "\"id\":\"fred\",\"kind\":\"openai\",\"baseURL\":\"$brain\"" <<< "
   say "Binny now thinks with Fred."
 fi
 show
-echo "Press Ctrl+C here to stop it."
+up=1
+if [ "$opens" != 0 ]; then echo "Press Ctrl+C here to stop it."; fi
 why=0
 wait "$run" || why=$?
 case $why in 0 | 130 | 143) exit 0;; esac
+up=
 die "Binny stopped by itself."

@@ -162,8 +162,8 @@ HTTPServer((at[0], int(at[1])), H).serve_forever()
 
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "the script is for Linux")
-class Binny(unittest.TestCase):
-    """Really runs ./scripts/binny.sh, with stand-ins for Binny and for the engine."""
+class WithBinny(unittest.TestCase):
+    """Stand-ins for Binny and for the engine."""
 
     def setUp(self):
         t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
@@ -187,6 +187,13 @@ class Binny(unittest.TestCase):
         return {**os.environ, "HOME": str(self.home), "FRED_ENGINE_PORT": str(self.engine), "BINNY_PORT": str(self.port),
                 "BINNY_BIN": str(self.home / "binny"), "DISPLAY": "", "WAYLAND_DISPLAY": "", **more}
 
+    def fred(self, kept):
+        return [p for p in kept["providers"] if p["id"] == "fred"]
+
+
+class Binny(WithBinny):
+    """Really runs ./scripts/binny.sh."""
+
     def once(self, *args, **more):
         """Starts it, waits until it is ready, presses Ctrl+C. Gives back what Binny kept and what was said."""
         r = subprocess.Popen(["bash", str(HERE / "scripts/binny.sh"), *args], cwd=self.home, env=self.env(**more), start_new_session=True,
@@ -205,9 +212,6 @@ class Binny(unittest.TestCase):
         r = subprocess.run(["bash", str(HERE / "scripts/binny.sh"), *args], cwd=self.home, env=self.env(**more), capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         return r.stderr
-
-    def fred(self, kept):
-        return [p for p in kept["providers"] if p["id"] == "fred"]
 
     def test_fred_is_added_beside_what_is_there_and_chosen_once(self):
         kept, _ = self.once()
@@ -250,6 +254,114 @@ class Binny(unittest.TestCase):
         said = self.fails(BINNY_BIN="", BINNY_FROM=self.home.as_uri())
         self.assertIn("is not the Binny that was checked", said)
         self.assertEqual(list((self.home / ".local/share/fred").iterdir()), [])
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "Binny is for Linux")
+class BinnyPage(WithBinny):
+    """The same from Fred's page, which runs the script it was built with."""
+
+    def setUp(self):
+        super().setUp()
+        self.at = free_port()
+        (self.home / "stand here").mkdir()
+        self.begin()
+        self.addCleanup(lambda: self.end(signal.SIGTERM))
+
+    def begin(self):
+        self.proc = subprocess.Popen([str(HERE / "fred"), "--port", str(self.at), "--data", "data"], cwd=self.home / "stand here", env=self.env(), stdout=subprocess.PIPE, text=True)
+        self.proc.stdout.readline()
+
+    def end(self, how): self.proc.send_signal(how); self.proc.wait(); self.proc.stdout.close()
+
+    def ask(self, code=200, **body):
+        r = urllib.request.Request(f"http://127.0.0.1:{self.at}/api/binny", json.dumps(body).encode() if body else None, {"X-Fred": "1"})
+        try:
+            with urllib.request.urlopen(r, timeout=30) as f: got, said = f.status, json.load(f)
+        except urllib.error.HTTPError as e:
+            with e: got, said = e.code, json.load(e)
+        self.assertEqual(got, code, said)
+        return said
+
+    def until(self, *states):
+        for _ in range(200):
+            now = self.ask()
+            if now["state"] in states: return now
+            time.sleep(0.05)
+        self.fail(f"still {now}")
+
+    def gone(self):
+        """Nothing answers where Binny was."""
+        for _ in range(100):
+            with socket.socket() as s:
+                if s.connect_ex(("127.0.0.1", self.port)): return True
+            time.sleep(0.1)
+        return False
+
+    def kept(self): return json.loads((self.home / "binny.json").read_text())
+
+    def test_it_is_started_and_stopped(self):
+        self.assertEqual(self.ask()["state"], "off")
+        self.assertIn(self.ask(do="start")["state"], ("starting", "on"))
+        now = self.until("on", "off")
+        self.assertEqual((now["state"], now["ours"], now["url"], now["project"]), ("on", True, f"http://127.0.0.1:{self.port}", ""), now)
+        self.assertEqual([p["baseURL"] for p in self.fred(self.kept())], [f"http://127.0.0.1:{self.engine}/v1"])  # he is there before the tab opens
+        self.assertNotIn("Ctrl+C", now["said"])
+        self.assertEqual(self.ask(do="stop")["state"], "off")
+        self.assertTrue(self.gone())
+        self.assertFalse(self.ask()["failed"])
+
+    def test_it_opens_the_files_of_a_project(self):
+        home = self.home / "stand here/data/projects/Home"
+        self.ask(do="start"); self.until("on")
+        self.assertNotIn("--serve-dir", self.kept()["args"])
+        self.ask(do="start", project="Home")                    # it only takes them when it starts, so it starts anew
+        self.assertEqual(self.until("on")["project"], "Home")
+        self.assertEqual(self.kept()["args"][-2:], ["--serve-dir", str(home.resolve())])
+        before = self.pids()
+        self.assertTrue(before)
+        self.ask(do="start", project="Home"); self.ask(do="start")
+        self.assertEqual(self.pids(), before)                   # nothing to do
+        self.ask(400, do="start", project="../Home"); self.ask(400, do="start", project="Nope"); self.ask(400, do="dance")
+        self.assertEqual(self.pids(), before)
+
+    def pids(self): return subprocess.run(["pgrep", "-f", "--", f"--serve-addr 127.0.0.1:{self.port}"], capture_output=True, text=True).stdout.split()
+
+    def test_it_ends_with_fred(self):
+        for how in (signal.SIGTERM, signal.SIGKILL):
+            with self.subTest(how=how):
+                self.ask(do="start"); self.until("on")
+                self.assertTrue(self.pids())
+                self.end(how)
+                self.assertTrue(self.gone(), "Binny went on without Fred")
+                self.begin()
+
+    def test_one_from_a_terminal_is_used_and_left_alone(self):
+        self.runs(f"http://127.0.0.1:{self.port}/api/version", "binny", "--serve-addr", f"127.0.0.1:{self.port}")
+        now = self.ask(do="start")
+        self.assertEqual((now["state"], now["ours"]), ("on", False))
+        self.assertIn("terminal", self.ask(400, do="start", project="Home")["error"])
+        self.assertEqual(self.ask(do="stop")["state"], "on")
+
+    def test_what_goes_wrong_is_said(self):
+        (self.home / "binny").write_text("#!/bin/sh\necho no luck today >&2\nexit 3\n")
+        self.ask(do="start")
+        now = self.until("off")
+        self.assertTrue(now["failed"])
+        self.assertIn("no luck today", now["said"])
+        self.assertTrue(now["said"].rstrip().endswith("Binny did not start."), now["said"])
+        self.end(signal.SIGTERM); self.engine = free_port(); self.begin()   # and with no engine to think with
+        self.ask(do="start")
+        now = self.until("off")
+        self.assertTrue(now["failed"])
+        self.assertIn("line at the top", now["said"])
+        self.assertNotIn("./scripts", now["said"])              # he has Fred open already
+
+    def test_a_slow_start_can_be_stopped(self):
+        (self.home / "binny").write_text("#!/bin/sh\nsleep 60\n")
+        self.ask(do="start")
+        t = time.time()
+        self.assertEqual(self.ask(do="stop")["state"], "off")
+        self.assertLess(time.time() - t, 4)
 
 
 class Directions(unittest.TestCase):
