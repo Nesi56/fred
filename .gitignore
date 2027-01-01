@@ -17,3 +17,4 @@ venv/
 !/models/uncensored-lora.gguf
 /training/data/*
 !/training/data/example.jsonl
+!/training/data/fred.jsonl

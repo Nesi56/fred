@@ -274,7 +274,7 @@ it does not already know. A LoRA of this size moves style and judgement, not kno
 you want it to know your codebase, add the folder and let it read; if you want it to behave
 like your colleague, train on examples.
 
-1. Write examples in the format of `training/data/example.jsonl`. A few hundred good ones beat thousands of poor ones. Files in `training/data` stay out of git, because they may be private. Check yours on any computer with `python3 training/train_lora.py mine.jsonl --check`.
+1. Write examples in the format of `training/data/example.jsonl`. A few hundred good ones beat thousands of poor ones. Files in `training/data` stay out of git, because they may be private; the two that are his own and not yours, `example.jsonl` and `fred.jsonl`, are kept. Check yours on any computer with `python3 training/train_lora.py mine.jsonl --check`.
 2. Train on a Linux machine with an NVIDIA GPU, rented or your own. It installs what it needs, downloads the 4-bit model (45 GB), trains and converts the result:
 
    ```bash
