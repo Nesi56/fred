@@ -222,13 +222,14 @@ class Together(Base):
         return ev[0]["data"]["id"], [e["data"]["prompt_n"] for e in ev if e["type"] == "speed"]
 
     def test_nothing_is_read_twice(self):
-        chat, read = self.say("Say yes.", think="long")
-        self.assertGreater(read[0], 500) # his instructions and tools
+        # About 1,200 tokens of chat, so that reading it again could not be mistaken for anything else.
+        chat, read = self.say("Say yes. Pay no attention to the rest. " + "The cat sat on the mat. " * 170, think="long")
+        self.assertGreater(read[0], 1700) # his instructions and tools, and the message
         for think in ("long", "", "short", "short"):
             read = self.say("Say yes again.", chat=chat, think=think)[1]
             self.assertLess(sum(read), 200, f"think={think!r}: he read the chat again")
-        read = self.say("And again.", chat=chat, mode="chat")[1] # other instructions and tools, but not the chat
-        self.assertLess(sum(read), 700)
+        read = self.say("And again.", chat=chat, mode="chat")[1] # other instructions and tools, about 800 tokens, but not the chat
+        self.assertLess(sum(read), 1200)
 
 def picture(width, height, colour):
     """A PNG of this size. colour(x, y) gives red, green and blue."""
