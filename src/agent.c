@@ -100,7 +100,7 @@ static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is
  * screenshot of a program he just ran. He sees it too, so he can say whether it is the right one. */
 #define VISUAL_BYTES (256u << 10) /* the biggest page show_visual will keep */
 /* The parts are in ui/visual.html. They place, size and redraw themselves, so what he writes is the idea and little else. */
-#define VISUAL_TOOL FN("show_visual", "Put a small working thing in the chat that the user can take hold of and change. Use it whenever showing beats telling, above all for how something works, a shape, a force, a circuit, a rate, a trade-off.\\n" \
+#define VISUAL_TOOL FN("show_visual", "Put a small working thing in the chat that the user can take hold of and change. Use it whenever showing beats telling, above all for how something works, a shape, a force, a circuit, a rate, a trade-off. Only a call to this runs: a page or code in your answer does not.\\n" \
     "Its parts are ready, so a short script is enough:\\n" \
     "const m = fred.slider('Mass', 1, 50, 10, 'kg'); a slider from 1 to 50 that starts at 10. m.value is its number.\\n" \
     "fred.number('Weight', 'N', () => m.value * 9.81); a result, rounded.\\n" \
@@ -1371,6 +1371,77 @@ static int looping(Loop *l, const char *name, const char *args) {
     return 0;
 }
 
+/* The arguments of show_visual in a piece of text: the JSON of them, or just the page. NULL if it is neither. */
+static Json *page_in(const char *s, const char *end, const char *title, int bare) {
+    char *in = xstrndup(s, (size_t)(end - s));
+    Json *a = json_parse(in);
+    if (!a) {
+        static const char *const PARTS[] = { "fred.slider(", "fred.number(", "fred.graph(", "fred.drawing(", "fred.button(" };
+        int ours = bare;
+        for (int i = 0; i < 5; i++) ours |= strstr(in, PARTS[i]) != NULL;
+        a = json_obj();
+        if (ours) json_set_str(a, "html", in);
+        if (title) { char *is = xstrndup(title, strcspn(title, "\"")); json_set_str(a, "title", is); free(is); }
+    }
+    free(in);
+    if (!strstr(json_str(a, "html", ""), "<script")) { json_free(a); a = NULL; }
+    return a;
+}
+/* Now and then he writes a page into his answer instead of calling for it: in a tag of his own, such
+ * as <fred_visual title="...">, as the JSON of the call, or as a block of code that uses the parts,
+ * which work nowhere else. What he means is clear, so it becomes the call, and is taken out of what
+ * he says. Returns whether there was one. Any other code stays what it is. */
+static int meant_visual(Json *m) {
+    const char *s = json_str(m, "content", ""), *from = s, *to = s;
+    Json *a = NULL;
+    while (!a && (from = strpbrk(to, "`<{"))) {
+        size_t n = strspn(from + 1, "abcdefghijklmnopqrstuvwxyz_-");
+        to = from + 1;
+        if (!strncmp(from, "```", 3)) {
+            const char *in = from + strcspn(from, "\n"), *end = strstr(in, "\n```");
+            if (!end) end = in + strlen(in);
+            a = page_in(in, end, NULL, 0);
+            to = *end ? end + 4 : end;
+        } else if (*from == '<' && memmem(from + 1, n, "visual", 6)) {
+            char shut[64];
+            const char *in = from + strcspn(from, ">"), *title = strstr(from, "title=\""), *end;
+            if (!*in) break;
+            snprintf(shut, sizeof shut, "</%.*s>", (int)n, from + 1);
+            if (!(end = strstr(in, shut))) end = in + strlen(in);
+            a = page_in(in + 1 > end ? end : in + 1, end, title && title < in ? title + 7 : NULL, 1);
+            if (a) to = *end ? end + strlen(shut) : end;
+        } else if (*from == '{' && from[1 + strspn(from + 1, " \t\r\n")] == '"') {
+            const char *end = from;
+            int deep = 0, quoted = 0;
+            for (; *end; end++) {
+                if (quoted) { if (*end == '\\' && end[1]) end++; else if (*end == '"') quoted = 0; }
+                else if (*end == '"') quoted = 1;
+                else if (*end == '{') deep++;
+                else if (*end == '}' && !--deep) { end++; break; }
+            }
+            a = page_in(from, end, NULL, 0);
+            if (a) to = end;
+        }
+    }
+    if (!a) return 0;
+    Json *call = json_obj(), *f = json_obj(), *calls = json_arr();
+    Buf args = { 0 }, rest = { 0 };
+    char id[40];
+    snprintf(id, sizeof id, "call_0_%ld", (long)time(NULL));
+    json_write(&args, a);
+    json_set_str(f, "name", "show_visual"); json_set_str(f, "arguments", args.s);
+    json_set_str(call, "id", id); json_set_str(call, "type", "function"); json_set(call, "function", f);
+    json_push(calls, call);
+    while (from > s && strchr(" \t\r\n", from[-1])) from--;
+    to += strspn(to, " \t\r\n");
+    buf_add(&rest, s, (size_t)(from - s));
+    if (*to) buf_fmt(&rest, "%s%s", rest.n ? "\n\n" : "", to);
+    json_set_str(m, "content", rest.s ? rest.s : "");
+    json_set(m, "tool_calls", calls);
+    json_free(a); buf_free(&args); buf_free(&rest);
+    return 1;
+}
+
 int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     Loop loop = { 0 };
     char model[8];
@@ -1483,6 +1554,8 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             return 0;
         }
         t->skip = 0;
+        int meant = !json_get(m, "tool_calls") && meant_visual(m);
+        if (meant) note(t, "said", "text", json_str(m, "content", ""));
         json_push(messages, m);
         Json *c = json_obj();
         json_set_num(c, "used", used(view(messages), NULL)); json_set_num(c, "of", t->ctx);
@@ -1490,7 +1563,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         json_free(c);
         Json *calls = json_get(m, "tool_calls");
         if (!calls) { if (json_true(m, "full")) note(t, "full", NULL, NULL); loop_clear(&loop); return 1; }
-        int cut = json_true(m, "cut");
+        int cut = json_true(m, "cut"), shown = 0;
         circles += cut;
         for (Json *c = calls->child; c; c = c->next) {
             Json *f = json_copy(json_get(c, "function")), *ev = json_obj(), *r = json_obj();
@@ -1526,6 +1599,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             if (json_get(r, "visuals")) { /* show_visual: the same, for something that can be taken hold of */
                 json_set(ev, "visuals", json_copy(json_get(r, "visuals")));
                 json_set(ev, "titles", json_copy(json_get(r, "titles")));
+                shown = 1;
             }
             t->event(t->user, "result", ev);
             json_set_str(r, "role", "tool");
@@ -1535,6 +1609,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             json_free(ev); json_free(f); buf_free(&out);
         }
         if (t->stop && *t->stop) { loop_clear(&loop); return 0; }
+        if (meant && shown && *json_str(m, "content", "")) { loop_clear(&loop); return 1; } /* he has said the rest already */
         if (loop.refused >= 4 || circles >= 2) {
             loop_clear(&loop);
             note(t, "error", "text", "Fred kept repeating the same step, so this stopped. Try saying which change to make, or let him think first, in the menu under the message box.");

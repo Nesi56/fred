@@ -434,6 +434,7 @@ async function watch(response, mine, sent) {
   let speak = sent && $("speak").checked, live = sent, body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading", ended = false, spent = null, expert = "";
   const paint = () => { frame = 0; if (body) follow(() => markdown(body, src)); };
   const closeText = () => { if (frame) { cancelAnimationFrame(frame); paint(); } body = null; src = ""; think = null; };
+  const instead = text => { if (!body) return; cancelAnimationFrame(frame); frame = 0; src = text; if (text) paint(); else body.remove(); closeText(); };
   const show = text => { saying = text; wait.hidden = false; log.append(wait); tick(); };
   const on = {
     chat(d) { const fresh = !chat; chat = d.id; run = d.run; expert = d.expert; showButtons(); if (fresh) loadChats(); },
@@ -450,7 +451,8 @@ async function watch(response, mine, sent) {
     thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
     text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
     full() { closeText(); add(fullNote()); },
-    cut(d) { cancelAnimationFrame(frame); src = d.text; paint(); closeText(); add(cutNote()); },
+    said(d) { if (speak) { speaker.start(); speaker.feed(d.text); } instead(d.text); }, /* not all of it was meant to be read */
+    cut(d) { instead(d.text); add(cutNote()); },
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
     approve(d) { ask?.remove(); ask = askBox(d, live); loadChats(); },
     answered() { ask?.remove(); ask = null; loadChats(); },
