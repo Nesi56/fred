@@ -11,7 +11,7 @@ Start Date: July 27th 2025
 
 Fred runs offline on a Raspberry Pi 5 (16 GB) and has three parts:
 
-- **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint) to a project, put files straight on a message with **Add file**, and show it pictures. It shows you pictures back: one it finds on the web, or a screenshot of something it just ran. In Code mode it can search, edit and run things in the project folder.
+- **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint) to a project, put files straight on a message with **Add file**, and show it pictures. It shows you pictures back: one it finds on the web, or a screenshot of something it just ran. Ask him to show rather than tell and he makes a small working thing you can take hold of, with sliders and drags. In Code mode it can search, edit and run things in the project folder.
 - **The voice**, in C: a speech synthesizer written from scratch in the style of the classic Macintosh "Fred" voice. No samples, no downloads, no services. It is an original imitation and does not sound identical to Apple's.
 - **The engine**, in C: Fred's own, in `engine/`. It reads the open-weight Qwen4-35B-A3B file and runs the model: the tokenizer, the forward pass, the experts, the chats on disk and the HTTP interface are all written here. Nothing of another engine is in it.
 - **The model**: the open weights of Qwen4-35B-A3B (Apache 2.0), as published in the Tarkh v2 file format. Fred opens them up with `models/uncensored.dirs` so that the model does not refuse, and you can train your own on top.
@@ -248,6 +248,27 @@ Click "Add picture", or paste or drop one on the message box. Fred can also open
 - Both engines use the same weights for this and read pictures the same way. Fred's own engine writes what it saw beside the chat, so a restart does not read the picture again.
 
 This uses 0.6 GB of disk. `VISION=0 ./scripts/install-pi.sh` leaves it out. The installer makes a small change to Tarkh, `scripts/tarkh-pictures.patch`, so that it does not work through the same picture again for every reply. That patch is under Tarkh's licence, AGPL-3.0.
+
+### Things to take hold of
+
+Ask Fred to *show* you something rather than tell you, and he can make a small working thing
+and put it in the chat: a slider, a drag, a button. "Show me how a beam bends and let me change
+the load", "draw the gear ratio so I can play with it", "explain a PID loop with something I can
+turn". He writes one whole page, and the chat gives it a box you can drag taller by the bottom
+edge. They are kept in the project's `visuals` folder, so opening the chat again brings them
+back.
+
+What keeps it safe, since this is code Fred wrote and not code anyone read:
+
+- It runs in an origin of nobody's, so its script cannot touch Fred, your chats or your files.
+- It cannot reach the network at all, so nothing in it can phone anywhere, and nothing it draws
+  comes from outside. Everything has to be in the page, which is also why it works on the Pi
+  with the wire out.
+- That holds however it is opened, not only inside the chat: the rules come with the page from
+  the server, not from the frame around it.
+
+He cannot see the thing he made, so he will tell you what it does and what to try, not how it
+looks. Say what to change and he will make it again.
 
 ### What Fred may do
 

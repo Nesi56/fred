@@ -97,7 +97,7 @@ class TestWeb(Online):
     def test_off_unless_asked(self):
         Engine.script = [[("web_search", {"query": "x"}), ("read_page", {"url": self.at + "/page"})], "ok"]
         self.send("look up marmalade at " + self.at + "/page")
-        self.assertEqual(self.names(), {"list_chats", "read_chat", "show_picture"})  # no web tools; his own chats and pictures stay
+        self.assertEqual(self.names(), {"list_chats", "read_chat", "show_picture", "show_visual"})  # no web tools; his own chats and pictures stay
         self.assertIn("own computer, offline.", Engine.seen[0]["messages"][0]["content"])
         self.assertTrue(all("offline" in r for r in self.results())); self.assertEqual(Site.seen, [])
     def test_a_picture_from_the_web_is_shown_not_linked(self):
@@ -129,7 +129,7 @@ class TestWeb(Online):
     def test_search_and_read(self):
         Engine.script = [[("web_search", {"query": "marmalade & toast"})], [("read_page", {"url": self.at + "/page"})], "It has 4 grams."]
         ev = self.send("How much sugar?", online=True)
-        self.assertEqual(self.names(), {"web_search", "read_page", "list_chats", "read_chat", "show_picture"})
+        self.assertEqual(self.names(), {"web_search", "read_page", "list_chats", "read_chat", "show_picture", "show_visual"})
         self.assertNotIn("offline", Engine.seen[0]["messages"][0]["content"]); self.assertIn("(Today is ", Engine.seen[0]["messages"][1]["content"])
         found, page = self.results()
         self.assertIn(f"1. All about marmalade\n{self.at}/page\nMarmalade & toast facts.", found); self.assertNotIn("advertisement", found)

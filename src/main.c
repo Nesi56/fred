@@ -60,14 +60,24 @@ static int put(int fd, const void *d, size_t n) {
 }
 static const char SAFE[] =
     "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\n"
-    "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; media-src blob:; img-src 'self' data: blob:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'\r\n";
-static void reply(int fd, int code, const char *type, const void *body, size_t n, const char *extra) {
+    "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src 'self'; media-src blob:; img-src 'self' data: blob:; form-action 'none'; frame-ancestors 'none'; base-uri 'none'\r\n";
+/* A page show_visual made, which is the one thing here that is framed and is not Fred's own
+ * code. No X-Frame-Options, because the chat has to be able to frame it, and frame-ancestors
+ * keeps that to Fred. sandbox puts it in an origin that is nobody's, so its script reaches
+ * neither Fred nor the chats; default-src 'none' keeps it off the network; and it is allowed
+ * the inline script and style it is wholly made of. */
+static const char SAFE_VISUAL[] =
+    "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCache-Control: no-store\r\n"
+    "Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; "
+    "style-src 'unsafe-inline'; img-src data: blob:; font-src data:; frame-ancestors 'self'; form-action 'none'; base-uri 'none'\r\n";
+static void reply_head(int fd, int code, const char *type, const void *body, size_t n, const char *safe, const char *extra) {
     Buf h = { 0 };
     const char *w = code == 200 ? "OK" : code == 302 ? "Found" : code == 400 ? "Bad Request" : code == 401 ? "Unauthorized" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : code == 409 ? "Conflict" : code == 413 ? "Too Large" : "Error";
-    buf_fmt(&h, "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: close\r\n%s%s\r\n", code, w, type, n, SAFE, extra ? extra : "");
+    buf_fmt(&h, "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: close\r\n%s%s\r\n", code, w, type, n, safe, extra ? extra : "");
     if (put(fd, h.s, h.n)) put(fd, body, n);
     buf_free(&h);
 }
+static void reply(int fd, int code, const char *type, const void *body, size_t n, const char *extra) { reply_head(fd, code, type, body, n, SAFE, extra); }
 static void reply_json(int fd, int code, const Json *j) { Buf b = { 0 }; json_write(&b, j); reply(fd, code, "application/json", b.s, b.n, NULL); buf_free(&b); }
 static void fail(int fd, int code, const char *msg) { Json *j = json_obj(); json_set_str(j, "error", msg); reply_json(fd, code, j); json_free(j); }
 static void done(int fd) { reply(fd, 200, "application/json", "{\"ok\":true}", 11, NULL); }
@@ -246,6 +256,24 @@ static void handle_file(Req *r) {
         if (t) reply(r->fd, 200, "text/plain; charset=utf-8", t, strlen(t), file_document(path) ? NULL : "X-Plain: 1\r\n"); else fail(r->fd, 400, why);
         free(t);
     } else fail(r->fd, 400, "Unknown request.");
+end:
+    free(pn); free(path); free(root); free(full);
+}
+
+/* A working thing show_visual made. It is served as HTML so the browser runs it, and the
+ * header puts it in a sandbox of its own: an origin that is nobody's, so its script cannot
+ * touch Fred or the user's chats, and default-src 'none' means it cannot reach the network.
+ * That holds however it is opened, not only inside the frame in the chat. */
+static void handle_visual(Req *r) {
+    char *pn = param(r, "project"), *path = param(r, "path"), *root = project_root(pn), *full = NULL;
+    size_t n = strlen(path ? path : "");
+    if (!root) { fail(r->fd, 404, "No such project."); goto end; }
+    if (strncmp(path, "visuals/", 8) || n < 13 || strcmp(path + n - 5, ".html")) { fail(r->fd, 400, "Not a visual."); goto end; }
+    full = project_path(root, path, 0);
+    char *t = full ? file_read(full, MAX_BODY, &n) : NULL;
+    if (!t) { fail(r->fd, 404, "No such visual."); goto end; }
+    reply_head(r->fd, 200, "text/html; charset=utf-8", t, n, SAFE_VISUAL, NULL);
+    free(t);
 end:
     free(pn); free(path); free(root); free(full);
 }
@@ -1146,6 +1174,7 @@ static void route(Req *r) {
         buf_free(&d); json_free(in);
     } else if (get && !strcmp(p, "/api/files")) get_files(r);
     else if (!strcmp(p, "/api/file")) handle_file(r);
+    else if (get && !strcmp(p, "/api/visual")) handle_visual(r);
     else if (get && !strcmp(p, "/api/chats")) get_chats(r->fd);
     else if (!strcmp(p, "/api/chat")) handle_chat(r);
     else if (post && !strcmp(p, "/api/send")) handle_send(r);

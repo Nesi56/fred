@@ -223,7 +223,8 @@ function toolTitle(name, a) {
     write_file: `${a.append ? "Add to" : "Write"} ${a.path || "a file"}`, edit_file: `Edit ${a.path || "a file"}`, run_command: `Run ${a.command || "a command"}`, web_search: `Searched the web for “${a.query}”`, read_page: `Read ${a.url}`,
     github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}`,
     list_chats: a.query ? `Looked for other chats about “${a.query}”` : "Looked at the other chats in this project", read_chat: "Read another chat in this project",
-    show_picture: a.about ? `Showed a picture: ${a.about}` : `Showed ${a.path || "a picture"}` }[name] || name;
+    show_picture: a.about ? `Showed a picture: ${a.about}` : `Showed ${a.path || "a picture"}`,
+    show_visual: a.title ? `Made something to try: ${a.title}` : "Made something to try" }[name] || name;
 }
 function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.dataset.tool = name; d.append(s); return add(d); }
 function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped|Not run)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
@@ -295,13 +296,37 @@ function addAttached(list) {
   }
   showAttached();
 }
-function shot(path, project = $("project").value) {
-  const img = el("img", "shot"); img.alt = path;
+/* mine: one the user put on their own message, which sits with it on the right. Without it,
+ * one Fred showed, which belongs with his answer on the left and is smaller. */
+function shot(path, project = $("project").value, mine = false) {
+  const img = el("img", mine ? "shot mine" : "shot"); img.alt = path;
   img.onload = () => URL.revokeObjectURL(img.src);
   api("/api/file?" + q({ project, path })).then(r => r.blob()).then(b => follow(() => { img.src = URL.createObjectURL(b); }), () => img.replaceWith(el("p", "note", `${path} is no longer in the project.`)));
   return img;
 }
-function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p)) add(shot(p)); add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
+/* A working thing he made. It runs walled off: its own empty origin, no way into this page and
+ * no way onto the network, so the worst it can do is misbehave in its own box. Drag the bottom
+ * edge to make it bigger. */
+function visual(path, title, project = $("project").value) {
+  const fig = el("figure", "visual"), cap = el("figcaption", "", title || "A thing to try"), box = el("div", "visual-box");
+  const frame = document.createElement("iframe");
+  frame.sandbox = "allow-scripts";
+  frame.title = title || "A thing to try";
+  frame.loading = "lazy";
+  /* src, not srcdoc: a srcdoc frame is given this page's own rules, which forbid the inline
+   * script every one of these is made of. Loaded as a page of its own it brings its own. */
+  frame.src = "/api/visual?" + q({ project, path });
+  box.append(frame); fig.append(cap, box);
+  /* It cannot be measured from here: it is walled off on purpose. So it says how tall it is,
+   * and is believed only until the user drags the box, after which the size is theirs. */
+  box.addEventListener("pointerdown", () => { box.dataset.own = "1"; }, { once: true });
+  addEventListener("message", e => {
+    if (e.source !== frame.contentWindow || e.data?.fred !== "height" || box.dataset.own) return;
+    box.style.height = Math.min(Math.max(+e.data.px + 4, 80), 900) + "px";
+  });
+  return fig;
+}
+function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p)) add(shot(p, undefined, true)); add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
 function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; room.used = 0; showContext(); }
 function compacted(text) { const d = el("details"); d.append(el("summary", "", "Fred summed up everything above to make room"), el("pre", "", text)); return d; }
 function cutNote() { return el("p", "note", "Fred began to write the same lines over and over, so the rest was left out."); }
@@ -345,6 +370,7 @@ async function openChat(id, again = 0) {
         if (m.args) d.firstChild.textContent = toolTitle(d.dataset.tool, parse(m.args));
         toolResult(d, m.content);
         if (m.shown) for (const path of m.images || []) add(shot(path, c.project)); /* a picture he showed is part of the chat */
+        (m.visuals || []).forEach((path, i) => add(visual(path, m.titles?.[i], c.project)));
       }
     }
     log.scrollTop = log.scrollHeight;
@@ -370,7 +396,7 @@ async function watch(response, mine, sent) {
   const show = text => { saying = text; wait.hidden = false; log.append(wait); tick(); };
   const on = {
     chat(d) { const fresh = !chat; chat = d.id; run = d.run; expert = d.expert; showButtons(); if (fresh) loadChats(); },
-    user(d) { if (sent) return; for (const p of d.pictures) wait.before(shot(p, project)); wait.before(el("div", "msg user", d.text)); log.scrollTop = log.scrollHeight; },
+    user(d) { if (sent) return; for (const p of d.pictures) wait.before(shot(p, project, true)); wait.before(el("div", "msg user", d.text)); log.scrollTop = log.scrollHeight; },
     live() { live = true; if ($("speak").checked) { speaker.start(); speak = true; } },
     queued(d) { show(`Waiting for Fred to finish a step in “${d.title}”…`); loadChats(); },
     go() { show("Reading…"); loadChats(); },
@@ -390,6 +416,7 @@ async function watch(response, mine, sent) {
     result(d) {
       toolResult(tool, d.result);
       for (const path of d.pictures || []) wait.before(shot(path, project)); /* show_picture: in the chat, not as an address */
+      (d.visuals || []).forEach((path, i) => wait.before(visual(path, d.titles?.[i], project))); /* show_visual: something to take hold of */
       show("Reading…");
       if (live && /^(write_file|edit_file|run_command|save_to_github|show_picture)$/.test(d.name)) loadFiles();
     },

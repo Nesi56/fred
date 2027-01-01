@@ -98,6 +98,8 @@ static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is
 #define HUB_WRITE FN("save_to_github", "Commit all changed files and push them to GitHub.", S("message", "what changed, in one line") "," S("branch", "optional: another branch, made if new"), "\"message\"")
 /* Putting a picture in the chat: one he found on the web, or one the project made, such as a
  * screenshot of a program he just ran. He sees it too, so he can say whether it is the right one. */
+#define VISUAL_BYTES (256u << 10) /* the biggest page show_visual will keep */
+#define VISUAL_TOOL FN("show_visual", "Put a small working thing in the chat that the user can take hold of and change: a slider, a drag, a button. Use it whenever showing beats telling, above all for how something works, a shape, a force, a circuit, a rate, a trade-off. Write one whole HTML page, everything inside it. No address is fetched, so put every script and style in the page itself; canvas, SVG and plain elements all work. Label the controls and say what the numbers mean. Answer with the idea in a sentence or two as well, not the page alone.", S("title", "one line saying what it shows") "," S("html", "the whole page, from <!DOCTYPE html> to </html>"), "\"title\",\"html\"")
 #define SHOW_TOOL FN("show_picture", "Put a picture in the chat, where the user sees it and you can look at it yourself. Use it whenever the user asks to be shown something rather than told about it: a picture from the web, or one the project made, such as a screenshot of a program you ran. Never answer with the address of a picture when you could show it.", S("path", "a file in the project, or a web address ending in .png, .jpg and so on") "," S("about", "optional: one line saying what it shows"), "\"path\"")
 
 /* Other chats in this project, read-only, for when the user refers to one. */
@@ -348,9 +350,9 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     if (task && task->text) { buf_str(b, ",{\"role\":\"user\",\"content\":"); json_quote(b, task->text); buf_str(b, "}"); }
     if (open_here) buf_fmt(b, ",{\"role\":\"assistant\",\"content\":\"<think>%s\"}],\"continue_final_message\":true", t->skip || task ? "</think>" : "");
     else buf_str(b, "]");
-    const char *const list[] = { t->code || tools > 1 ? READ_TOOLS : NULL, t->code ? WRITE_TOOLS : NULL, t->online ? WEB_TOOLS : NULL, t->github ? HUB_READ : NULL, t->github && t->code ? HUB_WRITE : NULL, cross ? CHAT_TOOLS : NULL, tools ? SHOW_TOOL : NULL };
+    const char *const list[] = { t->code || tools > 1 ? READ_TOOLS : NULL, t->code ? WRITE_TOOLS : NULL, t->online ? WEB_TOOLS : NULL, t->github ? HUB_READ : NULL, t->github && t->code ? HUB_WRITE : NULL, cross ? CHAT_TOOLS : NULL, tools ? SHOW_TOOL : NULL, tools ? VISUAL_TOOL : NULL };
     int sent = 0;
-    for (int i = 0; tools && i < 7; i++) if (list[i]) { buf_str(b, sent++ ? "," : ",\"tools\":["); buf_str(b, list[i]); }
+    for (int i = 0; tools && i < 8; i++) if (list[i]) { buf_str(b, sent++ ? "," : ",\"tools\":["); buf_str(b, list[i]); }
     if (sent) buf_str(b, "]"); /* only close what was opened: an empty list would be broken JSON */
     buf_str(b, "}");
 }
@@ -674,6 +676,51 @@ static void show_tool(Turn *t, const Json *a, Buf *out, Json *result) {
     free(kept);
 }
 
+/* show_visual. The page is kept in the project so the chat still has it later, and is wrapped
+ * in a rule that lets nothing out: it may draw and run its own script, and may not reach the
+ * network. The browser runs it walled off from the rest of Fred. */
+static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) {
+    const char *title = json_str(a, "title", ""), *html = json_str(a, "html", "");
+    size_t n = strlen(html);
+    if (!n) { buf_str(out, "Error: html is missing. Give the whole page."); return; }
+    if (n > VISUAL_BYTES) { buf_fmt(out, "Error: that page is %zu KB and the most is %u KB. Make it simpler.", n / 1024, VISUAL_BYTES / 1024); return; }
+    if (!strstr(html, "<") ) { buf_str(out, "Error: that is not a page. Give HTML, from <!DOCTYPE html> to </html>."); return; }
+
+    Buf page = { 0 };
+    /* default-src 'none' stops it reaching anything at all; the rest lets it draw and run itself. */
+    static const char RULE[] = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; "
+        "script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:\">\n";
+    /* It is shown in a box whose height nobody knows until it has drawn itself, so it says.
+     * The chat listens, and stops listening the moment the user drags the box to their own size. */
+    /* The body, not the whole document: a document is never shorter than the frame it is in,
+     * so measuring that would make the box grow a little every time it was measured. */
+    static const char MEASURE[] = "\n<script>(function(){var t;function say(){try{var b=document.body;if(!b)return;"
+        "var c=getComputedStyle(b),px=Math.ceil(b.scrollHeight+parseFloat(c.marginTop||0)+parseFloat(c.marginBottom||0));"
+        "parent.postMessage({fred:'height',px:px},'*')}catch(e){}}"
+        "function soon(){clearTimeout(t);t=setTimeout(say,50)}addEventListener('load',soon);"
+        "addEventListener('resize',soon);try{new ResizeObserver(soon).observe(document.documentElement)}catch(e){}soon()})()</script>\n";
+    const char *head = strstr(html, "<head>");
+    if (head) { buf_add(&page, html, (size_t)(head + 6 - html)); buf_str(&page, "\n"); buf_str(&page, RULE); buf_str(&page, head + 6); }
+    else { buf_str(&page, RULE); buf_str(&page, html); }
+    buf_str(&page, MEASURE);
+
+    Buf name = { 0 };
+    static unsigned seq;
+    buf_fmt(&name, "visuals/made-%llx-%u.html", (unsigned long long)time(NULL), seq++);
+    char *full = project_path(t->root, name.s, 1);
+    int ok = full && file_write(full, page.s, page.n);
+    free(full); buf_free(&page);
+    if (!ok) { buf_str(out, "Error: the page could not be saved in the project."); buf_free(&name); return; }
+
+    Json *l = json_arr(), *titles = json_arr();
+    json_push(l, json_new_str(name.s));
+    json_push(titles, json_new_str(*title ? title : "A thing to try"));
+    json_set(result, "visuals", l);
+    json_set(result, "titles", titles);
+    buf_fmt(out, "It is in the chat now, as %s, for the user to take hold of. You cannot see it yourself, so do not say how it looks; say what it does and what to try with it.", name.s);
+    buf_free(&name);
+}
+
 /* again: the model asks a second time for lines it was told it has. part: the answer was full before the call was complete.
  * Returns 1 if it was told that it has those lines. */
 static int run_tool(Turn *t, const char *name, const char *raw, int again, int part, Buf *out, Json *result) {
@@ -786,6 +833,7 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
         goto end;
     }
     if (!strcmp(name, "show_picture")) { show_tool(t, a, out, result); goto end; }
+    if (!strcmp(name, "show_visual")) { visual_tool(t, a, out, result); goto end; }
     int web = !strcmp(name, "web_search") || !strcmp(name, "read_page"), hub = !strcmp(name, "github_issues") || !strcmp(name, "save_to_github");
     if ((web || hub) && !t->online) { buf_str(out, "Error: Fred is offline. The user can tick Online under the message box."); goto end; }
     if (web) {
@@ -1146,7 +1194,7 @@ typedef struct { char *what[DEEDS]; int times[DEEDS], n, more; } Deeds; /* what 
 static void deed(Deeds *d, const Json *call, const Json *after) {
     static const char *const SAY[][3] = { /* tool, its argument, what to call it */
         { "read_file", "path", "read" }, { "write_file", "path", "wrote" }, { "edit_file", "path", "changed" }, { "run_command", "command", "ran" },
-        { "search_files", "query", "searched the files for" }, { "web_search", "query", "searched the web for" }, { "read_page", "url", "read the page" }, { "save_to_github", "message", "saved to GitHub:" },
+        { "search_files", "query", "searched the files for" }, { "web_search", "query", "searched the web for" }, { "read_page", "url", "read the page" }, { "save_to_github", "message", "saved to GitHub:" }, { "show_visual", "title", "showed something to try:" },
     };
     const Json *f = json_get(call, "function"), *r = after;
     const char *name = json_str(f, "name", ""), *id = json_str(call, "id", "");
@@ -1429,7 +1477,11 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             if (!looking) firm = 0; else if (t->expert && looking >= LOOKING + 4) firm = 1;
             if (t->expert && looking == LOOKING) buf_fmt(&out, "\n\n[You have taken %d steps without writing anything. Stop looking around. Write your results now from what you know, or say what is missing.]", looking);
             json_set_str(ev, "result", out.s ? out.s : "");
-            if (json_true(r, "shown")) json_set(ev, "pictures", json_copy(json_get(r, "images"))); /* show_picture: into the chat */
+            if (json_true(r, "shown") && json_get(r, "images")) json_set(ev, "pictures", json_copy(json_get(r, "images"))); /* show_picture: into the chat */
+            if (json_get(r, "visuals")) { /* show_visual: the same, for something that can be taken hold of */
+                json_set(ev, "visuals", json_copy(json_get(r, "visuals")));
+                json_set(ev, "titles", json_copy(json_get(r, "titles")));
+            }
             t->event(t->user, "result", ev);
             json_set_str(r, "role", "tool");
             json_set_str(r, "tool_call_id", json_str(c, "id", ""));

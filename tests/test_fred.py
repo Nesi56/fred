@@ -1,6 +1,6 @@
 """Tests for fred and fred-say. Standard library only.
 Set FRED_BIN / FRED_SAY to test other builds, for example with sanitizers."""
-import base64, http.client, http.server, io, json, os, re, shutil, socket, struct, subprocess, tempfile, threading, time, unittest, urllib.parse, wave, zipfile
+import random, base64, http.client, http.server, io, json, os, re, shutil, socket, struct, subprocess, tempfile, threading, time, unittest, urllib.parse, wave, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -170,7 +170,7 @@ class TestChat(Server):
         self.assertIn("marmalade & toast.", Engine.seen[0]["messages"][-1]["content"])
         self.send("Summarise fruit.txt please")
         self.assertIn("[fruit.txt]", Engine.seen[1]["messages"][-1]["content"])
-        self.assertEqual({t["function"]["name"] for t in Engine.seen[0]["tools"]}, {"list_files", "search_files", "read_file", "list_chats", "read_chat", "show_picture"})
+        self.assertEqual({t["function"]["name"] for t in Engine.seen[0]["tools"]}, {"list_files", "search_files", "read_file", "list_chats", "read_chat", "show_picture", "show_visual"})
         for p in ("docs/plan.docx", "fruit.txt"): self.req("DELETE", "/api/file", project="Home", path=p)
     @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
     def test_pdf(self):
@@ -709,6 +709,95 @@ class TestVision(Server):
         saved = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"]
         tool = [m for m in saved if m.get("role") == "tool"][0]
         self.assertEqual((tool["images"], tool["shown"]), (["shots/run.png"], True)) # so it is still there when the chat is opened again
+    def test_a_visual_is_put_in_the_chat_and_kept(self):
+        """Asked to show rather than tell, he makes a small page the user can work, and it is
+        still there when the chat is opened again."""
+        page = ("<!DOCTYPE html><html><head><title>Beam</title></head><body>"
+                "<input id=load type=range min=0 max=100><canvas id=c></canvas>"
+                "<script>c.onclick=()=>{}</script></body></html>")
+        Engine.script = [[("show_visual", {"title": "A beam bending under load", "html": page})],
+                         "Drag the slider and watch the middle drop."]
+        ev = self.send("show me how a beam bends, let me change the load", mode="code")
+        r = [d for t, d in ev if t == "result"][0]
+        self.assertEqual(len(r["visuals"]), 1)
+        self.assertTrue(r["visuals"][0].startswith("visuals/") and r["visuals"][0].endswith(".html"))
+        self.assertEqual(r["titles"], ["A beam bending under load"])
+        kept = (self.home / r["visuals"][0]).read_text()
+        self.assertIn("<canvas id=c>", kept)                                  # what he wrote is there
+        self.assertIn("Content-Security-Policy", kept)                        # wrapped so it can reach nothing
+        self.assertIn("default-src 'none'", kept)
+        self.assertLess(kept.index("Content-Security-Policy"), kept.index("<canvas"))
+        saved = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"]
+        tool = [m for m in saved if m.get("role") == "tool"][0]
+        self.assertEqual(tool["visuals"], r["visuals"])                       # so the chat still has it later
+        self.assertEqual(tool["titles"], ["A beam bending under load"])
+
+    def test_a_visual_that_is_no_good(self):
+        r = random.Random(0)   # varied, or he is stopped for repeating himself before the size is looked at
+        BIG = "".join(r.choice("abcdefghijklmnopqrstuvwxyz0123456789 <>/=\"") for _ in range(257 * 1024))
+        for args, why in ((("", "<!DOCTYPE html><p>hi</p>"), None),
+                          (("t", ""), "html is missing"),
+                          (("t", "just some words"), "not a page"),
+                          (("t", "<p>" + BIG), "the most is")):
+            with self.subTest(why=why):
+                Engine.script = [[("show_visual", {"title": args[0], "html": args[1]})], "Done."]
+                r = [d for t, d in self.send("show me", mode="code") if t == "result"][0]
+                if why is None:
+                    self.assertEqual(r["titles"], ["A thing to try"])          # no title given, so one is supplied
+                else:
+                    self.assertIn(why, r["result"]); self.assertNotIn("visuals", r)
+
+    def test_the_rule_goes_inside_the_head_when_there_is_one(self):
+        """A meta tag outside <head> is ignored by the browser, so it has to go in."""
+        Engine.script = [[("show_visual", {"title": "x", "html": "<!DOCTYPE html><html><head><meta charset=utf-8></head><body>hi</body></html>"})], "Done."]
+        r = [d for t, d in self.send("show me", mode="code") if t == "result"][0]
+        kept = (self.home / r["visuals"][0]).read_text()
+        self.assertLess(kept.index("Content-Security-Policy"), kept.index("</head>"))
+        self.assertIn("<meta charset=utf-8>", kept)
+
+    def test_a_visual_is_served_as_a_page_in_a_box_of_its_own(self):
+        """It has to be framed, so it cannot carry Fred's own headers: those forbid framing and
+        forbid the inline script every one of these is made of. And it must be harmless opened
+        on its own, so the sandbox is in the header, not only in the frame."""
+        Engine.script = [[("show_visual", {"title": "x", "html": "<!DOCTYPE html><html><body>hi</body></html>"})], "Done."]
+        path = [d for t, d in self.send("show me", mode="code") if t == "result"][0]["visuals"][0]
+        code, body, r = self.req("GET", "/api/visual", raw=True, project="Home", path=path)
+        self.assertEqual(code, 200)
+        self.assertEqual(r.getheader("Content-Type"), "text/html; charset=utf-8")
+        self.assertIsNone(r.getheader("X-Frame-Options"))                     # or the chat could not show it
+        csp = [v for k, v in r.getheaders() if k.lower() == "content-security-policy"]
+        self.assertEqual(len(csp), 1, "two policies would both have to pass, and Fred's forbids inline script")
+        self.assertIn("sandbox allow-scripts", csp[0])                        # an origin of nobody's, however it is opened
+        self.assertIn("default-src 'none'", csp[0])                           # so it cannot reach the network
+        self.assertIn("frame-ancestors 'self'", csp[0])                       # and only Fred may frame it
+        self.assertIn("script-src 'unsafe-inline'", csp[0])
+        self.assertIn(b"hi", body)
+
+    def test_the_page_itself_is_still_locked_down(self):
+        _, _, r = self.req("GET", "/", raw=True)
+        csp = [v for k, v in r.getheaders() if k.lower() == "content-security-policy"][0]
+        self.assertIn("frame-src 'self'", csp)                                # default-src 'none' would block the frame
+        self.assertIn("script-src 'self'", csp)                               # and Fred's own page stays strict
+        self.assertEqual(r.getheader("X-Frame-Options"), "DENY")
+
+    def test_only_a_visual_comes_out_of_that_door(self):
+        self.put("notes.txt", b"hello")
+        for path in ("notes.txt", "visuals/../notes.txt", "visuals/nope.html", "visuals/.html", "shots/run.png"):
+            with self.subTest(path=path):
+                code, _ = self.req("GET", "/api/visual", project="Home", path=path)
+                self.assertIn(code, (400, 404))
+
+    def test_a_visual_says_how_tall_it_is(self):
+        """It is walled off, so the chat cannot measure it. The body is measured, not the
+        document, which is never shorter than the frame and would creep bigger every time."""
+        Engine.script = [[("show_visual", {"title": "x", "html": "<!DOCTYPE html><html><body>hi</body></html>"})], "Done."]
+        path = [d for t, d in self.send("show me", mode="code") if t == "result"][0]["visuals"][0]
+        kept = (self.home / path).read_text()
+        self.assertIn("postMessage", kept)
+        self.assertIn("document.body", kept)
+        self.assertNotIn("documentElement.scrollHeight", kept)
+        self.assertTrue(kept.rstrip().endswith("</script>"))
+
     def test_showing_what_is_not_a_picture(self):
         self.put("notes.txt", b"hello"); self.put("broken.png", b"not a picture")
         for path, why in (("notes.txt", "not a picture"), ("broken.png", "cannot open"),
@@ -859,6 +948,20 @@ class TestDataFolder(unittest.TestCase):
 class TestPage(unittest.TestCase):
     """The page and its script have to agree. A $("id") for an element the page does not have
     returns null, and the next line throws: one stale line took the whole Settings page down."""
+    def test_a_picture_he_showed_sits_on_his_side_and_one_you_added_on_yours(self):
+        """They used to share a style, so a picture Fred showed was pushed to the right as if
+        the user had sent it, away from the answer it belongs to."""
+        css = (ROOT / "ui/style.css").read_text()
+        his = re.search(r"^\.shot \{([^}]*)\}", css, re.M).group(1)
+        mine = re.search(r"^\.shot\.mine \{([^}]*)\}", css, re.M).group(1)
+        self.assertIn("margin: 0 auto 12px 0", his)            # left, with his answer
+        self.assertIn("margin: 0 0 12px auto", mine)           # right, with the user's message
+        self.assertLess(int(re.search(r"max-width: min\(100%, (\d+)px\)", his).group(1)),
+                        int(re.search(r"max-width: min\(100%, (\d+)px\)", mine).group(1)))
+        js = (ROOT / "ui/app.js").read_text()
+        # the two places a picture is the user's own ask for it; the two where it is his do not
+        self.assertEqual(len(re.findall(r"shot\([^)]*,\s*true\)", js)), 2)
+
     def test_every_element_the_script_asks_for_is_on_the_page(self):
         ids = set(re.findall(r'id="([^"]+)"', (ROOT / "ui/index.html").read_text()))
         self.assertIn("set-context", ids)
