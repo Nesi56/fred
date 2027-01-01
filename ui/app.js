@@ -617,7 +617,11 @@ function openSettings(section) {
   $("settings-page").hidden = false;
   $("search-note").textContent = ""; showLook(); showKey(); showVoice(); showAppear();
   $("settings-page").scrollTop = 0;
-  if (section) $(section).scrollIntoView({ block: "start" }); else $("settings-page").focus();
+  /* Both of these used to move the page itself, not just the panel, and the top of Settings
+   * ended up above the window: focusing scrolls what you focus into view unless told not to,
+   * and scrollIntoView walks every scrolling parent. Scroll the panel by hand instead. */
+  if (section) $("settings-page").scrollTop = $(section).offsetTop - $("settings-page").offsetTop;
+  $("settings-page").focus({ preventScroll: true });
 }
 function closeSettings() {
   if (!settingsOn) return;

@@ -948,6 +948,23 @@ class TestDataFolder(unittest.TestCase):
 class TestPage(unittest.TestCase):
     """The page and its script have to agree. A $("id") for an element the page does not have
     returns null, and the next line throws: one stale line took the whole Settings page down."""
+    def test_opening_settings_moves_the_panel_and_not_the_window(self):
+        """Focusing an element scrolls it into view, and scrollIntoView walks every scrolling
+        parent, so both used to carry the whole page with them and put the top of Settings
+        above the window: the app looked like it had slid out of frame."""
+        js = (ROOT / "ui/app.js").read_text()
+        body = re.search(r"function openSettings\(.*?\n\}", js, re.S).group(0)
+        code = re.sub(r"/\*.*?\*/|//[^\n]*", "", body, flags=re.S)   # the reason why is in a comment
+        self.assertIn("preventScroll: true", code)
+        self.assertNotIn("scrollIntoView", code)
+        # every focus() in the script either prevents scrolling or is on the message box,
+        # which is at the bottom of a pane that is meant to follow it
+        for call in re.findall(r'(\$\("([^"]+)"\)[^;\n]*?|\b\w+)\.focus\(([^)]*)\)', js):
+            target, name, args = call
+            if "preventScroll" in args or name in ("text", "saver-message", "viewer-text"):
+                continue
+            self.assertNotIn("settings", target, f"{target}.focus() would scroll the page")
+
     def test_a_picture_he_showed_sits_on_his_side_and_one_you_added_on_yours(self):
         """They used to share a style, so a picture Fred showed was pushed to the right as if
         the user had sent it, away from the answer it belongs to."""
