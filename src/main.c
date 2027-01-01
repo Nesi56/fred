@@ -620,17 +620,17 @@ static void run_stream(int fd, Run *r, int late) { /* the caller has counted its
     int ok = put(fd, h.s, h.n);
     buf_free(&h);
     while (ok) {
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_sec += 2;
+        int quiet = 0;
         pthread_mutex_lock(&run_lock);
-        while (ok && at == r->log.n && !r->done) {
-            struct timespec ts;
-            clock_gettime(CLOCK_REALTIME, &ts);
-            ts.tv_sec++;
-            if (pthread_cond_timedwait(&run_cond, &run_lock, &ts)) ok = !gone(fd);
-        }
+        while (!quiet && at == r->log.n && !r->done) quiet = pthread_cond_timedwait(&run_cond, &run_lock, &ts) != 0;
         size_t n = r->log.n - at;
         char *part = n ? xmalloc(n) : NULL;
         if (n) memcpy(part, r->log.s + at, n);
         pthread_mutex_unlock(&run_lock);
+        if (quiet && !n) { ok = !gone(fd) && put(fd, ":\n\n", 3); continue; } /* a sign of life. Firefox closes what stays silent for 5 seconds after a network came or went, as when Docker starts something */
         if (!n) break;
         ok = ok && put(fd, part, n);
         free(part);

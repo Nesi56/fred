@@ -440,7 +440,7 @@ async function watch(response, mine, sent) {
   try {
     for (let buf = ""; ;) {
       const { value, done } = await rd.read();
-      if (mine !== look) { rd.cancel().catch(() => { }); return; }
+      if (mine !== look) { rd.cancel().catch(() => { }); break; }
       if (done) break;
       buf += value;
       let n, at = 0;
@@ -448,8 +448,9 @@ async function watch(response, mine, sent) {
       buf = buf.slice(at);
     }
   } catch { } finally { if (mine !== look && frame) cancelAnimationFrame(frame); }
+  clearInterval(ticking);
   if (mine !== look) return;
-  closeText(); ask?.remove(); wait.remove(); clearInterval(ticking); run = "";
+  closeText(); ask?.remove(); wait.remove(); run = "";
   if (!ended) problem("The connection to Fred was lost.");
   if (speak) speaker.feed("", true);
   const facts = [], ms = spent?.ms || Date.now() - began;

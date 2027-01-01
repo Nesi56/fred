@@ -628,6 +628,16 @@ class TestTasks(Server):
         self.assertEqual("".join(d["text"] for k, d in self.join(a["run"]) if k == "text"), WORDS + "ok") # again, after the end
         c = self.req("GET", "/api/chat", id=a["id"])[1]; self.assertEqual([said(m) for m in c["messages"]], ["count", WORDS + "ok"]); self.assertNotIn("run", c)
         self.assertEqual(self.req("GET", "/api/run", id="0" * 16)[0], 404)
+    def test_a_quiet_task_gives_a_sign_of_life(self):
+        """When a network comes or goes, as when Docker starts something, Firefox closes what has been silent for five seconds."""
+        Engine.script = [[("run_command", {"command": "echo hi"})], "Done."]
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30); self.streams.append(c)
+        c.request("POST", "/api/send", json.dumps({"text": "run it", "project": "Home", "mode": "code"}), {"X-Fred": "1"})
+        asked = None
+        for line in c.getresponse():
+            if b'"approve"' in line: asked = time.time()     # and now he waits for an answer
+            if line == b":\n": break
+        self.assertLess(time.time() - asked, 4)
     def test_a_question_waits_its_turn(self):
         Engine.slow = True; a = self.start("long one"); self.until(lambda: Engine.seen); b = self.start("short one")
         self.until(lambda: self.states() == {a["id"]: "working", b["id"]: "waiting"})
