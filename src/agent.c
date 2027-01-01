@@ -708,17 +708,23 @@ static void show_tool(Turn *t, const Json *a, Buf *out, Json *result) {
         char *full = project_path(t->root, path, 0);
         if (!full) { buf_str(out, "Error: that path is outside the project folder."); return; }
         if (!picture_name(path)) { buf_str(out, "Error: that is not a picture. show_picture is for pictures; use read_file for anything else."); free(full); return; }
-        char *uri = picture_uri(full, &why);
+        const char *kind = picture_of(full, &why);
         free(full);
-        if (!uri) { buf_fmt(out, "Error: cannot open %s: %s.", path, why ? why : "unknown"); return; }
-        free(uri);
+        if (!kind) { buf_fmt(out, "Error: cannot open %s: %s.", path, why ? why : "unknown"); return; }
         kept = xstrdup(path);
     }
+    /* The user sees every kind the browser can draw. The engine reads fewer, and he is told so. */
+    char *full = project_path(t->root, kept, 0);
+    const char *unseen = full ? picture_unseen(full) : "it is not in the project";
+    free(full);
     Json *l = json_arr();
     json_push(l, json_new_str(kept));
     json_set(result, "images", l);
     json_set(result, "shown", json_parse("true"));
-    buf_fmt(out, "Shown in the chat as %s.%s", kept, t->vision ? " It is above for you to look at." : " Fred was set up without vision, so say that you cannot check it yourself.");
+    buf_fmt(out, "Shown in the chat as %s.", kept);
+    if (!t->vision) buf_str(out, " Fred was set up without vision, so say that you cannot check it yourself.");
+    else if (unseen) buf_fmt(out, " You cannot look at this one yourself, because %s, so say that you cannot describe it.", unseen);
+    else buf_str(out, " It is above for you to look at.");
     free(kept);
 }
 

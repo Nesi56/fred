@@ -318,7 +318,18 @@ function addAttached(list) {
 function shot(path, project = $("project").value, mine = false) {
   const img = el("img", mine ? "shot mine" : "shot"); img.alt = path;
   img.onload = () => URL.revokeObjectURL(img.src);
-  api("/api/file?" + q({ project, path })).then(r => r.blob()).then(b => follow(() => { img.src = URL.createObjectURL(b); }), () => img.replaceWith(el("p", "note", `${path} is no longer in the project.`)));
+  img.onerror = () => { URL.revokeObjectURL(img.src); img.replaceWith(el("p", "note", `${path} is there, but the browser cannot read it as a picture.`)); };
+  /* It used to say the picture was no longer in the project whatever had gone wrong, which was
+     plain wrong when the file was there all along and something else had failed. Ask again once,
+     since a picture asked for while Fred is busy can be left waiting, then say what really happened. */
+  const show = b => follow(() => { img.src = URL.createObjectURL(b); });
+  const get = () => api("/api/file?" + q({ project, path })).then(r => r.blob());
+  get().then(show, async first => {
+    try { show(await get()); } catch (e) {
+      const gone = /no such|not allowed|no such project/i.test(e.message || first.message || "");
+      img.replaceWith(el("p", "note", gone ? `${path} is no longer in the project.` : `${path} cannot be shown: ${e.message}`));
+    }
+  });
   return img;
 }
 /* A working thing he made. It runs walled off: its own empty origin, no way into this page and

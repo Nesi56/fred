@@ -1087,6 +1087,31 @@ class TestVision(Server):
         self.assertIn("without vision", self.errors(self.send("look", pictures=["a.png"]))[0])
         self.send("go on", chat=chat); self.assertFalse(seen_pictures(Engine.seen[-1]))
         Engine.script = [[("read_file", {"path": "a.png"})], "ok"]; self.send("x", mode="code"); self.assertIn("set up without vision", json.dumps(Engine.seen[-1]))
+    def test_every_kind_he_keeps_can_be_asked_for_again(self):
+        """The complaint: a picture he had just fetched said it was no longer in the project. It was
+        there: show_picture saved a WebP, which the door it is asked for back through did not know."""
+        for name, data, type in (("a.png", PNG, "image/png"), ("a.jpg", b"\xff\xd8\xff\xe0" + bytes(300), "image/jpeg"),
+                                 ("a.gif", b"GIF89a" + bytes(40), "image/gif"), ("a.webp", b"RIFF\x28\0\0\0WEBPVP8 " + bytes(28), "image/webp"),
+                                 ("a.bmp", b"BM" + struct.pack("<IHHI", 300, 7, 9, 54) + bytes(300), "image/bmp")):  # a writer that filled in the two spare fields
+            self.put(name, data)
+            st, b, r = self.req("GET", "/api/file", raw=True, project="Home", path=name)
+            self.assertEqual((st, b, r.getheader("Content-Type")), (200, data, type), name)
+            Engine.seen = []; Engine.script = [[("show_picture", {"path": name})], "ok"]
+            told = [d["result"] for t, d in self.send("show me " + name) if t == "result"][0]
+            self.assertTrue(told.startswith(f"Shown in the chat as {name}."), told)
+            # the chat shows all five; the engine reads four, and he is told which this is
+            sent = seen_pictures(Engine.seen[-1])                  # other pictures of the project may go along
+            if name == "a.webp":
+                self.assertIn("You cannot look at this one yourself, because it is a WebP", told)
+                self.assertFalse([u for u in sent if "webp" in u[:24]])
+            else:
+                self.assertIn("It is above for you to look at.", told)
+                self.assertTrue([u for u in sent if u.startswith(f"data:{type};base64,")], name)
+        self.put("b.png", bytes(range(48)))                        # named as one, and not one: say so, not "no such file"
+        st, b = self.req("GET", "/api/file", project="Home", path="b.png")
+        self.assertEqual((st, b["error"]), (415, "That is not a PNG, JPEG, GIF, BMP or WebP picture."))
+        self.assertEqual(self.req("GET", "/api/file", project="Home", path="gone.png")[1]["error"], "no such file")
+
     def test_pictures_can_be_viewed(self):
         self.put("a.png"); st, b, r = self.req("GET", "/api/file", raw=True, project="Home", path="a.png"); self.assertEqual((st, b, r.getheader("Content-Type")), (200, PNG, "image/png"))
         self.put("evil.png", b"<html><script>1</script>"); self.assertTrue(self.req("GET", "/api/file", raw=True, project="Home", path="evil.png")[2].getheader("Content-Type").startswith("text/plain"))

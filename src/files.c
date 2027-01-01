@@ -57,11 +57,36 @@ char *project_path(const char *root, const char *rel, int make) {
 static int ends(const char *s, const char *suf) { size_t a = strlen(s), b = strlen(suf); return a >= b && !strcasecmp(s + a - b, suf); }
 
 /* ---- pictures ---- */
+/* What these bytes are, if they are a picture a browser can show. The engine reads fewer kinds
+ * than that: picture_uri turns away the ones it cannot. Every kind show_picture keeps in the
+ * project has to be here, or the chat would ask for a picture that is there and be turned away. */
 const char *picture_type(const char *d, size_t n) {
     if (n > 8 && !memcmp(d, "\x89PNG\r\n\x1a\n", 8)) return "image/png";
     if (n > 3 && !memcmp(d, "\xff\xd8\xff", 3)) return "image/jpeg";
     if (n > 6 && (!memcmp(d, "GIF87a", 6) || !memcmp(d, "GIF89a", 6))) return "image/gif";
-    if (n > 26 && !memcmp(d, "BM", 2) && !d[6] && !d[7] && !d[8] && !d[9]) return "image/bmp";
+    if (n > 26 && !memcmp(d, "BM", 2)) return "image/bmp";
+    if (n > 12 && !memcmp(d, "RIFF", 4) && !memcmp(d + 8, "WEBP", 4)) return "image/webp";
+    return NULL;
+}
+/* The kind of picture a file holds, by its first bytes and not by its name. NULL if it is none. */
+const char *picture_of(const char *path, const char **why) {
+    char head[32] = { 0 };
+    struct stat st;
+    FILE *f;
+    size_t n = 0;
+    if (stat(path, &st) || !S_ISREG(st.st_mode)) { *why = "no such file"; return NULL; }
+    if ((f = fopen(path, "rb"))) { n = fread(head, 1, sizeof head, f); fclose(f); }
+    const char *type = picture_type(head, n);
+    if (!type) *why = "it is not a PNG, JPEG, GIF, BMP or WebP picture";
+    return type;
+}
+/* Why the engine cannot be given this picture, although the chat can show it. NULL if it can. */
+const char *picture_unseen(const char *path) {
+    struct stat st;
+    const char *why = NULL, *type = picture_of(path, &why);
+    if (!type) return why;
+    if (!strcmp(type, "image/webp")) return "it is a WebP, and the engine reads PNG, JPEG, GIF and BMP";
+    if (!stat(path, &st) && (unsigned long long)st.st_size > MAX_PICTURE) return "it is over 12 MB";
     return NULL;
 }
 int picture_name(const char *p) {
@@ -77,6 +102,8 @@ char *picture_uri(const char *path, const char **why) {
     if ((unsigned long long)st.st_size > MAX_PICTURE) { *why = "the picture is over 12 MB"; return NULL; }
     char *d = file_read(path, MAX_PICTURE, &n);
     const char *type = d ? picture_type(d, n) : NULL;
+    /* The chat shows a WebP; the engine cannot read one, so it never gets that far. */
+    if (type && !strcmp(type, "image/webp")) { free(d); *why = "Fred cannot look at a WebP picture, only at a PNG, JPEG, GIF or BMP"; return NULL; }
     if (!type) { free(d); *why = "it is not a PNG, JPEG, GIF or BMP picture"; return NULL; }
     char *out = xmalloc(32 + (n + 2) / 3 * 4), *o = out + sprintf(out, "data:%s;base64,", type);
     const unsigned char *s = (const unsigned char *)d;

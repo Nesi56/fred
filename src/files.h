@@ -13,10 +13,15 @@ char *file_text(const char *path, const char **why);
 /* Whether that is a PDF, Word or similar file, so that file_text gives what is in it, not the file itself. */
 int file_document(const char *path);
 
-/* The image type if these bytes are a picture the engine can open, or NULL. */
+/* The image type if these bytes are a picture the chat can show, or NULL. */
 const char *picture_type(const char *data, size_t n);
 int picture_name(const char *path); /* does the name look like a picture? */
-/* A picture as a data: address for the engine. NULL and *why on failure. */
+/* The same, for a file, read from its first bytes. NULL and *why if it is not one. */
+const char *picture_of(const char *path, const char **why);
+/* Why the engine cannot be given this picture, although the chat can show it. NULL if it can. */
+const char *picture_unseen(const char *path);
+/* A picture as a data: address for the engine, which reads fewer kinds than the chat shows.
+ * NULL and *why on failure. */
 char *picture_uri(const char *path, const char **why);
 
 /* The files Fred can see, in order of their paths, with size and time of the last change. */

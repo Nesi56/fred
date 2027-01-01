@@ -255,7 +255,11 @@ static void handle_file(Req *r) {
         free(t);
         t = file_text(full, &why);
         /* the text of a document is not the document, so the browser must not save it back */
-        if (t) reply(r->fd, 200, "text/plain; charset=utf-8", t, strlen(t), file_document(path) ? NULL : "X-Plain: 1\r\n"); else fail(r->fd, 400, why);
+        if (t) reply(r->fd, 200, "text/plain; charset=utf-8", t, strlen(t), file_document(path) ? NULL : "X-Plain: 1\r\n");
+        /* It is named as a picture and is not one the browser can draw, which is worth saying:
+         * the chat would otherwise tell the user it is no longer in the project, and it is. */
+        else if (picture_name(path) && strcmp(why, "no such file")) fail(r->fd, 415, "That is not a PNG, JPEG, GIF, BMP or WebP picture.");
+        else fail(r->fd, 400, why);
         free(t);
     } else fail(r->fd, 400, "Unknown request.");
 end:
