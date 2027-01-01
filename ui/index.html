@@ -16,7 +16,7 @@
   <canvas id="logo" width="32" height="32" aria-hidden="true"></canvas>
   <strong>Fred</strong>
   <span id="status" role="status">Checking the engine…</span>
-  <button type="button" id="context-open" aria-expanded="false" aria-controls="context">Context</button>
+  <button type="button" id="context-open" class="code-only">Context</button>
   <button type="button" id="settings-open">Settings</button>
 </header>
 <aside id="side">
@@ -42,10 +42,6 @@
   </section>
 </aside>
 <main>
-  <div id="context" hidden>
-    <div class="row"><label for="context-size">Context window</label> <input type="range" id="context-size" min="0" step="1"> <label><input type="number" id="context-exact" min="8192" step="1024" aria-label="Context window in tokens"> tokens</label></div>
-    <p class="note" id="context-tip"></p>
-  </div>
   <div id="others" role="status" hidden><span></span><button type="button" id="others-open">Open</button></div>
   <div id="log" tabindex="-1">
     <div id="hello">
@@ -155,6 +151,12 @@
       <p id="search-how" class="note">When Online is ticked, Fred searches with DuckDuckGo, which needs no key but sometimes turns programs away. Then he uses Wikipedia. With a key for the Brave Search API he uses that first.</p>
       <form class="row" id="search-form"><label class="hide" for="search-key">Brave Search key</label><input type="password" id="search-key" placeholder="Brave Search key" autocomplete="off"><button class="main">Save</button><button type="button" id="search-forget" hidden>Remove key</button></form>
       <p class="note" id="search-note" role="status"></p>
+    </section>
+    <section class="set" id="set-context">
+      <h2>Context window</h2>
+      <p class="note">How much of a chat Fred keeps in front of him at once. He sums up the older part when a chat passes it. The count is shown beside each answer in Code mode.</p>
+      <div class="row"><label class="hide" for="context-size">Context window</label><input type="range" id="context-size" min="0" step="1"> <label><input type="number" id="context-exact" min="8192" step="1024" aria-label="Context window in tokens"> tokens</label></div>
+      <p class="note" id="context-tip"></p>
     </section>
     <section class="set">
       <h2>Chats</h2>

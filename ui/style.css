@@ -99,9 +99,7 @@ body:not(.coding, .arching, .by-expert) .code-only, body.by-expert .mode, body.a
 #voice label { display: flex; align-items: center; gap: 6px; }
 #voice input { accent-color: var(--ink); width: 120px; }
 #voice output { min-width: 34px; font-variant-numeric: tabular-nums; }
-#context { border-bottom: 1.5px solid var(--line); padding: 10px 12px; font-size: 14px; }
-#context input[type=range] { accent-color: var(--ink); flex: 1; min-width: 120px; max-width: 320px; }
-#context .note { margin: 6px 0 0; max-width: 78ch; }
+#set-context input[type=range] { accent-color: var(--ink); flex: 1; min-width: 120px; max-width: 320px; }
 #context-exact { width: 110px; font-variant-numeric: tabular-nums; }
 #context-open { font-variant-numeric: tabular-nums; margin-left: auto; white-space: nowrap;
   background-image: linear-gradient(to right, var(--soft) var(--full, 0%), transparent var(--full, 0%)); }

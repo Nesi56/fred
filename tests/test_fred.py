@@ -1,6 +1,6 @@
 """Tests for fred and fred-say. Standard library only.
 Set FRED_BIN / FRED_SAY to test other builds, for example with sanitizers."""
-import base64, http.client, http.server, io, json, os, shutil, socket, struct, subprocess, tempfile, threading, time, unittest, urllib.parse, wave, zipfile
+import base64, http.client, http.server, io, json, os, re, shutil, socket, struct, subprocess, tempfile, threading, time, unittest, urllib.parse, wave, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -745,5 +745,17 @@ class TestVoice(unittest.TestCase):
         self.assertEqual(s, self.wav("Hello, I am Fred.")); self.assertLess(len(self.wav("-r", "300", "Hello, I am Fred.")), len(s) * 0.75)
     def test_any_input_is_safe(self):
         for t in ("", " ", "...", "\xff\xfe", "é" * 50, "x" * 5000, "🙂🙂", "```\nunclosed", "9" * 400, "'''", "a'", "$", "1.", "--", "-", "B" * 200): self.wav("-m", "--", t); self.wav("--", t)
+
+
+class TestPage(unittest.TestCase):
+    """The page and its script have to agree. A $("id") for an element the page does not have
+    returns null, and the next line throws: one stale line took the whole Settings page down."""
+    def test_every_element_the_script_asks_for_is_on_the_page(self):
+        ids = set(re.findall(r'id="([^"]+)"', (ROOT / "ui/index.html").read_text()))
+        self.assertIn("set-context", ids)
+        for js in ("app.js", "arch.js", "import.js"):
+            for name in sorted(set(re.findall(r'\$\("([^"]+)"\)', (ROOT / "ui" / js).read_text()))):
+                self.assertIn(name, ids, f"{js} asks for #{name}, which the page does not have")
+
 
 if __name__ == "__main__": unittest.main()

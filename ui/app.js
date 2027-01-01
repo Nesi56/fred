@@ -211,7 +211,7 @@ $("context-size").onchange = () => setContext(sizes()[+$("context-size").value])
 $("context-exact").onchange = () => setContext(+$("context-exact").value);
 $("context-exact").onblur = showContext;
 $("context-exact").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); setContext(+$("context-exact").value); $("context-exact").blur(); } };
-$("context-open").onclick = () => { const open = $("context").hidden; follow(() => $("context").hidden = !open); $("context-open").setAttribute("aria-expanded", open); document.body.classList.remove("side"); showContext(); };
+$("context-open").onclick = () => openSettings("set-context"); /* the size is only changed in Settings */
 
 /* ---- conversation ---- */
 function add(node) { hello.hidden = true; const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; log.append(node); if (low) log.scrollTop = log.scrollHeight; return node; }
@@ -387,7 +387,7 @@ async function watch(response, mine, sent) {
   const facts = [], ms = spent?.ms || Date.now() - began;
   facts.push(clock(ms));
   if (speed) facts.push(`${speed.toFixed(1)} tokens per second`);
-  if (full) facts.push(`${Math.round(full.used).toLocaleString()} of ${full.of.toLocaleString()} tokens of context used (${Math.round(100 * full.used / full.of)}%)`);
+  if (full && document.body.classList.contains("coding")) facts.push(`${Math.round(full.used).toLocaleString()} of ${full.of.toLocaleString()} tokens of context used (${Math.round(100 * full.used / full.of)}%)`);
   const p = el("p", "note", facts.join(" · "));
   if (spent?.steps) { /* where the time went, for anyone who wonders */
     const other = Math.max(0, ms - spent.read_ms - spent.write_ms), part = [];
@@ -552,7 +552,6 @@ function openSettings(section) {
   if (Arch.on) Arch.close();
   settingsOn = true;
   $("log").hidden = $("composer").hidden = $("arch").hidden = true;
-  $("context").hidden = true; $("context-open").setAttribute("aria-expanded", false);
   $("settings-open").setAttribute("aria-current", "true");
   $("settings-page").hidden = false;
   $("search-note").textContent = ""; showLook(); showKey(); showVoice(); showAppear();
