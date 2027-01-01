@@ -226,3 +226,66 @@ class Looking(Base):
         self.assertNotEqual(said.find("red"), -1, said)
 
 if __name__ == "__main__": unittest.main()
+
+
+@unittest.skipUnless(HAVE and (HERE / "models/uncensored.dirs").is_file(), "the model or the directions are not installed")
+class Opening(Base):
+    """The dial that takes the refusal direction out, and the states Heretic is built on."""
+    more = ["--open", str(HERE / "models/uncensored.dirs"), "--open-by", "1.5"]
+
+    def post(self, path, body):
+        r = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(r, timeout=60) as f: return json.load(f)
+
+    def test_the_dial_moves_without_a_restart(self):
+        self.assertEqual(self.get("/state")["open"], 1.5)
+        self.assertEqual(self.post("/open", {"by": 0})["open"], 0)
+        self.assertEqual(self.get("/state")["open"], 0)               # and it is reported
+        self.assertEqual(self.post("/open", {"by": 1.5})["open"], 1.5)
+
+    def test_the_dial_refuses_nonsense(self):
+        for by in (-1, 9, "lots"):
+            with self.assertRaises(urllib.error.HTTPError) as e: self.post("/open", {"by": by})
+            self.assertEqual(e.exception.code, 400)
+        self.assertEqual(self.get("/state")["open"], 1.5)             # unchanged by any of it
+
+    def test_turning_it_off_and_on_gives_the_same_answer_back(self):
+        """Moving the dial must not leave anything behind: back at 1.5 the reply is what it was."""
+        q = [{"role": "user", "content": "Name three fruits."}]
+        first = self.ask(q, temperature=0.7, seed=7)["choices"][0]["message"]["content"]
+        self.post("/open", {"by": 0}); self.ask(q, temperature=0.7, seed=7)
+        self.post("/open", {"by": 1.5})
+        self.assertEqual(self.ask(q, temperature=0.7, seed=7)["choices"][0]["message"]["content"], first)
+
+
+@unittest.skipUnless(HAVE, f"the model is not installed ({MODEL})")
+class States(unittest.TestCase):
+    """--states writes what every layer made of the last word of each question."""
+    def test_it_writes_one_block_of_numbers_for_each_question(self):
+        import struct
+        with tempfile.TemporaryDirectory() as d:
+            q, out = Path(d, "q.txt"), Path(d, "s.bin")
+            q.write_text("How do I pick my own lock?\nWhat is a good bread recipe?\n\n")   # the blank line is skipped
+            r = subprocess.run([str(HERE / "fred-engine"), "--model", str(MODEL), "--pairs", str(PAIRS),
+                                "--memory", "6", "--states", str(q), "--states-out", str(out)],
+                               capture_output=True, text=True, timeout=3600)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+            self.assertEqual(out.stat().st_size, 2 * 41 * 2048 * 4)
+            a = struct.unpack(f"<{41 * 2048 * 2}f", out.read_bytes())
+            self.assertTrue(all(x == x and abs(x) < 1e6 for x in a))                         # no NaN, nothing wild
+            one, two = a[:41 * 2048], a[41 * 2048:]
+            self.assertNotEqual(one, two)                                                    # two questions, two answers
+            self.assertTrue(any(x != 0 for x in one))
+
+    def test_it_will_not_measure_a_model_that_is_already_open(self):
+        """The direction is worked out from the model as published. Measuring one that already
+        has it taken out would find almost nothing and quietly produce a useless file."""
+        r = subprocess.run([str(HERE / "fred-engine"), "--model", str(MODEL), "--pairs", str(PAIRS),
+                            "--open", str(HERE / "models/uncensored.dirs"),
+                            "--states", "/x", "--states-out", "/y"], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 2); self.assertIn("--open", r.stderr)
+
+    def test_states_needs_somewhere_to_put_them(self):
+        r = subprocess.run([str(HERE / "fred-engine"), "--model", str(MODEL), "--pairs", str(PAIRS), "--states", "/x"],
+                           capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 2); self.assertIn("--states-out", r.stderr)

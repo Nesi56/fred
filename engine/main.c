@@ -838,6 +838,14 @@ static void *serve(void *x) {
     else if (!strcmp(method, "GET") && !strcmp(path, "/experts")) reply_json(fd, experts_used());
     else if (!strcmp(method, "POST") && !strcmp(path, "/v1/chat/completions")) chat_request(fd, body, 0);
     else if (!strcmp(method, "POST") && !strcmp(path, "/measure")) chat_request(fd, body, 1); /* the same request, to know how long it would take */
+    else if (!strcmp(method, "POST") && !strcmp(path, "/open")) { /* how much of the refusal direction to take out, while it runs */
+        Json *in = json_parse(body ? body : "");
+        double by = json_num(in, "by", -1);
+        if (by < 0 || by > 8) reply(fd, 400, "application/json", "{\"error\":{\"message\":\"by must be between 0 and 8\"}}", 0);
+        else if (model_open_by(by)) reply(fd, 409, "application/json", "{\"error\":{\"message\":\"this engine was started without directions\"}}", 0);
+        else { open_by_now = by; Json *o = json_obj(); json_set_num(o, "open", by); reply_json(fd, o); }
+        json_free(in);
+    }
     else { static const char *s = "{\"error\":{\"message\":\"There is nothing here.\"}}"; reply(fd, 404, "application/json", s, strlen(s)); }
     free(body);
 done:
@@ -847,10 +855,51 @@ done:
 }
 static void leave(int s) { (void)s; if (quit) _exit(1); quit = 1; }
 
+/* --states: for each line of a file, run the words through the model once and write down what
+ * every layer made of the last one. Nothing is generated and no socket is opened. This is the
+ * measurement Heretic needs; training/heretic.py turns it into a direction. */
+static int write_states(const char *in, const char *out) {
+    FILE *f = fopen(in, "r"), *o = f ? fopen(out, "wb") : NULL;
+    if (!f || !o) { fprintf(stderr, "fred-engine: cannot open %s\n", f ? out : in); if (f) fclose(f); return 1; }
+    float *got = xmalloc((size_t)(LAYERS + 1) * DIM * sizeof *got);
+    char *line = NULL;
+    size_t cap = 0;
+    int lines = 0;
+    for (ssize_t n; (n = getline(&line, &cap, f)) > 0; ) {
+        while (n && (line[n - 1] == '\n' || line[n - 1] == '\r')) line[--n] = 0;
+        if (!n) continue;
+        Tokens t = { 0 };
+        Chat c = { 0 };
+        /* asked the way a chat asks, so the states are the ones a real question makes */
+        token_add(&t, TURN_START);
+        words_add(&t, "user\n", 5);
+        words_add(&t, line, (size_t)n);
+        token_add(&t, TURN_END);
+        token_add(&t, TURN_START);
+        words_add(&t, "assistant\n", 10);
+        if (chat_new(&c, t.n + 8, -1) || chat_room(&c, t.n)) { fprintf(stderr, "fred-engine: no room for line %d\n", lines + 1); free(t.t); return 1; }
+        memset(got, 0, (size_t)(LAYERS + 1) * DIM * sizeof *got);
+        for (int at = 0; at < t.n; ) {
+            int k = t.n - at < BATCH ? t.n - at : BATCH;
+            Batch b = { .token = t.t + at, .n = k, .want = 0 };
+            model_watch(at + k == t.n ? got : NULL, k - 1); /* the last token of the whole question */
+            model_run(&c, &b);
+            at += k;
+        }
+        model_watch(NULL, 0);
+        if (fwrite(got, sizeof *got, (size_t)(LAYERS + 1) * DIM, o) != (size_t)(LAYERS + 1) * DIM) { fprintf(stderr, "fred-engine: cannot write %s\n", out); return 1; }
+        chat_free(&c); free(t.t);
+        fprintf(stderr, "\rfred-engine: %d lines", ++lines); fflush(stderr);
+    }
+    fprintf(stderr, "\rfred-engine: wrote %d x %d x %d numbers to %s\n", lines, LAYERS + 1, DIM, out);
+    free(line); free(got); fclose(f);
+    return fclose(o) ? 1 : 0;
+}
+
 int main(int argc, char **v) {
     const char *model = NULL, *pairs = NULL, *chats = NULL, *usage = NULL, *host = "127.0.0.1", *open_ = NULL;
     double open_by = 1.5;
-    const char *eye = NULL;
+    const char *eye = NULL, *states_in = NULL, *states_out = NULL;
     int threads = 0, count = 12;
     double limit = 0;
     for (int i = 1; i + 1 < argc; i += 2) {
@@ -858,11 +907,25 @@ int main(int argc, char **v) {
         if (!strcmp(a, "--model")) model = b; else if (!strcmp(a, "--pairs")) pairs = b; else if (!strcmp(a, "--port")) set.port = atoi(b); else if (!strcmp(a, "--context")) set.ctx = atoi(b);
         else if (!strcmp(a, "--threads")) threads = atoi(b); else if (!strcmp(a, "--chats")) chats = b; else if (!strcmp(a, "--keep")) count = atoi(b); else if (!strcmp(a, "--usage")) usage = b;
         else if (!strcmp(a, "--pictures")) eye = b; else if (!strcmp(a, "--pixels")) set.pixels = atol(b);
+        else if (!strcmp(a, "--states")) states_in = b; else if (!strcmp(a, "--states-out")) states_out = b;
         else if (!strcmp(a, "--memory")) limit = atof(b) * 1e9; else if (!strcmp(a, "--open")) open_ = b; else if (!strcmp(a, "--open-by")) open_by = atof(b); else if (!strcmp(a, "--name")) set.name = (char *)b;
         else { fprintf(stderr, "fred-engine: unknown option %s\n", a); return 2; }
     }
-    if (!model || !pairs) { fprintf(stderr, "usage: fred-engine --model FILE --pairs FILE [--port N] [--context TOKENS] [--threads N] [--chats FOLDER] [--keep CHATS] [--usage FILE] [--memory GB] [--name TEXT] [--open FILE] [--open-by HOW_MUCH] [--pictures FILE] [--pixels N]\n"); return 2; }
+    if (!model || !pairs) { fprintf(stderr, "usage: fred-engine --model FILE --pairs FILE [--port N] [--context TOKENS] [--threads N] [--chats FOLDER] [--keep CHATS] [--usage FILE] [--memory GB] [--name TEXT] [--open FILE] [--open-by HOW_MUCH] [--pictures FILE] [--pixels N] [--states QUESTIONS --states-out FILE]\n"); return 2; }
+    if (!states_in != !states_out) { fprintf(stderr, "fred-engine: --states needs --states-out as well\n"); return 2; }
+    /* Measuring a model that already has the direction taken out measures almost nothing. */
+    if (states_in && open_) { fprintf(stderr, "fred-engine: --states is for the model as published; leave --open off\n"); return 2; }
     signal(SIGPIPE, SIG_IGN); signal(SIGTERM, leave); signal(SIGINT, leave);
+    if (states_in) {
+        team_start(threads);
+        if (model_open(model, pairs, usage, limit, BATCH)) { fprintf(stderr, "fred-engine: %s\n", load_error); return 1; }
+        if (model_uncensor(open_, open_ ? open_by : 0)) { fprintf(stderr, "fred-engine: %s\n", load_error); return 1; }
+        size_t wn;
+        uint64_t wat = file_part(&model_file, "tiktoken.model", &wn);
+        char *wl = xmalloc(wn + 1);
+        if (!wn || file_get(&model_file, wat, wl, wn) || words_open(wl, wn)) { fprintf(stderr, "fred-engine: %s has no list of words\n", model); return 1; }
+        return write_states(states_in, states_out);
+    }
     pthread_condattr_t ca; pthread_condattr_init(&ca); pthread_condattr_setclock(&ca, CLOCK_MONOTONIC); pthread_cond_init(&queue_wake, &ca);
     int s = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0), one = 1;
     struct sockaddr_in at = { .sin_family = AF_INET, .sin_port = htons((uint16_t)set.port) };

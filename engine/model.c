@@ -36,6 +36,16 @@ static float *last_norm;
 static float *no_way;   /* [LAYERS + 1][DIM]: the last one is for the words themselves */
 static float how_much_less;
 static const float *now_no_way;
+static int now_layer;
+/* The same vectors the directions above are taken out of, written down for one token. With these
+ * from a question the model refuses and one it does not, the direction can be worked out from the
+ * model itself, instead of being taken on trust from someone else's file. See training/heretic.py. */
+static float *watch;
+static int watch_token = -1;
+static void watch_put(int slot, const float *v, int token) {
+    if (watch && token == watch_token) memcpy(watch + (size_t)slot * DIM, v, DIM * sizeof(float));
+}
+void model_watch(float *to, int token) { watch = to; watch_token = to ? token : -1; }
 static void take_out(float *y, int n, const float *r, float by) { /* y -= by * r * (r . y), for n tokens */
     if (!r || by == 0) return;
     for (int i = 0; i < n; i++, y += DIM) { float k = dot(r, y, DIM) * by; for (int j = 0; j < DIM; j += 8) save8(y + j, load8(y + j) - k * load8(r + j)); }
@@ -53,6 +63,13 @@ int model_uncensor(const char *path, double by) {
     if (got != 8) { snprintf(load_error, sizeof load_error, "%s does not hold directions for Fred", path); return -1; }
     for (int i = 0; i <= LAYERS; i++) { float k = 1.f / sqrtf(dot(d + i * DIM, d + i * DIM, DIM) + 1e-12f); for (int j = 0; j < DIM; j++) d[i * DIM + j] *= k; }
     no_way = d; how_much_less = (float)by;
+    return 0;
+}
+/* How much to take out, without loading the model again, so the dial can be tried against the
+ * questions in one sitting (evals/refusals.py --sweep) instead of once per restart. */
+int model_open_by(double by) {
+    if (!no_way) return -1;
+    how_much_less = (float)by;
     return 0;
 }
 static uint16_t *last_down, *last_up;
@@ -357,6 +374,7 @@ static void mix(const Mix *m, int n) { /* H to X, and how much of the result eac
 }
 static void unmix_part(void *a, int p, int me) {
     (void)a; (void)me;
+    watch_put(now_layer, Y + (size_t)p * DIM, p);
     take_out(Y + (size_t)p * DIM, 1, now_no_way, how_much_less);
     for (int s = 0; s < STREAMS; s++) {
         float *h = H + (size_t)p * WIDE + s * DIM;
@@ -854,6 +872,7 @@ static void start(void *a, int i, int me) {
         float k = embed_size[now->token[i]];
         for (int j = 0; j < DIM; j++) h[j] = (float)(b[j] - 128) * k;
     }
+    watch_put(LAYERS, h, i); /* the words themselves */
     take_out(h, 1, no_way ? no_way + LAYERS * DIM : NULL, how_much_less);
     for (int s = 1; s < STREAMS; s++) memcpy(h + s * DIM, h, DIM * sizeof(float));
 }
@@ -889,6 +908,7 @@ void model_run(Chat *c, const Batch *b) {
     for (int l = 0; l < LAYERS; l++) {
         const Layer *y = &layers[l];
         now_no_way = no_way ? no_way + (size_t)l * DIM : NULL;
+        now_layer = l;
         if (model_layer) model_layer(l);
         if (l == 1) { word_pairs(c, n); SPENT(1); }
         mix(&y->mix[0], n); SPENT(2);

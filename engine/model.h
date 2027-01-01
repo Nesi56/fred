@@ -25,6 +25,10 @@ extern const size_t piece_bytes, state_bytes;
 int model_open(const char *path, const char *pairs, const char *usage, double limit, int most); /* most: tokens in one batch. 0 if all is well */
 extern File model_file;
 int model_uncensor(const char *path, double by); /* takes the refusal direction out of what every layer writes */
+/* Write down what each layer produces for one token of the next batch, in [LAYERS + 1][DIM]:
+ * the layers in order, then the words' own numbers last. NULL stops it. */
+void model_watch(float *to, int token);
+int model_open_by(double by); /* change how much is taken out; -1 if no directions were loaded */
 int chat_new(Chat *c, int most, int file);  /* file: where to keep the past, or -1 for memory only. It is kept open */
 int chat_room(Chat *c, int tokens);         /* makes room for so many tokens; -1 if the disk is full */
 void chat_clear(Chat *c);
