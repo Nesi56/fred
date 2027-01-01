@@ -899,12 +899,18 @@ class TestVision(Server):
         self.assertFalse((self.home / tried[0]).exists())      # only what is shown is kept
         self.assertIn("It is in the chat now", told[1])
         tried, shown, told = go(["No."] * 3, [one, two, [("show_visual", {"title": "y", "html": bad})], "Done."])
-        self.assertEqual((len(tried), len(shown)), (2, 1))     # the third time it is shown as it is, and the chat says what is wrong
+        self.assertEqual((len(tried), len(shown)), (3, 1))     # the third time it is shown all the same, and he is to say so
+        self.assertIn("One thing still does not work: No. Tell the user so", told[2])
         change = lambda old, new: [("show_visual", {"title": "x", "old_text": old, "new_text": new})]
         tried, shown, told = go(["No.", "No.", ""], [one, change("=> b)", "=> c)"), change("=> c)", "=> 1)"), "Done."])
         self.assertEqual((len(tried), shown), (3, tried[2:]))  # a change is soon made, so he gets more of those
         self.assertIn(good, (self.home / shown[0]).read_text())
-        self.assertEqual(len(go(["No."] * 9, [one, *[change(f"'{a}'", f"'{b}'") for a, b in ("ac", "cd", "de")], "Done."])[0]), 3)
+        self.assertEqual(len(go(["No."] * 9, [one, *[change(f"'{a}'", f"'{b}'") for a, b in ("ac", "cd", "de")], "Done."])[0]), 4)
+        # then it is the best one he had: a slider that does nothing is better than a script that broke off
+        tried, shown, told = go(["Moving Mass changes nothing.", *["SyntaxError: no."] * 3], [two, change("=> 1)", "=> (1)"), change("=> (1)", "=> ((1)"), change("=> ((1)", "=> (((1)"), "Done."])
+        self.assertEqual(shown, tried[3:])
+        self.assertIn(good, (self.home / shown[0]).read_text())
+        self.assertIn("One thing still does not work: Moving Mass changes nothing. Tell", told[3])
 
     def test_a_page_he_did_not_end(self):
         """He went on talking inside the page, so the call could not be read, and he wrote all of it once more."""

@@ -645,7 +645,7 @@ static void *run_thread(void *arg) {
     Turn t = { .engine = &cfg.engine, .root = r->root, .data = cfg.data, .project = r->project, .chat_id = r->chat_id, .code = !r->quick, .online = json_true(r->in, "online"), .expert = expert, .since = since, .extra = json_true(r->in, "guide") ? set_guide_start : NULL, .files = json_get(r->in, "files"), .think = think, .auto_edit = json_true(r->in, "auto_edit"),
                .stop = &r->stop, .user = r, .step = on_step, .event = on_event, .approve = on_approve, .try = on_try };
     int ok = turn_run(&t, json_get(r->chat, "messages"), json_str(r->in, "text", ""), json_get(r->in, "pictures"));
-    free(t.page); free(t.made);
+    free(t.page); free(t.made); free(t.best); free(t.lacks);
     if (expert && !json_get(r->chat, "was")) json_set(r->chat, "was", json_obj()); /* what it changed in all of this chat */
     int changed = expert && expert_changed(r->root, r->expert, files, json_get(r->chat, "was"));
     result = r->stop ? "stopped" : !ok ? "error" : expert ? expert_done(r, &t, before, changed) : "ok";

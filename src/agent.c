@@ -793,11 +793,18 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     buf_fmt(&name, "visuals/made-%llx-%u.html", (unsigned long long)time(NULL), seq++);
     char *full = project_path(t->root, name.s, 1);
     int ok = full && file_write(full, page.s, page.n);
-    char *says = NULL, *wrong = ok && t->try && t->flaws < 4 ? t->try(t->user, name.s, &says) : NULL; /* after that it is shown as it is */
-    if (wrong) remove(full);
+    char *says = NULL, *wrong = ok && t->try ? t->try(t->user, name.s, &says) : NULL;
+    int last = t->flaws >= 4; /* then it is shown as it is: the best one he had. A slider that does nothing is better than a script that broke off */
+    if (wrong && !strstr(wrong, "Error: ")) { free(t->best); free(t->lacks); t->best = xstrdup(page.s); t->lacks = xstrdup(wrong); }
+    else if (wrong && last && t->best) {
+        ok = file_write(full, t->best, strlen(t->best));
+        free(wrong); wrong = xstrdup(t->lacks);
+        free(t->page); t->page = NULL; /* he goes on from the file */
+    }
+    if (wrong && !last) remove(full);
     free(full); buf_free(&page);
-    if (!ok) { buf_str(out, "Error: the page could not be saved in the project."); buf_free(&name); return; }
-    if (wrong) {
+    if (!ok) { buf_str(out, "Error: the page could not be saved in the project."); free(wrong); free(says); buf_free(&name); return; }
+    if (wrong && !last) {
         t->flaws += part ? 1 : 2;
         buf_fmt(out, "Error: it was tried in the browser first, and does not work yet: %s The user has not seen it. Call show_visual again with old_text, the line that is wrong exactly as you wrote it, and new_text, what goes in its place: that line alone. Give the whole page, in html, only if most of it is wrong.", wrong);
         free(wrong); free(says); buf_free(&name);
@@ -811,14 +818,16 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     json_set(result, "titles", titles);
     buf_fmt(out, "It is in the chat now, as %s, for the user to take hold of. ", name.s);
     if (t->made && part) take_back(t, result);
+    if (wrong) buf_fmt(out, "One thing still does not work: %s Tell the user so, in a few words. ", wrong);
     if (says) buf_fmt(out, "%s ", says);
-    if (says && !t->told) { /* he cannot see it, but he can tell that a beam under a car does not sag by 0.0 mm */
+    if (says && !t->told && !wrong) { /* he cannot see it, but he can tell that a beam under a car does not sag by 0.0 mm */
         buf_str(out, "Work out roughly what that should be. If a number cannot be right, such as a thousand times too small because of its unit, call show_visual again with old_text, the line that is wrong exactly as you wrote it, and new_text: that takes the place of what the user sees. ");
         t->told = 1;
         if (t->own_engine) t->mull = 4;
     } else if (says) buf_str(out, "If one of these still cannot be right, tell the user plainly which one not to trust. "); /* once: every round takes him most of a minute */
     buf_str(out, "You cannot see it yourself, so do not say how it looks; say what it does and what to try with it.");
-    free(says); free(t->made);
+    free(wrong); free(says); free(t->made); free(t->best); free(t->lacks);
+    t->best = t->lacks = NULL;
     t->made = buf_take(&name);
 }
 

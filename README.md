@@ -330,8 +330,9 @@ idea itself. The chat gives it a box you can drag taller by the bottom edge. The
 the project's `visuals` folder, so opening the chat again brings them back.
 
 Your browser tries each one before you see it, out of sight: every control from one end to the
-other, and every button once. If something breaks, Fred is told what, and makes it again, twice
-at most. That finds mistakes in the script, not in the physics.
+other, and every button once. If something breaks, Fred is told what, and puts it right. After a
+few tries you get the best one he had, and he says what does not work in it. That finds mistakes
+in the script, not in the physics.
 
 So Fred is also told which numbers it shows at the start. He thinks for a moment whether those
 can be right. If he then changes something, that takes the place of what you saw first.

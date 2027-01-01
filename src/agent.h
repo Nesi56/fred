@@ -24,6 +24,7 @@ typedef struct Turn {
     int writes;            /* files written or edited in this turn; set by turn_run */
     char *page;            /* the last page he made in this turn, for when he changes a part of it; the caller frees it */
     int flaws;             /* how often one did not work when it was tried: a whole page counts twice, a change once */
+    char *best, *lacks;    /* the last one whose script ran through, and what did not work in it all the same */
     long long since;       /* when it last finished: results that have not changed after that are its own, too */
     const char *extra;     /* goes with the message for the model to read, or NULL */
     const Json *files;     /* files the user put on this message: read whether or not it names them */
