@@ -115,6 +115,16 @@ static char *strip_xml(const char *x) {
 
 static uint64_t hash(const char *s) { uint64_t h = 14695981039346656037ull; for (; *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211ull; return h; }
 
+/* A compiled program for Linux, Windows, the Mac or Android, by its first bytes. */
+static int compiled(const char *path) {
+    unsigned char b[4] = { 0 };
+    FILE *f = fopen(path, "rbe");
+    size_t n = f ? fread(b, 1, sizeof b, f) : 0;
+    if (f) fclose(f);
+    return n == 4 && (!memcmp(b, "\177ELF", 4) || (b[0] == 'M' && b[1] == 'Z') || !memcmp(b, "dex\n", 4) || ends(path, ".apk")
+        || ((b[0] | 1) == 0xcf && b[1] == 0xfa && b[2] == 0xed && b[3] == 0xfe) || !memcmp(b, "\xca\xfe\xba\xbe", 4));
+}
+
 int file_document(const char *path) { return ends(path, ".pdf") || ends(path, ".docx") || ends(path, ".pptx") || ends(path, ".odt"); }
 char *file_text(const char *path, const char **why) {
     const char *dummy;
@@ -128,9 +138,10 @@ char *file_text(const char *path, const char **why) {
     if (!file_document(path)) {
         size_t n = 0;
         char *t = file_read(path, MAX_TEXT, &n);
-        if (!t) { *why = "the file could not be read or is over 8 MB"; return NULL; }
-        if (memchr(t, 0, n)) { free(t); *why = "not a text file"; return NULL; }
-        return t;
+        if (t && !memchr(t, 0, n)) return t;
+        *why = compiled(path) ? "it is a compiled program, not text. Binny, in the list on the left, can take it apart" : t ? "not a text file" : "the file could not be read or is over 8 MB";
+        free(t);
+        return NULL;
     }
     Buf key = { 0 }, cache = { 0 }, out = { 0 };
     buf_fmt(&key, "%s|%lld|%lld.%09ld", path, (long long)st.st_size, (long long)st.st_mtim.tv_sec, st.st_mtim.tv_nsec);

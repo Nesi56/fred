@@ -160,6 +160,16 @@ class TestChat(Server):
             self.assertIn("not in the project folder", said); self.assertNotIn("root:", said)
         finally:
             for f in ("sent/abc-report.docx", "sent/other.txt"): self.req("DELETE", "/api/file", project="Home", path=f)
+    def test_a_compiled_program_is_for_binny(self):
+        """He cannot read one, but he can say who can."""
+        for name, start, known in (("tool", b"\x7fELF\x02\x01\x01\0", True), ("setup.exe", b"MZ\x90\0\x03\0\0\0", True), ("game", b"\xcf\xfa\xed\xfe\x07\0\0\1", True),
+                                   ("app.apk", b"PK\3\4\x14\0\0\0", True), ("big", b"\x7fELF" + bytes(9 << 20), True), ("songs.zip", b"PK\3\4\x14\0\0\0", False), ("photo.raw", b"II*\0", False)):
+            with self.subTest(name=name):
+                (self.home / name).write_bytes(start + bytes(60)); Engine.seen = []; Engine.script = ["ok"]; self.addCleanup((self.home / name).unlink)
+                self.send("what does it do?", files=[name])
+                got = Engine.seen[0]["messages"][-1]["content"]
+                self.assertIn("could not be read", got)
+                self.assertEqual("Binny" in got, known)
     def test_documents_reach_the_model(self):
         z = io.BytesIO()
         with zipfile.ZipFile(z, "w") as f: f.writestr("word/document.xml", "<w:p><w:t>The reactor code word is</w:t></w:p><w:p><w:t>marmalade &amp; toast.</w:t></w:p>")
