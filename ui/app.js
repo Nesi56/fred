@@ -451,7 +451,7 @@ async function watch(response, mine, sent) {
     thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
     text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
     full() { closeText(); add(fullNote()); },
-    said(d) { if (speak) { speaker.start(); speaker.feed(d.text); } instead(d.text); }, /* not all of it was meant to be read */
+    said(d) { if (speak) { speaker.start(); speaker.feed(d.text); } instead(d.text); }, /* not all of it was meant to be read, or he begins again */
     cut(d) { instead(d.text); add(cutNote()); },
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
     approve(d) { ask?.remove(); ask = askBox(d, live); loadChats(); },

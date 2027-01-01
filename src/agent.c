@@ -29,6 +29,7 @@
 #define TOOL_CHARS 7000    /* what a tool may answer, in characters */
 #define SAID_CHARS 4000    /* what a command may say */
 #define THINK_SHORT 1000   /* how many tokens Fred may think before he answers: "Briefly" */
+#define THINK_VISUAL 600   /* and before a visual, if he began one without */
 #define THINK_LONG 4000    /* "At length" */
 #define PICTURES 4         /* sent at a time; the patched engine remembers as many */
 #define PICTURE_TOKENS 760 /* about what one adds to the prompt */
@@ -315,10 +316,11 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     int brief = json_num(from, "short", 0) > 0; /* made by shorten(). It goes as a message: the instructions stay as they are, and need not be read again */
     buf_str(b, "{\"model\":\"fred\",\"stream\":true,\"return_progress\":true,\"stream_options\":{\"include_usage\":true},");
     buf_fmt(b, "\"max_tokens\":%d,", task ? task->tokens : longest(t, messages));
-    if (t->think) buf_str(b, "\"temperature\":1.0,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,"); /* Qwen's advice for reasoning */
+    int think = t->mull == 2 && !t->think ? 1 : t->think;
+    if (think) buf_str(b, "\"temperature\":1.0,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,"); /* Qwen's advice for reasoning */
     else buf_fmt(b, "\"temperature\":%s,\"chat_template_kwargs\":{\"enable_thinking\":false},", stuck ? "1.0" : t->code ? "0.6,\"repeat_penalty\":1.0" : "0.7,\"repeat_penalty\":1.0"); /* more variety when it repeats itself */
     /* Fred's own engine puts the effort into the chat itself, where it can change without anything being read again. */
-    if (t->own_engine) buf_fmt(b, "\"reasoning_effort\":\"%s\",\"thinking_budget\":%d,", !t->think || t->skip || task ? "off" : t->think > 1 ? "high" : "low", t->think > 1 ? THINK_LONG : THINK_SHORT);
+    if (t->own_engine) buf_fmt(b, "\"reasoning_effort\":\"%s\",\"thinking_budget\":%d,", !think || t->skip || task ? "off" : think > 1 || t->mull == 2 ? "high" : "low", think > 1 ? THINK_LONG : t->mull == 2 ? THINK_VISUAL : THINK_SHORT);
     buf_str(b, "\"messages\":[");
     /* Qwen4 is trained to obey this line, which must come first. Tarkh v2.4.3 leaves it out and
      * ignores the usual effort setting, so Fred writes it and opens the reasoning himself, below. */
@@ -395,7 +397,7 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circle
     Buf req = { 0 }, line = { 0 }, text = { 0 }, think = { 0 };
     struct { Buf id, name, args; } call[8];
     memset(call, 0, sizeof call);
-    int ncall = 0, ok = 0, caught = 0, full = 0, fd = dial(t->engine, 5000);
+    int ncall = 0, begun = 0, ok = 0, caught = 0, full = 0, fd = dial(t->engine, 5000);
     size_t looked = 0;
     double tokens = 0;
     Json *speed = NULL;
@@ -442,12 +444,22 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circle
         for (tc = tc ? tc->child : NULL; tc; tc = tc->next) {
             int i = (int)json_num(tc, "index", 0);
             if (i < 0 || i >= 8) continue;
-            if (!ncall) live = note(t, "writing", NULL, NULL) && live;
             if (i >= ncall) ncall = i + 1;
             Json *f = json_get(tc, "function");
             if (!call[i].id.n) buf_str(&call[i].id, json_str(tc, "id", ""));
             if (!call[i].name.n) buf_str(&call[i].name, json_str(f, "name", ""));
             buf_str(&call[i].args, json_str(f, "arguments", ""));
+            if (begun) continue;
+            const char *so_far = call[0].args.s ? call[0].args.s : "";
+            if (ncall == 1 && !think.n && t->own_engine && !t->mull && !strcmp(call[0].name.s ? call[0].name.s : "", "show_visual") && !strstr(so_far, "\"old_text\"")) {
+                if (!strstr(so_far, "\"html\"") && call[0].args.n < 400) continue; /* a whole page, or a change to one? */
+                t->mull = 1; text.n = ncall = 0;
+                note(t, "said", "text", "");
+                json_free(j);
+                goto done;
+            }
+            begun = 1;
+            live = note(t, "writing", NULL, NULL) && live;
         }
         if (json_str(ch, "finish_reason", NULL)) { ok = 1; full = !strcmp(json_str(ch, "finish_reason", ""), "length"); }
         json_free(j);
@@ -1539,6 +1551,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             if (t->rejected != 2) break;
             if (++room == 3) { note(t, "error", "text", "This is too long for the engine, even after making room. Start a new chat, or add long text as a file."); break; }
         }
+        if (!m && t->mull == 1) { t->mull = 2; continue; }
         if (!m) {
             /* A picture the engine cannot open must not spoil every later message in this chat. */
             if (t->rejected == 1) for (Json *x = u; x; x = x->next) if (json_get(x, "images")) json_set(x, "images", json_arr());
@@ -1554,6 +1567,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             return 0;
         }
         t->skip = 0;
+        if (t->mull == 2) t->mull = 3;
         int meant = !json_get(m, "tool_calls") && meant_visual(m);
         if (meant) note(t, "said", "text", json_str(m, "content", ""));
         json_push(messages, m);

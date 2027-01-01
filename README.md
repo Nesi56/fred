@@ -333,6 +333,10 @@ Your browser tries each one before you see it, out of sight: every control from 
 other, and every button once. If something breaks, Fred is told what, and makes it again, twice
 at most. That finds mistakes in the script, not in the physics.
 
+He thinks for a moment before he makes one, also when he is set to answer right away. Without
+that he got the bending of a beam wrong in six tries out of six. With it the formula was right
+in six out of six, but in three of those he mixed up units or drew it the wrong way round.
+
 It looks like the rest of Fred, light or dark. Change the theme and it changes too, and keeps
 what you had set in it. The ones he made before he knew how do the same.
 

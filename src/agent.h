@@ -30,6 +30,7 @@ typedef struct Turn {
     Json *messages;        /* the chat; set by turn_run */
     int think;             /* reason first: 0 no, 1 briefly, 2 at length */
     int skip;              /* this reply only: answer without reasoning */
+    int mull;              /* a visual comes out right more often if he reasons first. He did not: 1 ask again, 2 this reply, 3 done */
     int vision;            /* the engine can see pictures; set by turn_run */
     int own_engine;        /* it is Fred's own, which takes the reasoning effort as a setting; set by turn_run */
     int rejected;          /* the engine refused the last request: 1 as invalid, 2 as too long */

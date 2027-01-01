@@ -47,11 +47,12 @@ class Engine(http.server.BaseHTTPRequestHandler):
             if full: step = step["full"]
             if isinstance(step, dict):
                 for i in range(0, len(step["think"]), 7): delta({"reasoning_content": step["think"][i:i + 7]})
-                delta({}, "stop")
-            elif isinstance(step, str):
+                step = step.get("then", "")
+            if isinstance(step, str):
                 for i in range(0, len(step), 7): delta({"content": step[i:i + 7]})
                 delta({}, "length" if full else "stop")
             else:
+                if isinstance(step[0], str): delta({"content": step[0]}); step = step[1:] # said before the call
                 for i, (name, args) in enumerate(step):
                     a = json.dumps(args) if not isinstance(args, str) else args
                     delta({"tool_calls": [{"index": i, "id": f"c{i}", "type": "function", "function": {"name": name, "arguments": ""}}]})
@@ -858,6 +859,27 @@ class TestVision(Server):
                 ev = self.send("write it")
                 self.assertEqual([t for t, d in ev if t in ("tool", "said")], [])
 
+    def test_he_thinks_first_when_he_is_about_to_show_something(self):
+        """Told to answer right away, the real model got the bending of a beam wrong every time, and right once it thought first."""
+        def go(script, **kw):
+            Engine.seen, Engine.script = [], script
+            ev = self.send("show me", **kw)
+            return ev, [(r["reasoning_effort"], r["thinking_budget"]) for r in Engine.seen] if Engine.own else Engine.seen
+        one = ["Here it is.", ("show_visual", {"title": "x", "html": "<script>fred.slider('a', 0, 1)</script>"})]
+        Engine.own = True
+        ev, asked = go([one, one, "Try it."])
+        self.assertEqual(asked, [("off", 1000), ("high", 600), ("off", 1000)])
+        kinds = [t for t, d in ev]
+        self.assertEqual((kinds.count("tool"), kinds.count("writing")), (1, 1))
+        self.assertEqual([d["text"] for t, d in ev if t in ("text", "said")][:3], ["Here it is.", "", "Here it is."]) # the first is taken back
+        chat = self.req("GET", "/api/chat", id=dict(ev)["chat"]["id"])[1]["messages"]
+        self.assertEqual([(m["role"], m["content"][:11]) for m in chat[1:]], [("assistant", "Here it is."), ("tool", "It is in th"), ("assistant", "Try it.")])
+        self.assertEqual(go([one, one, "Try it."], think="short")[1], [("low", 1000), ("high", 600), ("low", 1000)]) # he may, and did not
+        self.assertEqual(go([{"think": "Down is +y.", "then": one}, "Try it."], think="short")[1], [("low", 1000)] * 2) # he did
+        self.assertEqual(go([[("list_files", {})], "Nothing."])[1], [("off", 1000)] * 2) # and this needs none
+        Engine.own = False
+        self.assertEqual(len(go([one, "Try it."])[1]), 2) # another engine would have to read everything again
+
     def test_a_visual_is_tried_before_it_is_shown(self):
         """Nothing here can run a page but the browser, so that says whether it works."""
         bad, good = "<script>fred.number('a', 'N', () => b)</script>", "<script>fred.number('a', 'N', () => 1)</script>"
@@ -896,6 +918,11 @@ class TestVision(Server):
         self.assertIn("  const a = 6;\n  f(a + 2); g(a + 1);", pages[0])
         self.assertIn("Error: old_text is not in that page.", go(change("const b = 7;", ""), chat=chat)[2])
         self.assertNotIn("g(a", go(change(" g(a + 1);", ""), chat=chat)[1][0]) # taken out
+        Engine.own = True                                      # he thinks before a page, but not before this
+        go(change("const a = 6;", "const a = 7;"), chat=chat)
+        self.assertEqual([r["reasoning_effort"] for r in Engine.seen], ["off", "off"])
+        self.assertEqual(self.req("POST", "/api/tried", {"id": "0" * 32, "wrong": "x"})[0], 200)
+
     def test_a_visual_has_the_parts_he_is_told_about(self):
         body = self.made("<script>fred.slider('Mass', 1, 50, 10, 'kg')</script>")[1]
         told = next(t["function"]["description"] for t in Engine.seen[-1]["tools"] if t["function"]["name"] == "show_visual")
