@@ -329,6 +329,10 @@ together from ready-made sliders, buttons, graphs and drawings, so he only has t
 idea itself. The chat gives it a box you can drag taller by the bottom edge. They are kept in
 the project's `visuals` folder, so opening the chat again brings them back.
 
+Your browser tries each one before you see it, out of sight: every control from one end to the
+other, and every button once. If something breaks, Fred is told what, and makes it again, twice
+at most. That finds mistakes in the script, not in the physics.
+
 It looks like the rest of Fred, light or dark. Change the theme and it changes too, and keeps
 what you had set in it. The ones he made before he knew how do the same.
 

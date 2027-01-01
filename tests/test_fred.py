@@ -96,15 +96,16 @@ class Server(unittest.TestCase):
         c.request(method, url, body, {"X-Fred": "1"} if headers is None else headers)
         r = c.getresponse(); b = r.read(); c.close()
         return (r.status, b, r) if raw else (r.status, json.loads(b) if r.getheader("Content-Type") == "application/json" else b)
-    def send(self, text, allow=None, stop_after=None, **kw):
+    def send(self, text, allow=None, stop_after=None, wrong=(), **kw):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         c.request("POST", "/api/send", json.dumps({"text": text, "project": "Home", **kw}), {"X-Fred": "1"})
-        r, out = c.getresponse(), []
+        r, out, wrong = c.getresponse(), [], list(wrong)
         if r.status != 200: b = r.read(); c.close(); return r.status, json.loads(b)
         for line in r:
             if not line.startswith(b"data: "): continue
             e = json.loads(line[6:]); out.append((e["type"], e["data"]))
             if e["type"] == "approve": self.assertEqual(self.req("POST", "/api/approve", {"id": e["data"]["id"], "allow": bool(allow)})[0], 200)
+            if e["type"] == "try": self.req("POST", "/api/tried", {"id": e["data"]["id"], "wrong": wrong.pop(0) if wrong else ""}) # as the page does, when it has tried it
             if stop_after and len(out) == stop_after: self.req("POST", "/api/stop", {})
         c.close()
         return out
@@ -829,6 +830,28 @@ class TestVision(Server):
         bare = self.made("<p>just this</p>")[1]
         self.assertTrue(bare.startswith("<!DOCTYPE html>"))
         self.assertLess(bare.index("--ink"), bare.index("just this"))
+
+    def test_a_visual_is_tried_before_it_is_shown(self):
+        """Nothing here can run a page but the browser, so that says whether it works."""
+        bad, good = "<script>fred.number('a', 'N', () => b)</script>", "<script>fred.number('a', 'N', () => 1)</script>"
+        def go(says, script):
+            Engine.seen = []; Engine.script = script
+            ev = self.send("show me", wrong=says)
+            told = [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"]
+            return [d["path"] for t, d in ev if t == "try"], [v for t, d in ev if t == "result" for v in d.get("visuals", [])], told
+        one, two = [("show_visual", {"title": "x", "html": bad})], [("show_visual", {"title": "x", "html": good})]
+        tried, shown, told = go(["ReferenceError: b is not defined.", ""], [one, two, "Done."])
+        self.assertEqual(shown, tried[1:])
+        self.assertIn("ReferenceError: b is not defined. The user has not seen it.", told[0])
+        self.assertFalse((self.home / tried[0]).exists())      # only what is shown is kept
+        self.assertIn("It is in the chat now", told[1])
+        tried, shown, told = go(["No."] * 3, [one, two, [("show_visual", {"title": "y", "html": bad})], "Done."])
+        self.assertEqual((len(tried), len(shown)), (2, 1))     # the third time it is shown as it is, and the chat says what is wrong
+        change = lambda old, new: [("show_visual", {"title": "x", "old_text": old, "new_text": new})]
+        tried, shown, told = go(["No.", "No.", ""], [one, change("=> b)", "=> c)"), change("=> c)", "=> 1)"), "Done."])
+        self.assertEqual((len(tried), shown), (3, tried[2:]))  # a change is soon made, so he gets more of those
+        self.assertIn(good, (self.home / shown[0]).read_text())
+        self.assertEqual(len(go(["No."] * 9, [one, *[change(f"'{a}'", f"'{b}'") for a, b in ("ac", "cd", "de")], "Done."])[0]), 3)
 
     def test_a_visual_is_changed_without_writing_it_again(self):
         change = lambda old, new: [("show_visual", {"title": "x", "old_text": old, "new_text": new})]

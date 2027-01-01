@@ -23,6 +23,7 @@ typedef struct Turn {
     Json *own;             /* results that expert has written in this turn; set by turn_run */
     int writes;            /* files written or edited in this turn; set by turn_run */
     char *page;            /* the last page he made in this turn, for when he changes a part of it; the caller frees it */
+    int flaws;             /* how often one did not work when it was tried: a whole page counts twice, a change once */
     long long since;       /* when it last finished: results that have not changed after that are its own, too */
     const char *extra;     /* goes with the message for the model to read, or NULL */
     const Json *files;     /* files the user put on this message: read whether or not it names them */
@@ -43,6 +44,9 @@ typedef struct Turn {
     int (*event)(void *user, const char *type, const Json *data);
     /* Blocks until the person answers: 1 allow, 0 refuse. */
     int (*approve)(void *user, const char *tool, const Json *args, const char *preview);
+    /* Has the browser try a page, out of sight: nothing else here could run one. Returns what is
+     * wrong with it, or NULL: nothing is, or nobody is looking. */
+    char *(*try)(void *user, const char *path);
 } Turn;
 
 /* Runs one user message to completion, appending to messages. pictures is

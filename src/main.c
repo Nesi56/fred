@@ -400,6 +400,7 @@ typedef struct Run {
     Json *tool;
     char ask_id[33];              /* a question for the user is open */
     int ask_answer;               /* 0 waiting, 1 allow, 2 refuse */
+    char try_id[33], *tried;      /* a browser is to try a page, and what it says is wrong, "" if nothing is */
     struct Run *next;
 } Run;
 static Run *runs;                 /* oldest first */
@@ -410,7 +411,7 @@ static pthread_attr_t thread_attr;
 #define KEEP_RUNS 4               /* finished ones, for a browser that is just catching up */
 #define SHARE_BELOW 50000         /* tokens; a longer chat keeps the engine, because reading it again takes long */
 
-static void run_free(Run *r) { free(r->title); free(r->root); free(r->before); free(r->project); free(r->expert); buf_free(&r->log); json_free(r->in); json_free(r->chat); json_free(r->tool); free(r); }
+static void run_free(Run *r) { free(r->title); free(r->root); free(r->before); free(r->project); free(r->expert); free(r->tried); buf_free(&r->log); json_free(r->in); json_free(r->chat); json_free(r->tool); free(r); }
 static Run *run_of_chat(const char *chat) { for (Run *r = runs; r; r = r->next) if (!r->done && !strcmp(r->chat_id, chat)) return r; return NULL; }
 /* Starts a task's place in the list, or NULL if this chat has one already. */
 static Run *run_new(const char *chat) {
@@ -544,6 +545,29 @@ static int on_approve(void *user, const char *tool, const Json *args, const char
     return allow;
 }
 
+static char *on_try(void *user, const char *path) {
+    Run *r = user;
+    Json *o = json_obj();
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_sec += 12;
+    pthread_mutex_lock(&run_lock);
+    if (r->readers) {
+        random_hex(r->try_id, 16);
+        json_set_str(o, "id", r->try_id);
+        json_set_str(o, "path", path);
+        run_log(r, "try", o);
+        while (!r->tried && !r->stop && !pthread_cond_timedwait(&run_cond, &run_lock, &ts)) { }
+        r->try_id[0] = 0;
+    }
+    char *wrong = r->tried;
+    r->tried = NULL;
+    pthread_mutex_unlock(&run_lock);
+    json_free(o);
+    if (wrong && !*wrong) { free(wrong); wrong = NULL; }
+    return wrong;
+}
+
 /* ---- experts at work (experts.h) ---- */
 static Run *run_begin(Json *in, int *code, Buf *why);
 static void run_leave(Run *r) { pthread_mutex_lock(&run_lock); r->readers--; pthread_mutex_unlock(&run_lock); }
@@ -617,7 +641,7 @@ static void *run_thread(void *arg) {
     json_free(lines);
     Before *files = expert ? expert_before(r->root, r->expert) : NULL;
     Turn t = { .engine = &cfg.engine, .root = r->root, .data = cfg.data, .project = r->project, .chat_id = r->chat_id, .code = !r->quick, .online = json_true(r->in, "online"), .expert = expert, .since = since, .extra = json_true(r->in, "guide") ? set_guide_start : NULL, .files = json_get(r->in, "files"), .think = think, .auto_edit = json_true(r->in, "auto_edit"),
-               .stop = &r->stop, .user = r, .step = on_step, .event = on_event, .approve = on_approve };
+               .stop = &r->stop, .user = r, .step = on_step, .event = on_event, .approve = on_approve, .try = on_try };
     int ok = turn_run(&t, json_get(r->chat, "messages"), json_str(r->in, "text", ""), json_get(r->in, "pictures"));
     free(t.page);
     if (expert && !json_get(r->chat, "was")) json_set(r->chat, "was", json_obj()); /* what it changed in all of this chat */
@@ -784,6 +808,16 @@ static void handle_stop(Req *r) { /* one task, or all if none is named */
     pthread_mutex_unlock(&run_lock);
     json_free(in);
     done(r->fd);
+}
+static void handle_tried(Req *r) { /* what a browser says of a page it was to try */
+    Json *in = json_parse(r->body);
+    const char *id = json_str(in, "id", "");
+    pthread_mutex_lock(&run_lock);
+    for (Run *x = runs; x; x = x->next) if (*id && !strcmp(x->try_id, id) && !x->tried) x->tried = xstrdup(json_str(in, "wrong", ""));
+    pthread_cond_broadcast(&run_cond);
+    pthread_mutex_unlock(&run_lock);
+    done(r->fd);
+    json_free(in);
 }
 static void handle_approve(Req *r) {
     Json *in = json_parse(r->body);
@@ -1257,6 +1291,7 @@ static void route(Req *r) {
     else if (get && !strcmp(p, "/api/run")) handle_run(r);
     else if (post && !strcmp(p, "/api/stop")) handle_stop(r);
     else if (post && !strcmp(p, "/api/approve")) handle_approve(r);
+    else if (post && !strcmp(p, "/api/tried")) handle_tried(r);
     else if (post && !strcmp(p, "/api/speak")) handle_speak(r);
     else fail(r->fd, 404, "Not found.");
 }

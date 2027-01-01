@@ -746,8 +746,16 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     buf_fmt(&name, "visuals/made-%llx-%u.html", (unsigned long long)time(NULL), seq++);
     char *full = project_path(t->root, name.s, 1);
     int ok = full && file_write(full, page.s, page.n);
+    char *wrong = ok && t->try && t->flaws < 4 ? t->try(t->user, name.s) : NULL; /* after that it is shown as it is */
+    if (wrong) remove(full);
     free(full); buf_free(&page);
     if (!ok) { buf_str(out, "Error: the page could not be saved in the project."); buf_free(&name); return; }
+    if (wrong) {
+        t->flaws += part ? 1 : 2;
+        buf_fmt(out, "Error: it was tried in the browser first, and does not work yet: %s The user has not seen it. Call show_visual again with old_text, the line that is wrong exactly as you wrote it, and new_text, what goes in its place: that line alone. Give the whole page, in html, only if most of it is wrong.", wrong);
+        free(wrong); buf_free(&name);
+        return;
+    }
 
     Json *l = json_arr(), *titles = json_arr();
     json_push(l, json_new_str(name.s));

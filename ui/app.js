@@ -339,7 +339,34 @@ addEventListener("message", e => {
   if (!frame) return;
   if (e.data.look) frame.dataset.look = e.data.look === "dark" ? "dark" : "light";
   if (!frame.parentNode.dataset.own) frame.parentNode.style.height = Math.min(Math.max(+e.data.px + 4, 80), 900) + "px";
+  const fig = frame.closest(".visual");
+  if (!e.data.fault || fig.querySelector(".fault")) return;
+  const p = el("p", "note fault", `There is a mistake in this one, so it may not work: ${String(e.data.fault).slice(0, 200)} `), fix = el("button", "link", "Ask Fred to fix it");
+  fix.type = "button";
+  fix.onclick = async () => { const wrong = await whatIsWrong(e.data, frame.src); if (!busy && !run) send(`“${frame.title}” does not work. The browser says: ${wrong} Find the mistake and make it again.`); };
+  p.append(fix); fig.append(p);
 });
+/* With the line it is in, which he can find again. A page cannot read its own text, but this one can. */
+async function whatIsWrong({ fault, line }, src) {
+  const text = line ? await api(src).then(r => r.text()).catch(() => "") : "", at = text.split("\n")[line - 1]?.trim();
+  return `${String(fault).slice(0, 400)}${at ? ` In this line: ${at.slice(0, 200)}` : ""}`.replace(/[^.]$/, "$&.");
+}
+/* A page he made is tried before it is shown, out of sight, and what is wrong goes back to him. */
+async function tryPage({ id, path }, project) {
+  const frame = el("iframe", "trying");
+  frame.sandbox = "allow-scripts"; frame.ariaHidden = "true"; frame.tabIndex = -1;
+  const said = new Promise(tell => {
+    const hear = e => { if (e.source === frame.contentWindow && e.data?.fred === "tried") end(e.data); };
+    const end = d => { removeEventListener("message", hear); tell(d); };
+    addEventListener("message", hear); setTimeout(end, 10000, {});
+  });
+  frame.src = "/api/visual?" + q({ project, path, look: isDark() ? "dark" : "light", try: 1 });
+  document.body.append(frame);
+  const d = await said;
+  const wrong = d.fault ? await whatIsWrong(d, frame.src) : "";
+  frame.remove();
+  post("/api/tried", { id, wrong }).catch(() => { });
+}
 function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p)) add(shot(p, undefined, true)); add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
 function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; room.used = 0; showContext(); }
 function compacted(text) { const d = el("details"); d.append(el("summary", "", "Fred summed up everything above to make room"), el("pre", "", text)); return d; }
@@ -427,6 +454,7 @@ async function watch(response, mine, sent) {
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
     approve(d) { ask?.remove(); ask = askBox(d, live); loadChats(); },
     answered() { ask?.remove(); ask = null; loadChats(); },
+    try(d) { show("Trying it out…"); if (live) tryPage(d, project); },
     result(d) {
       toolResult(tool, d.result);
       for (const path of d.pictures || []) add(shot(path, project)); /* show_picture: in the chat, not as an address */
