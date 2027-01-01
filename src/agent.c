@@ -392,6 +392,12 @@ static size_t circle(const char *s, size_t n, size_t least, size_t *piece) {
     return n;
 }
 
+static int uses_parts(const char *s) { /* of a visual: they work nowhere else */
+    static const char *const PARTS[] = { "fred.slider(", "fred.number(", "fred.graph(", "fred.drawing(", "fred.button(" };
+    for (int i = 0; i < 5; i++) if (strstr(s, PARTS[i])) return 1;
+    return 0;
+}
+
 /* One reply from the engine. Returns the assistant message, or NULL. circles: how often it was caught in this turn. */
 static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circles, const Task *task) {
     Buf req = { 0 }, line = { 0 }, text = { 0 }, think = { 0 };
@@ -399,6 +405,7 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circle
     memset(call, 0, sizeof call);
     int ncall = 0, begun = 0, ok = 0, caught = 0, full = 0, fd = dial(t->engine, 5000);
     size_t looked = 0;
+    int muse = tools && !task && t->own_engine && !t->mull; /* when he begins a visual without having thought, he is asked again */
     double tokens = 0;
     Json *speed = NULL;
     t->rejected = 0;
@@ -440,6 +447,7 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circle
         int live = 1;
         if (*h) { buf_str(&think, h); if (!task) live = note(t, "thinking", "text", h); }
         if (*c) { buf_str(&text, c); live = note(t, task ? task->event : "text", "text", c) && live; }
+        int again = *c && !ncall && uses_parts(text.s + (text.n > strlen(c) + 13 ? text.n - strlen(c) - 13 : 0)); /* in his answer, where it does not belong */
         Json *tc = json_get(de, "tool_calls");
         for (tc = tc ? tc->child : NULL; tc; tc = tc->next) {
             int i = (int)json_num(tc, "index", 0);
@@ -451,15 +459,19 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circle
             buf_str(&call[i].args, json_str(f, "arguments", ""));
             if (begun) continue;
             const char *so_far = call[0].args.s ? call[0].args.s : "";
-            if (ncall == 1 && !think.n && t->own_engine && !t->mull && !strcmp(call[0].name.s ? call[0].name.s : "", "show_visual") && !strstr(so_far, "\"old_text\"")) {
+            if (muse && ncall == 1 && !think.n && !strcmp(call[0].name.s ? call[0].name.s : "", "show_visual") && !strstr(so_far, "\"old_text\"")) {
                 if (!strstr(so_far, "\"html\"") && call[0].args.n < 400) continue; /* a whole page, or a change to one? */
-                t->mull = 1; text.n = ncall = 0;
-                note(t, "said", "text", "");
-                json_free(j);
-                goto done;
+                again = 1;
+                break;
             }
             begun = 1;
             live = note(t, "writing", NULL, NULL) && live;
+        }
+        if (again && muse && !think.n) {
+            t->mull = 1; text.n = ncall = 0;
+            note(t, "said", "text", "");
+            json_free(j);
+            goto done;
         }
         if (json_str(ch, "finish_reason", NULL)) { ok = 1; full = !strcmp(json_str(ch, "finish_reason", ""), "length"); }
         json_free(j);
@@ -1388,11 +1400,8 @@ static Json *page_in(const char *s, const char *end, const char *title, int bare
     char *in = xstrndup(s, (size_t)(end - s));
     Json *a = json_parse(in);
     if (!a) {
-        static const char *const PARTS[] = { "fred.slider(", "fred.number(", "fred.graph(", "fred.drawing(", "fred.button(" };
-        int ours = bare;
-        for (int i = 0; i < 5; i++) ours |= strstr(in, PARTS[i]) != NULL;
         a = json_obj();
-        if (ours) json_set_str(a, "html", in);
+        if (bare || uses_parts(in)) json_set_str(a, "html", in);
         if (title) { char *is = xstrndup(title, strcspn(title, "\"")); json_set_str(a, "title", is); free(is); }
     }
     free(in);

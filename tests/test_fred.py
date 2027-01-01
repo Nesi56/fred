@@ -877,6 +877,10 @@ class TestVision(Server):
         self.assertEqual(go([one, one, "Try it."], think="short")[1], [("low", 1000), ("high", 600), ("low", 1000)]) # he may, and did not
         self.assertEqual(go([{"think": "Down is +y.", "then": one}, "Try it."], think="short")[1], [("low", 1000)] * 2) # he did
         self.assertEqual(go([[("list_files", {})], "Nothing."])[1], [("off", 1000)] * 2) # and this needs none
+        ev, asked = go(["Look:\n```html\n<script>\nconst a = fred.slider('a', 0, 1);\n</script>\n```", one, "Try it."]) # he began it in his answer
+        self.assertEqual(asked, [("off", 1000), ("high", 600), ("off", 1000)])
+        chat = self.req("GET", "/api/chat", id=dict(ev)["chat"]["id"])[1]["messages"]
+        self.assertEqual([m["content"][:11] for m in chat[1:]], ["Here it is.", "It is in th", "Try it."]) # and that is taken back
         Engine.own = False
         self.assertEqual(len(go([one, "Try it."])[1]), 2) # another engine would have to read everything again
 
