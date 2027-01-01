@@ -33,17 +33,27 @@ aside label { display: block; margin-bottom: 4px; font-weight: 600; }
 h2 { font-size: 14px; margin: 0; flex: 1; }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .row select { flex: 1; min-width: 0; }
+#files-title { flex: 1 0 100%; }
 aside ul { list-style: none; margin: 8px -6px 0; padding: 0; overflow: auto; flex: 1; }
 aside li { display: flex; align-items: center; }
 aside li > button:first-child { flex: 1; min-width: 0; text-align: left; border: 0; background: none; box-shadow: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 6px; }
 aside li > button:first-child:hover { background: var(--soft); }
 aside li > button[aria-current], aside li > button[aria-current]:hover { background: var(--ink); color: var(--paper); }
 aside li.none { color: var(--mute); padding: 4px 6px; }
+aside li.part { font-weight: 600; padding: 10px 6px 4px; }
+aside li.folder { display: block; }
+aside li.folder details { margin: 0; }
+aside li.folder ul { margin: 0; padding: 0 0 0 14px; overflow: visible; }
+aside li.folder summary { padding: 5px 6px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+aside li.folder summary:hover { background: var(--soft); }
+aside li.folder summary small { color: var(--mute); margin-left: 8px; }
+.of { flex: none; max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mute); font-size: 12px; padding-left: 6px; }
 .x { border: 0; background: none; padding: 5px 8px; color: var(--mute); }
 .x:hover { color: var(--ink); background: var(--soft); }
 button, select, textarea, input[type=search], input[type=number], input[type=text], input[type=password] { font: inherit; color: inherit; background: var(--paper); border: 1.5px solid var(--line); border-radius: 6px; }
-button { padding: 4px 10px; cursor: pointer; font-size: 14px; }
-button:hover { background: var(--soft); }
+a.button { color: inherit; text-decoration: none; background: var(--paper); border: 1.5px solid var(--line); border-radius: 6px; }
+button, a.button { padding: 4px 10px; cursor: pointer; font-size: 14px; }
+button:hover, a.button:hover { background: var(--soft); }
 button:active, button.main { background: var(--ink); color: var(--paper); }
 button.inked { background: var(--ink); color: var(--paper); }
 button.main { padding: 6px 18px; font-weight: 600; }
@@ -130,6 +140,10 @@ textarea { width: 100%; resize: vertical; padding: 8px 10px; min-height: 58px; m
 .shot { display: block; max-width: min(100%, 300px); max-height: 210px; border: 1px solid var(--mute); border-radius: 4px; margin: 0 auto 12px 0; }
 /* one the user put on their own message: with it, on the right */
 .shot.mine { max-width: min(100%, 420px); max-height: 300px; margin: 0 0 12px auto; }
+/* a file he made, in the chat */
+.made { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; padding: 8px 8px 8px 12px; margin: 0 0 12px; border: 1.5px solid var(--line); border-radius: 6px; font-size: calc(var(--chat) * .9); }
+.made span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 10px; }
+.made :is(button, a) { flex: none; }
 .space { flex: 1; }
 .check { font-size: 14px; display: flex; align-items: center; gap: 5px; }
 .check input { accent-color: var(--ink); }

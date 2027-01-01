@@ -20,7 +20,7 @@
   <button type="button" id="settings-open">Settings</button>
 </header>
 <aside id="side">
-  <section>
+  <section class="code-only">
     <label for="project">Project</label>
     <div class="row"><select id="project"></select><button id="new-project">New</button><button id="hub-open">GitHub</button></div>
     <button type="button" id="arch-open"><span>Architecture</span><span id="arch-count"></span></button>
@@ -30,7 +30,7 @@
     </div>
   </section>
   <section class="grow">
-    <div class="row head"><h2>Files</h2><button id="add-files">Add files</button><button id="add-folder">Add folder</button></div>
+    <div class="row head"><h2 id="files-title">Files in this chat</h2><button id="add-files">Add files</button><button id="add-folder">Add folder</button></div>
     <ul id="files"></ul>
     <input type="file" id="pick-files" multiple hidden>
     <input type="file" id="pick-folder" webkitdirectory hidden>
@@ -47,7 +47,7 @@
     <div id="hello">
       <canvas id="face" width="96" height="96" role="img" aria-label="Fred's face"></canvas>
       <h1>Hello, I am Fred.</h1>
-      <p>Ask me something, or add files on the left and ask about them. Switch to Code and I can edit and run things in the project folder. I ask first.</p>
+      <p>Ask me something, or put files on your message and ask about them. What you give me or ask me to make stays in that chat. Switch to Code to work on a project: there I can edit files and run things, and I ask first.</p>
       <button id="say-hello">Hear my voice</button>
     </div>
   </div>
@@ -220,7 +220,7 @@
     <div id="import-found" hidden>
       <div class="row"><input type="search" id="import-find" placeholder="Find in these chats" aria-label="Find in these chats"><label class="check"><input type="checkbox" id="import-all"> Select all shown</label></div>
       <ul id="import-list"></ul>
-      <div class="row"><label class="check">Add to project <select id="import-project"></select></label><span class="space"></span><button type="button" class="main" id="import-go">Import</button></div>
+      <div class="row"><span class="space"></span><button type="button" class="main" id="import-go">Import</button></div>
     </div>
   </div>
 </dialog>
@@ -251,7 +251,7 @@
   </form>
 </dialog>
 <dialog id="viewer">
-  <div class="bar"><strong></strong><span class="space"></span><button type="button" id="viewer-edit">Edit</button><button type="button" id="viewer-save" hidden>Save</button><button type="button" class="close">Close</button></div>
+  <div class="bar"><strong></strong><span class="space"></span><button type="button" id="viewer-edit">Edit</button><button type="button" id="viewer-save" hidden>Save</button><a id="viewer-copy" class="button">Save a copy</a><button type="button" class="close">Close</button></div>
   <pre tabindex="0"></pre><textarea id="viewer-text" aria-label="Text of the file" spellcheck="false" hidden></textarea><img alt="" hidden>
 </dialog>
 <dialog id="reject" aria-labelledby="reject-title">

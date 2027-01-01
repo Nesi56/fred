@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const log = $("log"), hello = $("hello");
-let chat = "", busy = false, files = [];
+let chat = "", busy = false;
 const LEAST = 8192; /* the shortest context, in tokens */
 
 async function api(path, opt = {}) {
@@ -223,20 +223,39 @@ $("context-exact").onblur = showContext;
 $("context-exact").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); setContext(+$("context-exact").value); $("context-exact").blur(); } };
 $("context-open").onclick = () => openSettings("set-context"); /* the size is only changed in Settings */
 
+/* ---- where files are: every chat has its own, and only Code mode has projects ---- */
+let home = "", files = []; /* the project the open chat works on, once it has one, and the files of the project that is chosen */
+const coding = () => document.body.classList.contains("coding");
+function setMode(m) {
+  for (const r of document.getElementsByName("mode")) r.checked = r.value === m;
+  document.body.classList.toggle("coding", m === "code");
+  loadFiles();
+}
+/* A chat to put files into before anything is said in it. Its first message gives it a better name. */
+const makeChat = async title => (await (await post("/api/chats", { title, mode: coding() ? "code" : "chat", project: $("project").value })).json()).id;
+/* Puts something into a chat under its own name, or one beside it if that is taken. Once is enough, also when sending failed. */
+async function putInto(id, f) {
+  if (f.home !== id) { f.path = (await (await api("/api/file?" + q({ chat: id, path: f.path, new: 1 }), { method: "PUT", body: f.blob })).json()).path; f.home = id; }
+  return f.path;
+}
+const fileName = (name, other) => (name || other).replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^[-.]+/, "").slice(-60) || other;
+const copyLink = (path, place, text = "Save a copy") => { const a = el("a", "button", text); a.href = "/api/file?" + q({ ...place, path, save: 1 }); a.download = path.split("/").pop(); return a; };
+
 /* ---- conversation ---- */
 function add(node) { hello.hidden = true; const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; log.append(node); if (low) log.scrollTop = log.scrollHeight; return node; }
 function follow(fn) { const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; fn(); if (low) log.scrollTop = log.scrollHeight; }
 const problem = t => add(el("div", "bad-note", t));
 const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 function toolTitle(name, a) {
-  return { list_files: `Looked in ${/^[.\/]*$/.test(a.folder || "") ? "the project" : a.folder}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${a.path || "a file"}${a.start > 1 ? ` from line ${a.start}` : ""}`,
+  const other = chats.find(c => c.id === a.id);
+  return { list_files: `Looked ${/^[.\/]*$/.test(a.folder || "") ? coding() ? "at the files of the project" : "at the files in this chat" : `in ${a.folder}`}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${a.path || "a file"}${a.start > 1 ? ` from line ${a.start}` : ""}`,
     write_file: `${a.append ? "Add to" : "Write"} ${a.path || "a file"}`, edit_file: `Edit ${a.path || "a file"}`, run_command: `Run ${a.command || "a command"}`, web_search: `Searched the web for “${a.query}”`, read_page: `Read ${a.url}`,
     github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}`,
-    list_chats: a.query ? `Looked for other chats about “${a.query}”` : "Looked at the other chats in this project", read_chat: "Read another chat in this project",
+    list_chats: a.query ? `Looked for other chats about “${a.query}”` : "Looked at your other chats", read_chat: other ? `Read the chat “${other.title}”` : "Read another chat",
     show_picture: a.about ? `Showed a picture: ${a.about}` : `Showed ${a.path || "a picture"}`,
     show_visual: (a.old_text && !a.html ? "Changed it" : "Made something to try") + (a.title ? `: ${a.title}` : "") }[name] || name;
 }
-function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.dataset.tool = name; d.append(s); return add(d); }
+function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.dataset.tool = name; if (name === "show_picture") d.dataset.args = args; d.append(s); return add(d); }
 function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped|Not run)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
 
 function lines(pre, text, cls, mark) { for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", cls, `${mark} ${l}\n`)); }
@@ -257,7 +276,7 @@ function askBox(a, focus) {
 }
 
 /* ---- pictures: sized and turned upright here (small ones are enlarged, because the model
-   misreads small print), saved in the project's pictures folder ---- */
+   misreads small print), kept in the chat's pictures folder ---- */
 let pictures = [], vision = false;
 const MAX_PICTURES = 4;
 function showPictures() {
@@ -278,14 +297,14 @@ async function addPictures(list) {
       c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k));
       const type = f.type === "image/jpeg" ? "image/jpeg" : "image/png";
       g.imageSmoothingQuality = "high"; g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height);
-      const blob = await new Promise(r => c.toBlob(r, type, 0.92)), base = (f.name || "picture").replace(/\.[^.]*$/, "").replace(/[^\w-]+/g, "-").slice(0, 40) || "picture";
-      pictures.push({ blob, url: URL.createObjectURL(blob), name: f.name || "picture", path: `pictures/${base}-${Date.now().toString(36)}${pictures.length}.${type === "image/jpeg" ? "jpg" : "png"}` });
+      const blob = await new Promise(r => c.toBlob(r, type, 0.92)), base = fileName((f.name || "").replace(/\.[^.]*$/, ""), "picture");
+      pictures.push({ blob, url: URL.createObjectURL(blob), name: f.name || "picture", path: `pictures/${base}.${type === "image/jpeg" ? "jpg" : "png"}` });
     } catch { problem(`${f.name || "That picture"} could not be opened. Try a PNG or JPEG.`); }
   }
   showPictures();
 }
-/* ---- files put on the message: a PDF, a document, anything he can read. They go into the
-   project like any other file, and he is told to read them whether or not the message names one ---- */
+/* ---- files put on the message: a PDF, a document, anything he can read. They are kept with
+   the chat, and he is told to read them whether or not the message names one ---- */
 let attached = [];
 const MAX_ATTACHED = 5, BIGGEST = 48 << 20;
 function showAttached() {
@@ -306,28 +325,32 @@ async function addToMessage(list) {
 }
 function addAttached(list) {
   for (const f of list) {
-    if (attached.length >= MAX_ATTACHED) { problem(`Fred can take ${MAX_ATTACHED} files on one message. Add the rest to the project on the left.`); break; }
-    if (f.size > BIGGEST) { problem(`${f.name} is too big to put on a message. Add it to the project on the left instead.`); continue; }
-    const base = (f.name || "file").replace(/[^\w.-]+/g, "-").replace(/^[-.]+/, "").slice(-60) || "file";
-    attached.push({ blob: f, name: f.name || "file", path: `sent/${Date.now().toString(36)}${attached.length}-${base}` });
+    if (attached.length >= MAX_ATTACHED) { problem(`Fred can take ${MAX_ATTACHED} files on one message. Add the rest on the left.`); break; }
+    if (f.size > BIGGEST) { problem(`${f.name} is too big to put on a message. Add it on the left instead.`); continue; }
+    attached.push({ blob: f, name: f.name || "file", path: `sent/${fileName(f.name, "file")}` });
   }
   showAttached();
 }
-/* mine: one the user put on their own message, which sits with it on the right. Without it,
- * one Fred showed, which belongs with his answer on the left and is smaller. */
-function shot(path, project = $("project").value, mine = false) {
+/* mine: one the user put on their own message, which sits with it on the right. Without it, one Fred
+ * showed, which belongs with his answer on the left and is smaller. from: the web address he had it from. */
+function shot(path, id, mine = false, from = "") {
   const img = el("img", mine ? "shot mine" : "shot"); img.alt = path;
   img.onload = () => URL.revokeObjectURL(img.src);
   img.onerror = () => { URL.revokeObjectURL(img.src); img.replaceWith(el("p", "note", `${path} is there, but the browser cannot read it as a picture.`)); };
-  /* It used to say the picture was no longer in the project whatever had gone wrong, which was
-     plain wrong when the file was there all along and something else had failed. Ask again once,
-     since a picture asked for while Fred is busy can be left waiting, then say what really happened. */
+  /* Ask again once, since a picture asked for while Fred is busy can be left waiting, and then
+     say what really happened: that its file is gone is only one of the things that can. */
   const show = b => follow(() => { img.src = URL.createObjectURL(b); });
-  const get = () => api("/api/file?" + q({ project, path })).then(r => r.blob());
+  const get = () => api("/api/file?" + q({ chat: id, path })).then(r => r.blob());
   get().then(show, async first => {
     try { show(await get()); } catch (e) {
-      const gone = /no such|not allowed|no such project/i.test(e.message || first.message || "");
-      img.replaceWith(el("p", "note", gone ? `${path} is no longer in the project.` : `${path} cannot be shown: ${e.message}`));
+      const gone = /no such|not allowed/i.test(e.message || first.message || ""), p = el("p", "note gone", gone ? `The file ${path} is gone. ` : `${path} cannot be shown: ${e.message}`);
+      if (gone && /^https?:/.test(from)) {
+        const b = el("button", "link", `Get it again from ${new URL(from).host}`);
+        b.type = "button";
+        b.onclick = async () => { b.disabled = true; try { await post("/api/again", { chat: id, path }); p.replaceWith(shot(path, id, mine, from)); loadFiles(); } catch (x) { p.textContent = `The file ${path} is gone, and it could not be fetched again: ${x.message}`; } };
+        p.append(b);
+      }
+      img.replaceWith(p);
     }
   });
   return img;
@@ -335,7 +358,7 @@ function shot(path, project = $("project").value, mine = false) {
 /* A working thing he made. It runs walled off: its own empty origin, no way into this page and
  * no way onto the network, so the worst it can do is misbehave in its own box. Drag the bottom
  * edge to make it bigger. */
-function visual(path, title, project = $("project").value) {
+function visual(path, title, id) {
   const fig = el("figure", "visual"), cap = el("figcaption", "", title || "A thing to try"), box = el("div", "visual-box");
   const frame = document.createElement("iframe");
   fig.dataset.path = path;
@@ -344,7 +367,7 @@ function visual(path, title, project = $("project").value) {
   frame.loading = "lazy";
   /* src, not srcdoc: a srcdoc frame is given this page's own rules, which forbid the inline
    * script every one of these is made of. Loaded as a page of its own it brings its own. */
-  frame.src = "/api/visual?" + q({ project, path, look: isDark() ? "dark" : "light" });
+  frame.src = "/api/visual?" + q({ chat: id, path, look: isDark() ? "dark" : "light" });
   frame.onload = () => { sizeFrames(frame); setTimeout(() => { frame.dataset.look ??= "light"; }, 2000); }; /* it is hidden until it says what it looks like */
   box.append(frame); fig.append(cap, box);
   box.addEventListener("pointerdown", () => { box.dataset.own = "1"; }, { once: true });
@@ -372,7 +395,7 @@ async function whatIsWrong({ fault, line }, src) {
   return `${String(fault).slice(0, 400)}${at ? ` In this line: ${at.slice(0, 200)}` : ""}`.replace(/[^.]$/, "$&.");
 }
 /* A page he made is tried before it is shown, out of sight, and what is wrong goes back to him. */
-async function tryPage({ id, path }, project) {
+async function tryPage({ id, path }, own) {
   const frame = el("iframe", "trying");
   frame.sandbox = "allow-scripts"; frame.ariaHidden = "true"; frame.tabIndex = -1;
   const said = new Promise(tell => {
@@ -380,14 +403,23 @@ async function tryPage({ id, path }, project) {
     const end = d => { removeEventListener("message", hear); tell(d); };
     addEventListener("message", hear); setTimeout(end, 10000, {});
   });
-  frame.src = "/api/visual?" + q({ project, path, look: isDark() ? "dark" : "light", try: 1 });
+  frame.src = "/api/visual?" + q({ chat: own, path, look: isDark() ? "dark" : "light", try: 1 });
   document.body.append(frame);
   const d = await said;
   const wrong = d.fault ? await whatIsWrong(d, frame.src) : "";
   frame.remove();
   post("/api/tried", { id, wrong, says: String(d.says || "").slice(0, 600) }).catch(() => { });
 }
-function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p)) add(shot(p, undefined, true)); add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
+/* A file he was asked for. It is in the chat: to look at here, or to save somewhere else. One card for each
+ * file in an answer, however often he changed it. */
+function made(path, id) {
+  const box = el("div", "made"), open = el("button", "", "Open"), asked = [...log.querySelectorAll(".msg.user")].pop();
+  for (const c of log.querySelectorAll(".made")) if (c.dataset.path === path && (!asked || asked.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING)) c.remove();
+  box.dataset.path = path; open.type = "button"; open.onclick = () => view(path, false, { chat: id });
+  box.append(el("span", "", path), open, copyLink(path, { chat: id }));
+  add(box);
+}
+function userMsg(m, id) { for (const p of m.images || []) if (!m.sources?.includes(p)) add(shot(p, id, true)); add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
 function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; room.used = 0; showContext(); }
 function compacted(text) { const d = el("details"); d.append(el("summary", "", "Fred summed up everything above to make room"), el("pre", "", text)); return d; }
 function cutNote() { return el("p", "note", "Fred began to write the same lines over and over, so the rest was left out."); }
@@ -407,7 +439,7 @@ function foldSteps() {
     let answer = -1;
     for (let i = begin + 1; i < stop; i++) if (all[i].matches(".msg:not(.user)")) answer = i;
     if (answer < 0) return; /* he is still working, or was stopped before he said anything */
-    const steps = all.slice(begin + 1, answer).filter(n => n.matches(A_STEP) || (n.matches("p.note") && !n.querySelector("button")));
+    const steps = all.slice(begin + 1, answer).filter(n => n.matches(A_STEP) || (n.matches("p.note:not(.gone)") && !n.querySelector("button")));
     if (steps.length < 2) return; /* one line folds into one line */
     const d = el("details", "steps"), s = el("summary", "", `How he got there · ${steps.length} steps`);
     steps[0].before(d);
@@ -422,7 +454,7 @@ function leave() { /* before another chat is shown */
   look++; run = ""; speaker.stop(); clearLog(); showButtons();
 }
 function arrive(id) {
-  chat = id; unread.delete(id);
+  chat = id; home = ""; unread.delete(id);
   const d = drafts.get(id); drafts.delete(id); $("text").value = d?.text || ""; pictures = d?.pictures || []; attached = d?.attached || []; showPictures(); showAttached();
   document.body.classList.remove("side"); $("menu").setAttribute("aria-expanded", false);
 }
@@ -434,14 +466,16 @@ async function openChat(id, again = 0) {
   try {
     const c = await (await api("/api/chat?" + q({ id }))).json(), calls = {};
     if (mine !== look) return;
-    if ([...$("project").options].some(o => o.value === c.project) && $("project").value !== c.project) { $("project").value = c.project; loadFiles(); }
+    home = c.project || "";
+    if ([...$("project").options].some(o => o.value === home)) $("project").value = home;
+    setMode(c.mode === "code" ? "code" : "chat"); /* the way it was left */
     if (c.source) add(el("p", "note", `Imported from ${c.source.replace(/^A/, "a")}.${c.used > 6000 && !c.messages.some(m => m.tokens) ? ` It has about ${short(c.used)} tokens. Fred reads them when you send your next message, which can take a while the first time.` : ""}`));
     room.used = c.used || 0; showContext();
     if (c.expert) { document.body.classList.add("by-expert"); add(Arch.chatNote(c.expert)); }
     const last = c.messages[c.messages.length - 1];
     for (const m of c.messages) {
       if (m.summary) add(compacted(m.summary));
-      if (m.role === "user") userMsg(m);
+      if (m.role === "user") userMsg(m, id);
       else if (m.role === "assistant") {
         if (m.thinking) add(thoughts(m.thinking));
         if (m.content) { markdown(add(el("div", "msg")), m.content); if (m.cut) add(cutNote()); else if (m.full && !m.tool_calls) add(fullNote()); }
@@ -451,8 +485,9 @@ async function openChat(id, again = 0) {
         const d = calls[m.tool_call_id];
         if (m.args) d.firstChild.textContent = toolTitle(d.dataset.tool, parse(m.args));
         toolResult(d, m.content);
-        if (m.shown) for (const path of m.images || []) add(shot(path, c.project)); /* a picture he showed is part of the chat */
-        (m.visuals || []).forEach((path, i) => add(visual(path, m.titles?.[i], c.project)));
+        if (m.shown) for (const path of m.images || []) add(shot(path, id, false, parse(m.args || d.dataset.args).path)); /* a picture he showed is part of the chat */
+        (m.visuals || []).forEach((path, i) => add(visual(path, m.titles?.[i], id)));
+        for (const path of m.made || []) made(path, id);
       }
     }
     foldSteps(); /* everything but the last answer is finished, so it is folded away at once */
@@ -468,7 +503,7 @@ async function openChat(id, again = 0) {
 
 /* Shows a task from its events until it ends or something else is shown. */
 async function watch(response, mine, sent) {
-  const project = $("project").value, wait = add(el("p", "note", "Reading…")), began = Date.now();
+  const wait = add(el("p", "note", "Reading…")), began = Date.now();
   let saying = "Reading…"; /* what it is doing now; the clock is added to it */
   const clock = ms => { const s = ms / 1000; return s < 10 ? `${s.toFixed(1)}s` : s < 60 ? `${Math.round(s)}s` : `${Math.floor(s / 60)}m ${String(Math.round(s) % 60).padStart(2, "0")}s`; };
   const tick = () => { if (!wait.hidden) wait.textContent = `${saying} · ${clock(Date.now() - began)}`; };
@@ -479,8 +514,8 @@ async function watch(response, mine, sent) {
   const instead = text => { if (!body) return; cancelAnimationFrame(frame); frame = 0; src = text; if (text) paint(); else body.remove(); closeText(); };
   const show = text => { saying = text; wait.hidden = false; log.append(wait); tick(); };
   const on = {
-    chat(d) { const fresh = !chat; chat = d.id; run = d.run; expert = d.expert; showButtons(); if (fresh) loadChats(); },
-    user(d) { if (sent) return; for (const p of d.pictures) wait.before(shot(p, project, true)); wait.before(el("div", "msg user", d.text)); log.scrollTop = log.scrollHeight; },
+    chat(d) { const fresh = !chat; chat = d.id; run = d.run; expert = d.expert; if (coding()) home ||= $("project").value; showButtons(); if (fresh) loadChats(); },
+    user(d) { if (sent) return; for (const p of d.pictures) wait.before(shot(p, chat, true)); wait.before(el("div", "msg user", d.text)); log.scrollTop = log.scrollHeight; },
     live() { live = true; if ($("speak").checked) { speaker.start(); speak = true; } },
     queued(d) { show(`Waiting for Fred to finish a step in “${d.title}”…`); loadChats(); },
     go() { show("Reading…"); loadChats(); },
@@ -498,14 +533,15 @@ async function watch(response, mine, sent) {
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
     approve(d) { ask?.remove(); ask = askBox(d, live); loadChats(); },
     answered() { ask?.remove(); ask = null; loadChats(); },
-    try(d) { show("Trying it out…"); if (live) tryPage(d, project); },
+    try(d) { show("Trying it out…"); if (live) tryPage(d, chat); },
     result(d) {
       toolResult(tool, d.result);
-      for (const path of d.pictures || []) add(shot(path, project)); /* show_picture: in the chat, not as an address */
+      for (const path of d.pictures || []) add(shot(path, chat, false, parse(d.arguments).path)); /* show_picture: in the chat, not as an address */
       if (d.instead) log.querySelector(`.visual[data-path="${CSS.escape(d.instead)}"]`)?.remove(); /* he put a number right */
-      (d.visuals || []).forEach((path, i) => add(visual(path, d.titles?.[i], project))); /* show_visual: something to take hold of */
+      (d.visuals || []).forEach((path, i) => add(visual(path, d.titles?.[i], chat))); /* show_visual: something to take hold of */
+      for (const path of d.made || []) made(path, chat);
       show("Reading…");
-      if (live && /^(write_file|edit_file|run_command|save_to_github|show_picture)$/.test(d.name)) loadFiles();
+      if (live && /^(write_file|edit_file|run_command|save_to_github|show_picture|show_visual)$/.test(d.name)) loadFiles();
     },
     writing() { closeText(); show("Writing…"); },
     checking(d) { if (!d.by) return; closeText(); stage = "Checking the result:"; show("Checking the result…"); },
@@ -550,7 +586,8 @@ async function watch(response, mine, sent) {
 }
 
 async function send(text, more = {}) {
-  const sent = pictures, put = attached, project = $("project").value, mine = look, to = chat;
+  const sent = pictures, put = attached, project = $("project").value, mode = coding() ? "code" : "chat", mine = look;
+  let to = chat;
   pictures = []; attached = []; showPictures(); showAttached(); $("voice-tip").hidden = true;
   if ($("speak").checked) speaker.start(); else speaker.stop();
   busy = true; showButtons();
@@ -558,10 +595,10 @@ async function send(text, more = {}) {
   for (const p of sent) { const i = add(el("img", "shot")); i.alt = p.name; i.src = p.url; }
   add(el("div", "msg user", text)); log.scrollTop = log.scrollHeight;
   try {
-    for (const p of sent) await api("/api/file?" + q({ project, path: p.path }), { method: "PUT", body: p.blob });
-    for (const a of put) await api("/api/file?" + q({ project, path: a.path }), { method: "PUT", body: a.blob });
-    if (sent.length) loadFiles();
-    const r = await post("/api/send", { chat: to, pictures: sent.map(p => p.path), files: put.map(a => a.path), project, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked, online: $("online").checked, ...more });
+    if (!to && (sent.length || put.length)) { to = await makeChat(text); if (mine === look) chat = to; }
+    for (const f of [...sent, ...put]) await putInto(to, f);
+    if (mine === look && (sent.length || put.length)) loadFiles();
+    const r = await post("/api/send", { chat: to, pictures: sent.map(p => p.path), files: put.map(a => a.path), project, mode, text, think: $("think").value, auto_edit: $("auto-edit").checked, online: $("online").checked, ...more });
     busy = false; loadChats();
     if (mine === look) await watch(r, mine, true); else r.body.cancel().catch(() => { });
   } catch (e) {
@@ -576,7 +613,7 @@ async function send(text, more = {}) {
 function row(list, label, open, remove, what) {
   const li = el("li"), a = el("button", "", label), x = el("button", "x", "×");
   a.title = label; a.onclick = open; x.setAttribute("aria-label", `Delete ${label}`);
-  x.onclick = async () => { if (!confirm(`Delete ${what} “${label}”? This cannot be undone.`)) return; try { await remove(); } catch (e) { problem(e.message); } };
+  x.onclick = async () => { try { if (confirm(`Delete ${await what()}? This cannot be undone.`)) await remove(); } catch (e) { problem(e.message); } };
   li.append(a, x); list.append(li); return a;
 }
 async function loadProjects(pick) {
@@ -586,16 +623,50 @@ async function loadProjects(pick) {
   store.set("project", s.value);
   await loadFiles();
 }
+/* Files as they lie in their folders. Only what is open is built, as a project can have thousands. */
+const unfolded = new Map(); /* folders the user opened or closed */
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+function folders(list, all, place) {
+  const empty = name => ({ name, dirs: new Map(), files: [], count: 0 }), root = empty("");
+  for (const f of all) {
+    const parts = f.path.split("/"), name = parts.pop();
+    let d = root;
+    for (const p of parts) { if (!d.dirs.has(p)) d.dirs.set(p, empty(p)); d = d.dirs.get(p); d.count++; }
+    d.files.push({ name, path: f.path });
+  }
+  const build = (ul, d, at) => {
+    for (const sub of [...d.dirs.values()].sort(byName)) {
+      const li = el("li", "folder"), box = el("details"), s = el("summary", "", sub.name), inner = el("ul"), key = JSON.stringify(place) + at + sub.name;
+      const show = () => { if (!inner.childElementCount) build(inner, sub, at + sub.name + "/"); };
+      s.append(el("small", "", sub.count)); box.append(s, inner); li.append(box); ul.append(li);
+      s.onclick = () => unfolded.set(key, !box.open);
+      box.ontoggle = () => { if (box.open) show(); };
+      if (unfolded.get(key) ?? all.length <= 30) { box.open = true; show(); }
+    }
+    for (const f of d.files.sort(byName).slice(0, 300)) {
+      row(ul, f.name, () => view(f.path, false, place), async () => { await api("/api/file?" + q({ ...place, path: f.path }), { method: "DELETE" }); loadFiles(); }, () => `the file “${f.path}”`).title = f.path;
+    }
+    if (d.files.length > 300) ul.append(el("li", "none", `and ${d.files.length - 300} more`));
+  };
+  build(list, root, "");
+}
+let listing = 0;
 async function loadFiles() {
-  const project = $("project").value, list = $("files");
-  try { files = await (await api("/api/files?" + q({ project }))).json(); } catch { files = []; }
+  const mine = ++listing, code = coding(), project = $("project").value, own = chat, list = $("files");
+  const get = place => api("/api/files?" + q(place)).then(r => r.json()).catch(() => []);
+  const [theirs, ours] = await Promise.all([code ? get({ project }) : [], own ? get({ chat: own }) : []]);
+  if (mine !== listing) return; /* something else is shown by now */
+  const now = theirs.filter(f => !/(^|\/)_archive\//.test(f.path)), old = theirs.length - now.length, at = list.scrollTop; /* results of earlier runs are on the architecture page */
+  files = theirs;
+  $("files-title").textContent = code ? "Files in the project" : "Files in this chat";
   list.replaceChildren();
-  if (!files.length) list.append(el("li", "none", "Drop files here to add them."));
-  const now = files.filter(f => !/(^|\/)_archive\//.test(f.path)), old = files.length - now.length; /* results of earlier runs are on the architecture page */
-  for (const f of now.slice(0, 500)) row(list, f.path, () => view(f.path), async () => { await api("/api/file?" + q({ project, path: f.path }), { method: "DELETE" }); loadFiles(); }, "file");
-  if (now.length > 500) list.append(el("li", "none", `and ${now.length - 500} more`));
+  folders(list, now, { project });
   if (old) list.append(el("li", "none", `and ${old} from earlier runs, in _archive`));
-  loadGit(); await Arch.refresh();
+  if (code && ours.length) list.append(el("li", "part", "Files in this chat"));
+  folders(list, ours, { chat: own });
+  if (!list.childElementCount) list.append(el("li", "none", code ? "Drop files here to add them." : "What you add here, and what Fred makes or shows here, stays in this chat."));
+  list.scrollTop = at;
+  if (code) { loadGit(); await Arch.refresh(); }
 }
 
 /* ---- projects from GitHub ---- */
@@ -759,7 +830,9 @@ function showChats() {
   list.replaceChildren();
   if (!c.length) list.append(el("li", "none", find ? "No chat has that in its title." : "No chats yet."));
   for (const x of c) {
-    const b = row(list, x.title, () => openChat(x.id), async () => { await api("/api/chat?" + q({ id: x.id }), { method: "DELETE" }); if (x.id === chat) { chat = ""; newChat(); } drafts.delete(x.id); loadChats(); }, "chat");
+    const gone = async () => { const n = (await (await api("/api/files?" + q({ chat: x.id }))).json()).length; return `the chat “${x.title}”${n ? ` and its ${n === 1 ? "file" : `${n} files`}` : ""}`; };
+    const b = row(list, x.title, () => openChat(x.id), async () => { await api("/api/chat?" + q({ id: x.id }), { method: "DELETE" }); if (x.id === chat) { chat = ""; newChat(); } drafts.delete(x.id); loadChats(); }, gone);
+    if (x.project && !x.state && !unread.has(x.id)) { const of = el("span", "of", x.project); of.title = `About the project ${x.project}`; b.after(of); }
     if (x.state || unread.has(x.id)) b.after(el("span", "state" + (x.state === "asking" ? " asking" : ""), DOING[x.state] || "Done"));
     if (x.id === chat) b.setAttribute("aria-current", "true");
   }
@@ -776,9 +849,10 @@ function editing(on) {
   $("viewer").querySelector("pre").hidden = on; $("viewer-text").hidden = $("viewer-save").hidden = !on; $("viewer-edit").hidden = on || viewed.text == null;
   if (on) { const t = $("viewer-text"); t.value = viewed.text; t.focus(); t.setSelectionRange(0, 0); t.scrollTop = 0; }
 }
-async function view(path, edit) {
+async function view(path, edit, place = { project: $("project").value }) {
   try {
-    const address = "/api/file?" + q({ project: $("project").value, path }), f = await fileText(address), d = $("viewer"), pre = d.querySelector("pre"), img = d.querySelector("img");
+    const address = "/api/file?" + q({ ...place, path }), f = await fileText(address), d = $("viewer"), pre = d.querySelector("pre"), img = d.querySelector("img");
+    const copy = copyLink(path, place); copy.id = "viewer-copy"; $("viewer-copy").replaceWith(copy);
     viewed.address = address; viewed.text = f.plain ? f.text : null;
     d.querySelector("strong").textContent = path; if (/\.diff$/.test(path)) showDiff(pre, f.text || ""); else pre.textContent = f.text || ""; img.hidden = !f.picture; img.alt = path;
     if (f.picture) { img.onload = () => URL.revokeObjectURL(img.src); img.src = URL.createObjectURL(f.picture); }
@@ -799,21 +873,25 @@ $("viewer-save").onclick = async () => {
 };
 $("viewer").querySelector(".close").onclick = () => { if (closeViewer()) $("viewer").close(); };
 $("viewer").oncancel = e => { if (!closeViewer()) e.preventDefault(); };
-async function upload(list) {
-  const project = $("project").value, have = new Set(files.map(f => f.path));
-  const items = [...list].map(f => [f, f.webkitRelativePath || f.name]).filter(([, p]) => !/(^|\/)(\.git|node_modules|__pycache__)\//.test(p));
-  const clash = items.filter(([, p]) => have.has(p));
+async function upload(list) { /* into the project, or into the chat in Chat mode */
+  const code = coding(), project = $("project").value, items = [...list].map(f => [f, f.webkitRelativePath || f.name]).filter(([, p]) => !/(^|\/)(\.git|node_modules|__pycache__)\//.test(p));
+  if (!items.length) return;
+  const have = new Set(files.map(f => f.path)), clash = code ? items.filter(([, p]) => have.has(p)) : [];
   if (clash.length && !confirm(`Replace ${clash.length === 1 ? clash[0][1] : clash.length + " files"} already in ${project}?`)) return;
   const bad = [];
   let n = 0;
+  try {
+    if (!code && !chat) { const mine = look, id = await makeChat(items[0][1].split("/")[0]); if (mine !== look) return; chat = id; loadChats(); }
+  } catch (e) { return alert(e.message); }
+  const to = code ? { project } : { chat, new: 1 };
   for (const [f, path] of items) {
     $("files").replaceChildren(el("li", "none", `Adding ${++n} of ${items.length}…`));
-    try { await api("/api/file?" + q({ project, path }), { method: "PUT", body: f }); } catch (e) { bad.push(`${path}: ${e.message}`); }
+    try { await api("/api/file?" + q({ ...to, path: code ? path : `sent/${path}` }), { method: "PUT", body: f }); } catch (e) { bad.push(`${path}: ${e.message}`); }
   }
   if (bad.length) alert("Not added:\n" + bad.slice(0, 10).join("\n"));
   loadFiles();
 }
-function newChat() { leave(); arrive(""); showChats(); $("text").focus(); }
+function newChat() { leave(); arrive(""); showChats(); loadFiles(); $("text").focus(); }
 
 /* ---- chats from other assistants ---- */
 let found = [];
@@ -837,7 +915,6 @@ async function readExport(list) {
     words.append(el("span", "name", c.title), el("small", "", [box.disabled ? "Already here" : c.source, `${c.messages.length} messages`, c.updated ? new Date(c.updated * 1000).toLocaleDateString(undefined, { dateStyle: "medium" }) : ""].filter(Boolean).join(" · ")));
     label.append(box, words); li.append(label); return li;
   }));
-  $("import-project").replaceChildren(...[...$("project").options].map(o => new Option(o.value, o.value))); $("import-project").value = $("project").value;
   countPicks();
 }
 function openImporter() { $("import-found").hidden = true; $("import-note").textContent = ""; $("importer").showModal(); }
@@ -848,12 +925,12 @@ $("import-list").onchange = countPicks;
 $("import-find").oninput = () => { const t = $("import-find").value.trim().toLowerCase(); for (const i of picks()) i.closest("li").hidden = !found[i.value].title.toLowerCase().includes(t); countPicks(); };
 $("import-all").onchange = () => { for (const i of picks()) if (!i.disabled && !i.closest("li").hidden) i.checked = $("import-all").checked; countPicks(); };
 $("import-go").onclick = async () => {
-  const list = ready().map(i => found[i.value]), project = $("import-project").value, bad = [];
+  const list = ready().map(i => found[i.value]), bad = [];
   let n = 0;
   for (const id of ["import-go", "import-pick", "import-close"]) $(id).disabled = true;
   for (const c of list) {
     $("import-note").textContent = `Adding ${(++n).toLocaleString()} of ${list.length.toLocaleString()}…`;
-    try { await post("/api/import", { ...c, project }); } catch (e) { bad.push(`“${c.title}”: ${e.message}`); if (bad.length === 5) break; }
+    try { await post("/api/import", c); } catch (e) { bad.push(`“${c.title}”: ${e.message}`); if (bad.length === 5) break; }
   }
   for (const id of ["import-pick", "import-close"]) $(id).disabled = false;
   await loadChats();
@@ -863,7 +940,7 @@ $("import-go").onclick = async () => {
 };
 $("find-chat").oninput = showChats;
 
-const elsewhere = () => Arch.on ? Arch.other() : newChat(); /* another project was chosen */
+const elsewhere = () => { if (Arch.on) Arch.other(); else if (home) newChat(); }; /* another project was chosen. A chat stays with the one it has */
 $("project").onchange = () => { store.set("project", $("project").value); elsewhere(); loadFiles(); };
 $("new-project").onclick = async () => { const name = prompt("Name for the new project")?.trim(); if (!name) return; try { await post("/api/projects", { name }); elsewhere(); await loadProjects(name); } catch (e) { alert(e.message); } };
 $("new-chat").onclick = newChat;
@@ -878,12 +955,12 @@ $("voice-open").onclick = () => openSettings("voice");
 $("voice-reset").onclick = () => { Object.assign(voice, VOICE); store.set("voice", voice); showVoice(); };
 const demo = () => { speaker.start(); speaker.feed("Hello, I am Fred. I run entirely on this computer.", true); };
 $("voice-test").onclick = demo; $("say-hello").onclick = demo;
-for (const r of document.getElementsByName("mode")) r.onchange = () => document.body.classList.toggle("coding", document.querySelector("[name=mode]:checked").value === "code");
+for (const r of document.getElementsByName("mode")) r.onchange = () => setMode(r.value);
 $("stop").onclick = () => { if (!run) return; speaker.stop(); $("stop").disabled = true; post("/api/stop", { run }).catch(() => { }); };
 $("composer").onsubmit = e => { e.preventDefault(); if (Arch.on) return Arch.all(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : attached.length ? "Read this and tell me what is in it." : ""); if (!t || busy || run) return; $("text").value = ""; send(t); };
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } };
 for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); if ($("importer").open) { if (t === "drop" && e.dataTransfer.files.length && !$("import-pick").disabled) readExport([...e.dataTransfer.files]); return; } if (document.querySelector("dialog[open]")) return; document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
-  const f = [...e.dataTransfer.files]; if (!Arch.on && e.target.closest?.("#composer")) addToMessage(f); else upload(f); }); /* on the message, or into the project */
+  const f = [...e.dataTransfer.files]; if (!Arch.on && (e.target.closest?.("#composer") || (!coding() && f.length <= MAX_ATTACHED && !e.target.closest?.("#side")))) addToMessage(f); else upload(f); }); /* on the message, or into the files on the left */
 
 async function status() {
   const s = $("status");
@@ -891,4 +968,5 @@ async function status() {
   catch (e) { s.textContent = e.message; s.className = "bad"; }
 }
 Arch.init(); status(); setInterval(() => { if (!document.hidden) { status(); if (!chats.some(c => c.state)) loadChats(); } }, 15000);
+document.body.classList.toggle("coding", document.querySelector("[name=mode]:checked").value === "code"); /* a browser may still have it ticked from before */
 loadProjects().catch(e => problem(e.message)); loadChats();
