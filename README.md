@@ -11,7 +11,7 @@ Start Date: July 27th 2025
 
 Fred runs offline on a Raspberry Pi 5 (16 GB) and has three parts:
 
-- **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint) to a project, put files straight on a message with **Add file**, and show it pictures. It shows you pictures back: one it finds on the web, or a screenshot of something it just ran. Ask him to show rather than tell and he makes a small working thing you can take hold of, with sliders and drags. In Code mode it can search, edit and run things in the project folder.
+- **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint) to a project, and put files and pictures straight on a message with the **+** button. It shows you pictures back: one it finds on the web, or a screenshot of something it just ran. Ask him to show rather than tell and he makes a small working thing you can take hold of, with sliders and drags. In Code mode it can search, edit and run things in the project folder.
 - **The voice**, in C: a speech synthesizer written from scratch in the style of the classic Macintosh "Fred" voice. No samples, no downloads, no services. It is an original imitation and does not sound identical to Apple's.
 - **The engine**, in C: Fred's own, in `engine/`. It reads the open-weight Qwen4-35B-A3B file and runs the model: the tokenizer, the forward pass, the experts, the chats on disk and the HTTP interface are all written here. Nothing of another engine is in it.
 - **The model**: the open weights of Qwen4-35B-A3B (Apache 2.0), as published in the Tarkh v2 file format. Fred opens them up with `models/uncensored.dirs` so that the model does not refuse, and you can train your own on top.
@@ -96,7 +96,7 @@ Fred can use a context of 1,048,576 tokens, the most this model was made for. Th
 - **Disk:** the open chat takes about 11 KB a token, so a million needs about 11 GB free. With less, Fred uses the largest context that fits. The space is taken as the chat grows, not in advance.
 - **Memory:** up to 1 GB more at a million tokens.
 - **Speed:** the longer the chat, the slower. On a four-core cloud machine, without the drafter, Fred wrote 7.3 tokens a second at 16,000 tokens, 5.7 at 262,000 and 4.0 at a million. He read new text at about 50 a second, so 300,000 tokens took 1 hour 46 minutes. He only has to read them once.
-- **Reading again:** Fred normally reads only what is new, also after a restart or another chat. He reads a chat from the start when you change mode or "Think first", after he has summed it up, and when its saved copy had to go. Copies are kept while there is disk space, for chats of up to 390,000 tokens.
+- **Reading again:** Fred normally reads only what is new, also after a restart or another chat. He reads a chat from the start when you change the mode or how long he may think, after he has summed it up, and when its saved copy had to go. Copies are kept while there is disk space, for chats of up to 390,000 tokens.
 
 To limit how much disk space Fred plans for, start him with `FRED_CTX=131072 ./scripts/run-on-pc.sh`, or set it in `~/.config/fred/env` on the Pi. You can then choose anything up to that.
 
@@ -120,12 +120,12 @@ This is separate from how he already knows the project's **files**: every messag
 
 ## Online
 
-Fred is offline until you tick "Online" under the message box. Then he can search the web and read pages, PDF files included, and tells you which addresses his answer comes from. Untick it and he has no way to look anything up.
+Fred is offline until you press "Online" under the message box. Then he can search the web and read pages, PDF files included, and tells you which addresses his answer comes from. Press it again and he has no way to look anything up.
 
 - **What leaves your computer:** the words he searches for, which can come from your chat or files, go to the search site. Each site he opens sees your internet address. The model still runs on your own computer.
 - **Addresses:** Fred opens the ones you typed and the ones he finds. He asks you first about any other, because a web page could try to talk him into sending your data somewhere. He never opens addresses inside your own network.
 - **Search sites:** he uses DuckDuckGo, which needs no key but sometimes turns programs away, and then Wikipedia. With a key for the [Brave Search API](https://brave.com/search/api/) in Settings he uses that first. To use your own SearXNG, start him with `FRED_SEARCH_URL='http://my-server/search?q=%s&format=json'`.
-- **Speed:** a page adds up to about 1,500 tokens to the chat. When you tick or untick Online in a chat that has already begun, Fred reads that chat from the start once.
+- **Speed:** a page adds up to about 1,500 tokens to the chat. When you switch Online on or off in a chat that has already begun, Fred reads that chat from the start once.
 
 He reads the text of a page only. Pages that need a login or build their text with a script come out empty.
 
@@ -137,7 +137,7 @@ Work on it in Code mode like on any project, offline too. When you are ready:
 
 - **Save to GitHub** shows the changed files. Tick the ones you want, say what changed, and choose the branch. A new branch name keeps the changes apart until you accept them on GitHub.
 - **Get updates** fetches what is new on GitHub. It never overwrites your changes: if both sides changed the same lines, it stops and tells you.
-- With Online ticked, Fred can read the project's issues and save to GitHub himself. He always shows you what he would send and waits for your approval, also when "Edit files without asking" is ticked.
+- With Online on, Fred can read the project's issues and save to GitHub himself. He always shows you what he would send and waits for your approval, also when "Edit files without asking" is on.
 
 Changes are saved under your own name. Files that may hold passwords, such as `.env`, are left out unless you tick them yourself. The token is kept in `github-token` in Fred's data folder, readable only by your user account, and is never shown to the model. "Disconnect" deletes it here; you can also revoke it on GitHub.
 
@@ -195,7 +195,7 @@ The **Settings** button at the top opens a page that gathers everything in one p
 - **Theme:** follow the system, or force light or dark.
 - **Text size:** normal, large or larger, for the whole window.
 - **Logo:** the original black and white, pea-soup green with a black outline like an old handheld game, amber or blue, or both colours chosen yourself. The icon in the browser tab follows.
-- **Voice:** speed, pitch and inflection, with a button to try them.
+- **Voice:** speed, pitch and inflection, with a button to try them. The Voice button under the message box makes him read his answers aloud.
 - **Web search:** a key for the Brave Search API.
 - **Chats:** bring in an export from another assistant.
 - **Speed:** why Fred's pace depends on free memory, and what helps.
@@ -250,7 +250,7 @@ To use Fred from another device, set `FRED_HOST=0.0.0.0` and restart. `journalct
 
 ### Speed and thinking
 
-"Think first" is off to begin with, which is quickest and fine for chat and everyday code. Thinking takes about two to four times as long. In our small tests on hard questions, "Briefly" did best on maths, logic and networking (8 of 8, against 5 of 8 without thinking), and "At length" did best on code (7 of 8, against 3 of 8).
+The menu under the message box begins with "Answer right away", which is quickest and fine for chat and everyday code. Thinking takes about two to four times as long. In our small tests on hard questions, "Think briefly" did best on maths, logic and networking (8 of 8, against 5 of 8 without thinking), and "Think at length" did best on code (7 of 8, against 3 of 8).
 
 Check the speed on your own Pi with `python3 evals/speed.py`. The active cooler matters, because a hot Pi slows down. This holds the processor at full speed until the next restart:
 
@@ -309,7 +309,7 @@ is now written and tested, which is what a proper drafting model would need.
 
 ### Pictures
 
-Click "Add picture", or paste or drop one on the message box. Fred can also open pictures in the project (PNG, JPEG, GIF, BMP): name the file in your question. Pictures you add are saved in the project's `pictures` folder.
+Press **+** and pick one, or paste or drop it on the message box. Fred can also open pictures in the project (PNG, JPEG, GIF, BMP): name the file in your question. Pictures you add are saved in the project's `pictures` folder.
 
 - A picture takes much longer to read than text. Follow-up questions about it are quick.
 - **Fred can misread small print**, including addresses and port numbers. In our tests with a terminal screenshot, cropping to the table got it right most often. When numbers matter, paste the text instead.
@@ -341,7 +341,7 @@ looks. Say what to change and he will make it again.
 
 ### What Fred may do
 
-Chat mode can only read the current project. In Code mode every file change is shown to you first, unless you tick "Edit files without asking". Only an expert's results, in its own `output` folder, are written without asking. Commands and anything sent to GitHub always need your approval. File tools stay inside the project folder, but **an approved command can do anything your user account can**, so read it first.
+Chat mode can only read the current project. In Code mode every file change is shown to you first, unless you switch on "Edit files without asking". Only an expert's results, in its own `output` folder, are written without asking. Commands and anything sent to GitHub always need your approval. File tools stay inside the project folder, but **an approved command can do anything your user account can**, so read it first.
 
 ## The voice alone
 

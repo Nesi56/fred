@@ -640,7 +640,7 @@ static void show_tool(Turn *t, const Json *a, Buf *out, Json *result) {
     if (!*path) { buf_str(out, "Error: path is missing. Give a file in the project or a web address."); return; }
     char *kept = NULL;
     if (!strncmp(path, "http://", 7) || !strncmp(path, "https://", 8)) {
-        if (!t->online) { buf_str(out, "Error: Fred is offline, so a picture cannot be fetched. The user can tick Online under the message box."); return; }
+        if (!t->online) { buf_str(out, "Error: Fred is offline, so a picture cannot be fetched. The user can switch on Online under the message box."); return; }
         if (!known_address(t, path) && !t->approve(t->user, "show_picture", a, NULL)) { buf_str(out, "The user refused to open this address."); return; }
         Buf got = { 0 };
         int status = web_get(path, NULL, PICTURE_BYTES, t->stop, &got, &why);
@@ -835,7 +835,7 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
     if (!strcmp(name, "show_picture")) { show_tool(t, a, out, result); goto end; }
     if (!strcmp(name, "show_visual")) { visual_tool(t, a, out, result); goto end; }
     int web = !strcmp(name, "web_search") || !strcmp(name, "read_page"), hub = !strcmp(name, "github_issues") || !strcmp(name, "save_to_github");
-    if ((web || hub) && !t->online) { buf_str(out, "Error: Fred is offline. The user can tick Online under the message box."); goto end; }
+    if ((web || hub) && !t->online) { buf_str(out, "Error: Fred is offline. The user can switch on Online under the message box."); goto end; }
     if (web) {
         const char *q = json_str(a, "query", ""), *url = json_str(a, "url", "");
         json_set(result, "web", json_parse("true"));
@@ -1492,7 +1492,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         if (t->stop && *t->stop) { loop_clear(&loop); return 0; }
         if (loop.refused >= 4 || circles >= 2) {
             loop_clear(&loop);
-            note(t, "error", "text", "Fred kept repeating the same step, so this stopped. Try saying which change to make, or tick \"Think first\".");
+            note(t, "error", "text", "Fred kept repeating the same step, so this stopped. Try saying which change to make, or let him think first, in the menu under the message box.");
             return 0;
         }
     }

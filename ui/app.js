@@ -25,7 +25,8 @@ const voice = { ...VOICE, ...store.get("voice", {}) };
 function showVoice() { for (const k in VOICE) { $(k).value = voice[k]; $(k).nextElementSibling.value = voice[k]; } }
 for (const k in VOICE) $(k).oninput = () => { voice[k] = +$(k).value; store.set("voice", voice); showVoice(); };
 showVoice();
-$("speak").checked = store.get("speak", false); $("speak").onchange = () => { store.set("speak", $("speak").checked); if (!$("speak").checked) speaker.stop(); };
+$("speak").checked = store.get("speak", false);
+$("speak").onchange = () => { const on = $("speak").checked; store.set("speak", on); $("voice-tip").hidden = !on; if (!on) speaker.stop(); };
 $("think").value = store.get("effort", ""); $("think").onchange = () => store.set("effort", $("think").value);
 
 /* ---- Fred's face: a 16 by 16 grid; the mouth follows the sound ---- */
@@ -287,6 +288,13 @@ function showAttached() {
     li.append(el("span", "", a.name), x); list.append(li);
   }
 }
+/* One button for both: what the browser can draw goes along as a picture, the rest as files. */
+const drawn = f => f.type.startsWith("image/") && !f.type.includes("svg");
+async function addToMessage(list) {
+  addAttached(list.filter(f => !drawn(f)));
+  if (list.some(drawn)) await addPictures(list.filter(drawn));
+  $("text").focus();
+}
 function addAttached(list) {
   for (const f of list) {
     if (attached.length >= MAX_ATTACHED) { problem(`Fred can take ${MAX_ATTACHED} files on one message. Add the rest to the project on the left.`); break; }
@@ -462,7 +470,7 @@ async function watch(response, mine, sent) {
 
 async function send(text, more = {}) {
   const sent = pictures, put = attached, project = $("project").value, mine = look, to = chat;
-  pictures = []; attached = []; showPictures(); showAttached();
+  pictures = []; attached = []; showPictures(); showAttached(); $("voice-tip").hidden = true;
   if ($("speak").checked) speaker.start(); else speaker.stop();
   busy = true; showButtons();
   for (const b of log.querySelectorAll(".verdict")) b.settle(); /* work goes on, so the last check is over */
@@ -620,7 +628,7 @@ function openSettings(section) {
   /* Both of these used to move the page itself, not just the panel, and the top of Settings
    * ended up above the window: focusing scrolls what you focus into view unless told not to,
    * and scrollIntoView walks every scrolling parent. Scroll the panel by hand instead. */
-  if (section) $("settings-page").scrollTop = $(section).offsetTop; /* counted from the panel, which is what it is placed in */
+  if (section) $("settings-page").scrollTop = $(section).closest(".set").offsetTop - 12; /* counted from the panel, which is what it is placed in */
   $("settings-page").focus({ preventScroll: true });
 }
 function closeSettings() {
@@ -782,11 +790,9 @@ $("add-files").onclick = () => $("pick-files").click();
 $("add-folder").onclick = () => $("pick-folder").click();
 for (const id of ["pick-files", "pick-folder"]) $(id).onchange = async e => { await upload(e.target.files); e.target.value = ""; };
 $("menu").onclick = () => $("menu").setAttribute("aria-expanded", document.body.classList.toggle("side"));
-$("add-picture").onclick = () => $("pick-picture").click();
-$("add-attached").onclick = () => $("pick-attached").click();
-$("pick-attached").onchange = e => { addAttached([...e.target.files]); e.target.value = ""; $("text").focus(); };
-$("pick-picture").onchange = async e => { await addPictures([...e.target.files]); e.target.value = ""; $("text").focus(); };
-$("text").onpaste = e => { const f = [...e.clipboardData.files].filter(x => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); addPictures(f); } };
+$("plus").onclick = () => $("pick-any").click();
+$("pick-any").onchange = e => { const f = [...e.target.files]; e.target.value = ""; addToMessage(f); };
+$("text").onpaste = e => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); addToMessage(f); } };
 $("voice-open").onclick = () => openSettings("voice");
 $("voice-reset").onclick = () => { Object.assign(voice, VOICE); store.set("voice", voice); showVoice(); };
 const demo = () => { speaker.start(); speaker.feed("Hello, I am Fred. I run entirely on this computer.", true); };
@@ -796,11 +802,11 @@ $("stop").onclick = () => { if (!run) return; speaker.stop(); $("stop").disabled
 $("composer").onsubmit = e => { e.preventDefault(); if (Arch.on) return Arch.all(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : attached.length ? "Read this and tell me what is in it." : ""); if (!t || busy || run) return; $("text").value = ""; send(t); };
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } };
 for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); if ($("importer").open) { if (t === "drop" && e.dataTransfer.files.length && !$("import-pick").disabled) readExport([...e.dataTransfer.files]); return; } if (document.querySelector("dialog[open]")) return; document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
-  const f = [...e.dataTransfer.files]; if (vision && e.target.closest?.("#composer") && f.every(x => x.type.startsWith("image/"))) addPictures(f); else upload(f); });
+  const f = [...e.dataTransfer.files]; if (!Arch.on && e.target.closest?.("#composer")) addToMessage(f); else upload(f); }); /* on the message, or into the project */
 
 async function status() {
   const s = $("status");
-  try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, ${$("online").checked ? "online" : "offline"}` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; $("add-picture").hidden = !vision; Object.assign(room, { size: j.context, most: j.engine ? j.context_most : 0, at: j.compact_at }); for (const id of ["context-size", "context-exact"]) $(id).disabled = !j.engine; if (!choosing) showContext(); }
+  try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, ${$("online").checked ? "online" : "offline"}` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; Object.assign(room, { size: j.context, most: j.engine ? j.context_most : 0, at: j.compact_at }); for (const id of ["context-size", "context-exact"]) $(id).disabled = !j.engine; if (!choosing) showContext(); }
   catch (e) { s.textContent = e.message; s.className = "bad"; }
 }
 Arch.init(); status(); setInterval(() => { if (!document.hidden) { status(); if (!chats.some(c => c.state)) loadChats(); } }, 15000);

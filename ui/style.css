@@ -103,22 +103,32 @@ textarea { width: 100%; resize: vertical; padding: 8px 10px; min-height: 58px; m
 .space { flex: 1; }
 .check { font-size: 14px; display: flex; align-items: center; gap: 5px; }
 .check input { accent-color: var(--ink); }
-body:not(.coding, .arching, .by-expert) .code-only, body.by-expert .mode, body.arching :is(.mode, .chat-only, #add-picture, #voice) { display: none; }
+body:not(.coding, .arching, .by-expert) .code-only, body.by-expert .mode, body.arching :is(.mode, .chat-only, #plus) { display: none; }
 .switch { border: 1.5px solid var(--line); border-radius: 6px; padding: 0; margin: 0; display: flex; overflow: hidden; font-size: 14px; }
 .switch input { position: absolute; opacity: 0; }
 .switch span { display: block; padding: 4px 12px; cursor: pointer; }
 .switch input:checked + span { background: var(--ink); color: var(--paper); }
 .switch input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: -3px; }
+/* on or off: filled in when on, as in the switch beside it */
+.toggle { position: relative; font-size: 14px; }
+.toggle input { position: absolute; opacity: 0; }
+.toggle span { display: block; padding: 4px 10px; border: 1.5px solid var(--line); border-radius: 6px; cursor: pointer; }
+.toggle span:hover { background: var(--soft); }
+.toggle input:checked + span { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.toggle input:focus-visible + span { outline: 2.5px solid var(--focus); outline-offset: 1px; }
+#plus { width: 36px; height: 32px; padding: 0; font-size: 21px; line-height: 1; }
+#think { flex: none; height: 32px; }
+#composer .note { margin-bottom: 8px; }
 #voice { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 10px; font-size: 14px; }
 #voice label { display: flex; align-items: center; gap: 6px; }
 #voice input { accent-color: var(--ink); width: 120px; }
 #voice output { min-width: 34px; font-variant-numeric: tabular-nums; }
 #set-context input[type=range] { accent-color: var(--ink); flex: 1; min-width: 120px; max-width: 320px; }
 #context-exact { width: 110px; font-variant-numeric: tabular-nums; }
-#context-open { font-variant-numeric: tabular-nums; margin-left: auto; white-space: nowrap;
+#context-open { font-variant-numeric: tabular-nums; white-space: nowrap;
   background-image: linear-gradient(to right, var(--soft) var(--full, 0%), transparent var(--full, 0%)); }
 #context-open.tight { font-weight: 700; }
-#status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#status { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* what comes after it stays on the right */
 #others { display: flex; align-items: center; gap: 10px; border-bottom: 1.5px solid var(--line); padding: 6px 12px; font-size: 14px; background: var(--soft); }
 #others span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .state { flex: none; color: var(--mute); font-size: 12px; padding-left: 6px; }

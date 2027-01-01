@@ -974,9 +974,9 @@ class TestPage(unittest.TestCase):
         panels = re.findall(r"(?m)^(#[\w-]+|aside ul) \{[^}]*overflow: (?:hidden )?auto", css)
         self.assertIn("#settings-page", panels)
         self.assertEqual([p for p in panels if p not in placed], [])
-        # and a section is then counted from the panel, with nothing to take off
+        # and a section is then counted from the panel, with only a little air above it
         body = re.search(r"function openSettings\(.*?\n\}", (ROOT / "ui/app.js").read_text(), re.S).group(0)
-        self.assertIn('scrollTop = $(section).offsetTop;', body)
+        self.assertIn('scrollTop = $(section).closest(".set").offsetTop - 12;', body)
 
     def test_a_picture_he_showed_sits_on_his_side_and_one_you_added_on_yours(self):
         """They used to share a style, so a picture Fred showed was pushed to the right as if

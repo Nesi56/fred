@@ -148,7 +148,7 @@
     </section>
     <section class="set">
       <h2>Web search</h2>
-      <p id="search-how" class="note">When Online is ticked, Fred searches with DuckDuckGo, which needs no key but sometimes turns programs away. Then he uses Wikipedia. With a key for the Brave Search API he uses that first.</p>
+      <p id="search-how" class="note">When Online is on, Fred searches with DuckDuckGo, which needs no key but sometimes turns programs away. Then he uses Wikipedia. With a key for the Brave Search API he uses that first.</p>
       <form class="row" id="search-form"><label class="hide" for="search-key">Brave Search key</label><input type="password" id="search-key" placeholder="Brave Search key" autocomplete="off"><button class="main">Save</button><button type="button" id="search-forget" hidden>Remove key</button></form>
       <p class="note" id="search-note" role="status"></p>
     </section>
@@ -180,21 +180,19 @@
     <p id="picture-tip" class="note" hidden>Crop to the part you mean. Fred can misread small print, so check numbers that matter.</p>
     <ul id="attached" aria-label="Files on this message" hidden></ul>
     <p id="online-tip" class="note" hidden>Fred can search the web. What he searches for goes to the search site, and sites he opens see your internet address.</p>
+    <p id="voice-tip" class="note" hidden>Fred reads his answers aloud. <button type="button" class="link" id="voice-open">Change how he sounds</button></p>
     <textarea id="text" rows="2" placeholder="Message Fred" aria-label="Message Fred"></textarea>
     <div class="row">
+      <button type="button" id="plus" aria-label="Add pictures or files" title="Add pictures or files">+</button>
+      <input type="file" id="pick-any" multiple hidden>
       <fieldset class="switch mode"><legend class="hide">Mode</legend>
         <label><input type="radio" name="mode" value="chat" checked><span>Chat</span></label>
         <label><input type="radio" name="mode" value="code"><span>Code</span></label>
       </fieldset>
-      <label class="check"><input type="checkbox" id="online"> Online</label>
-      <label class="check chat-only"><input type="checkbox" id="speak"> Speak replies</label>
-      <label class="check">Think first <select id="think"><option value="">No</option><option value="short">Briefly</option><option value="long">At length</option></select></label>
-      <label class="check code-only"><input type="checkbox" id="auto-edit"> Edit files without asking</label>
-      <button type="button" id="add-picture" hidden>Add picture</button>
-      <button type="button" id="add-attached">Add file</button>
-      <button type="button" id="voice-open" class="chat-only">Voice</button>
-      <input type="file" id="pick-picture" accept="image/*" multiple hidden>
-      <input type="file" id="pick-attached" multiple hidden>
+      <label class="toggle"><input type="checkbox" id="online"><span>Online</span></label>
+      <select id="think" aria-label="Thinking"><option value="">Answer right away</option><option value="short">Think briefly</option><option value="long">Think at length</option></select>
+      <label class="toggle chat-only" title="Fred reads his answers aloud"><input type="checkbox" id="speak"><span>Voice</span></label>
+      <label class="toggle code-only"><input type="checkbox" id="auto-edit"><span>Edit files without asking</span></label>
       <span class="space"></span>
       <button type="button" id="stop" hidden>Stop</button>
       <button id="send" class="main">Send</button>
