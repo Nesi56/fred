@@ -1088,8 +1088,8 @@ class TestVision(Server):
         self.send("go on", chat=chat); self.assertFalse(seen_pictures(Engine.seen[-1]))
         Engine.script = [[("read_file", {"path": "a.png"})], "ok"]; self.send("x", mode="code"); self.assertIn("set up without vision", json.dumps(Engine.seen[-1]))
     def test_every_kind_he_keeps_can_be_asked_for_again(self):
-        """The complaint: a picture he had just fetched said it was no longer in the project. It was
-        there: show_picture saved a WebP, which the door it is asked for back through did not know."""
+        """show_picture kept a WebP and a BMP that the page was then refused, and the chat said they were
+        no longer in the project. Whatever he keeps can be asked for again, and what cannot says why."""
         for name, data, type in (("a.png", PNG, "image/png"), ("a.jpg", b"\xff\xd8\xff\xe0" + bytes(300), "image/jpeg"),
                                  ("a.gif", b"GIF89a" + bytes(40), "image/gif"), ("a.webp", b"RIFF\x28\0\0\0WEBPVP8 " + bytes(28), "image/webp"),
                                  ("a.bmp", b"BM" + struct.pack("<IHHI", 300, 7, 9, 54) + bytes(300), "image/bmp")):  # a writer that filled in the two spare fields
