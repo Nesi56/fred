@@ -55,7 +55,12 @@ static void place(void *ctx, Str key, const char *v) { if (is(key, "offset")) *(
 static void field(void *ctx, Str key, const char *v) {
     Entry *e = ctx;
     Str s;
-    if (is(key, "code")) { open_text(v, &s); e->bits = is(s, "tvq3") ? 6 : is(s, "tvq2p5") ? 5 : is(s, "tvq2") ? 4 : -1; }
+    if (is(key, "code")) {
+        static const struct { const char *name; int bits; } CODES[] = { { "tvq3", 6 }, { "tvq2p5", 5 }, { "tvq2", 4 }, { "tvq1p5_2d", 3 }, { "tvq4", 8 } };
+        open_text(v, &s);
+        e->bits = -1;
+        for (int i = 0; i < 5; i++) if (is(s, CODES[i].name)) e->bits = CODES[i].bits;
+    }
     else if (is(key, "shape")) { e->rows = (int)strtol(v + 1, (char **)&v, 10); e->cols = 1; while (*v == ',' || *v == ' ') { v++; if (*v != ' ') e->cols *= (int)strtol(v, (char **)&v, 10); } }
     else if (is(key, "unit")) e->unit = strtof(v, NULL);
     else if (is(key, "packed") || is(key, "data") || is(key, "u8")) members(v, place, &e->data);
@@ -180,11 +185,11 @@ void load_mat(const File *f, Mat *m, const char *name, ...) {
     va_list a, b;
     va_start(a, name); va_copy(b, a);
     const Entry *e = find(f, name, a);
-    if (!e || (e->bits != 6 && e->bits != 5) || e->rows % BAND || e->cols % 256) { missing(name, b); va_end(b); va_end(a); return; }
+    if (!e || e->bits < 3 || e->rows % BAND || e->cols % 256) { missing(name, b); va_end(b); va_end(a); return; }
     va_end(b); va_end(a);
-    int8_t book[128];
-    int16_t *bk = keep(sizeof(int16_t) * 128);
-    if (file_get(f, e->book, book, 2u << e->bits)) failed = 1;
+    int8_t book[BOOK];
+    int16_t *bk = keep(sizeof(int16_t) * BOOK);
+    if (file_get(f, e->book, book, (size_t)book_bytes(e->bits))) failed = 1;
     mat_book(book, e->bits, bk);
     uint8_t *code = keep(mat_bytes(e->rows, e->cols, e->bits));
     *m = (Mat){ e->rows, e->cols, e->bits, code, bk, scales(f, e->scale, e->rows, e->unit, keep((size_t)e->rows * 4)), shared(f, e->sign, (size_t)e->cols / 8), shared(f, e->perm, (size_t)e->cols * 2) };
@@ -235,8 +240,9 @@ int load_all(void) {
 }
 
 /* ---- the experts ----
- * All of them take about 10 GB, and half of the work is done by an eighth of them. As many as the memory allows stay
- * here, the ones that are used most. The others are read when a token needs them, while the ones that are here work. */
+ * All of them take 7 to 10 GB, and half of the work is done by an eighth of them. As many as the memory allows stay
+ * here, the ones that are used most. The others are read when a token needs them, while the ones that are here work.
+ * A file holds them in two kinds, a finer one for those that its makers saw at work most. */
 #define UP_ROWS 1024 /* gates in the first half, values in the second */
 #define UP_COLS DIM
 #define DOWN_ROWS DIM
@@ -312,7 +318,7 @@ static int fetch(int id, int s, uint8_t *raw) {
         int rows = i ? DOWN_ROWS : UP_ROWS;
         for (int r = 0; r < rows; r++) sc[r] = half_to_float(q[mat_row(rows, !i, r)]) * h->unit[i];
         sc += rows;
-        mat_book((const int8_t *)d + h->book[i], k->bits, bk + 128 * i);
+        mat_book((const int8_t *)d + h->book[i], k->bits, bk + BOOK * i);
     }
     return 0;
 }
@@ -372,9 +378,10 @@ int store_get(int layer, int expert, Mat *up, Mat *down) {
     const float *sc = (const float *)(p + k->codes);
     const int16_t *bk = (const int16_t *)(sc + UP_ROWS + DOWN_ROWS);
     *up = (Mat){ UP_ROWS, UP_COLS, k->bits, p, bk, sc, turned_by[layer].sign[0], turned_by[layer].perm[0] };
-    *down = (Mat){ DOWN_ROWS, DOWN_COLS, k->bits, p + k->up, bk + 128, sc + UP_ROWS, turned_by[layer].sign[1], turned_by[layer].perm[1] };
+    *down = (Mat){ DOWN_ROWS, DOWN_COLS, k->bits, p + k->up, bk + BOOK, sc + UP_ROWS, turned_by[layer].sign[1], turned_by[layer].perm[1] };
     return 1;
 }
+int store_bits(int layer, int expert) { return kind[home[layer * EXPERTS + expert].kind].bits; }
 void store_done(int layer, int expert) {
     int id = layer * EXPERTS + expert;
     pthread_mutex_lock(&lock);
@@ -432,23 +439,28 @@ void store_info(StoreInfo *i, float *uses) {
     pthread_mutex_unlock(&lock);
 }
 int store_open(const File *f, const char *usage, double most) {
-    int count[2] = { 0 };
+    int count[2] = { 0 }, bits[2] = { 0 }; /* the finer kind first */
+    for (int id = 0; id < COUNT; id++) {
+        const Entry *e = file_find(f, "model.language_model.layers.%d.mlp.experts.%d.gate_up", id / EXPERTS, id % EXPERTS);
+        int b = e ? e->bits : 0;
+        if (b > bits[0]) { if (bits[0]) bits[1] = bits[0]; bits[0] = b; } else if (b < bits[0]) bits[1] = b;
+    }
     for (int id = 0; id < COUNT; id++) {
         const Entry *e[2];
         for (int i = 0; i < 2; i++) {
             e[i] = file_find(f, "model.language_model.layers.%d.mlp.experts.%d.%s", id / EXPERTS, id % EXPERTS, i ? "down" : "gate_up");
-            if (!e[i] || (e[i]->bits != 6 && e[i]->bits != 5) || e[i]->bits != e[0]->bits || e[i]->rows != (i ? DOWN_ROWS : UP_ROWS) || e[i]->cols != (i ? DOWN_COLS : UP_COLS) || e[i]->data < e[0]->data) {
+            if (!e[i] || e[i]->bits < 3 || (e[i]->bits != bits[0] && e[i]->bits != bits[1]) || e[i]->bits != e[0]->bits || e[i]->rows != (i ? DOWN_ROWS : UP_ROWS) || e[i]->cols != (i ? DOWN_COLS : UP_COLS) || e[i]->data < e[0]->data) {
                 snprintf(load_error, sizeof load_error, "the model file lacks expert %d of layer %d in a form that Fred can read", id % EXPERTS, id / EXPERTS);
                 return -1;
             }
         }
         Home *h = &home[id];
-        h->kind = e[0]->bits == 5;
+        h->kind = e[0]->bits != bits[0];
         h->at = e[0]->data;
         for (int i = 0; i < 2; i++) { h->book[i] = (uint32_t)(e[i]->book - h->at); h->scale[i] = (uint32_t)(e[i]->scale - h->at); h->unit[i] = e[i]->unit; }
         h->down = (uint32_t)(e[1]->data - h->at);
         h->bytes = h->scale[1] + DOWN_ROWS * 2;
-        if (h->bytes > 1300000) { snprintf(load_error, sizeof load_error, "the experts are not kept in one piece in this file"); return -1; }
+        if (h->bytes > 1700000) { snprintf(load_error, sizeof load_error, "the experts are not kept in one piece in this file"); return -1; }
         count[h->kind]++;
         if (id % EXPERTS == 0) {
             int l = id / EXPERTS;
@@ -456,11 +468,11 @@ int store_open(const File *f, const char *usage, double most) {
             turned_by[l].sign[1] = shared(f, e[1]->sign, DOWN_COLS / 8); turned_by[l].perm[1] = shared(f, e[1]->perm, DOWN_COLS * 2);
             if (!turned_by[l].sign[0] || !turned_by[l].perm[0] || !turned_by[l].sign[1] || !turned_by[l].perm[1]) return -1;
         }
-        use[id] = h->kind ? 0 : 1; /* the finer ones are those that its makers saw at work most */
+        use[id] = h->kind ? 0 : 1;
     }
     for (int i = 0; i < 2; i++) {
         Kind *k = &kind[i];
-        k->bits = i ? 5 : 6;
+        k->bits = bits[i] ? bits[i] : bits[0];
         k->up = mat_bytes(UP_ROWS, UP_COLS, k->bits);
         k->codes = k->up + mat_bytes(DOWN_ROWS, DOWN_COLS, k->bits);
         k->size = (k->codes + (UP_ROWS + DOWN_ROWS) * 4 + 512 + 4095) & ~(size_t)4095;

@@ -4,6 +4,7 @@
 /fred-engine
 /tests/pictures
 /tests/aside
+/tests/matrix
 __pycache__/
 venv/
 /out/

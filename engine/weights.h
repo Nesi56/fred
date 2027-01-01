@@ -15,7 +15,7 @@
 typedef struct { const char *s; int n; } Str;
 typedef struct { /* one tensor in a file */
     Str name, sign, perm;
-    int bits, rows, cols;       /* bits: 6, 5 or 4 for every two weights, 0 if it is not packed */
+    int bits, rows, cols;       /* bits: 3 to 8 for every two weights, 0 if it is not packed, -1 if nobody here knows how */
     float unit;
     uint64_t data, book, scale; /* places, counted from the start of the file */
 } Entry;
@@ -38,6 +38,7 @@ extern char load_error[200];
 int store_open(const File *f, const char *usage, double limit); /* limit: bytes for experts, 0 to go by the free memory */
 void store_want(int layer, const uint16_t *uses);               /* uses[e]: how many tokens picked expert e. Fetches those that are not here */
 int store_get(int layer, int expert, Mat *up, Mat *down);       /* 1 once it is in memory */
+int store_bits(int layer, int expert);                          /* how finely it is kept, as in Mat */
 void store_done(int layer, int expert);                         /* this layer is finished with it */
 void store_hint(int layer, const uint16_t *experts, int n);     /* these may be needed soon */
 void store_order(int layer, Mat *m);                            /* only how its experts want their input turned */
