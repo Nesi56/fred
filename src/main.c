@@ -2,7 +2,6 @@
  * machine. It connects to the engine beside it, and to the internet only when
  * the user switched that on for a message or uses the GitHub window. */
 #include "agent.h"
-#include "binny.h"
 #include "experts.h"
 #include "files.h"
 #include "github.h"
@@ -35,7 +34,7 @@
 #define MAX_CLIENTS 48
 #define MIN_CTX 8192
 
-extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[], ui_import_start[], ui_import_end[], ui_arch_start[], ui_arch_end[], ui_visual_start[], ui_visual_end[], ui_binny_start[], ui_binny_end[], set_guide_start[];
+extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[], ui_import_start[], ui_import_end[], ui_arch_start[], ui_arch_end[], ui_visual_start[], ui_visual_end[], set_guide_start[];
 
 static struct {
     char *data, *host, *port, *token; /* token is NULL when only this machine can connect */
@@ -1214,20 +1213,6 @@ static void handle_speak(Req *r) {
     free(wav); free(full); json_free(in);
 }
 
-/* do: start, with the files of a project or none, or stop. */
-static void handle_binny(Req *r) {
-    Json *in = !strcmp(r->method, "POST") ? json_parse(r->body) : NULL, *o;
-    const char *what = json_str(in, "do", ""), *pn = json_str(in, "project", ""), *why = NULL;
-    char *root = *pn ? project_root(pn) : NULL, *full = root ? realpath(root, NULL) : NULL; /* the data folder may be given from here */
-    if (*pn && !full) why = "No such project.";
-    else if (!strcmp(what, "start")) why = binny_start(pn, full);
-    else if (!strcmp(what, "stop")) binny_stop();
-    else if (in) why = "Unknown request.";
-    if (why) fail(r->fd, 400, why);
-    else { o = json_obj(); binny_state(o); reply_json(r->fd, 200, o); json_free(o); }
-    free(root); free(full); json_free(in);
-}
-
 static void route(Req *r) {
     int get = !strcmp(r->method, "GET"), post = !strcmp(r->method, "POST");
     const char *p = r->path;
@@ -1249,7 +1234,6 @@ static void route(Req *r) {
     if (get && !strcmp(p, "/app.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_js_start, (size_t)(ui_js_end - ui_js_start), NULL); return; }
     if (get && !strcmp(p, "/import.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_import_start, (size_t)(ui_import_end - ui_import_start), NULL); return; }
     if (get && !strcmp(p, "/arch.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_arch_start, (size_t)(ui_arch_end - ui_arch_start), NULL); return; }
-    if (get && !strcmp(p, "/binny.js")) { reply(r->fd, 200, "text/javascript; charset=utf-8", ui_binny_start, (size_t)(ui_binny_end - ui_binny_start), NULL); return; }
     if (!get && !r->ours) { fail(r->fd, 403, "Missing X-Fred header."); return; }
 
     if (get && !strcmp(p, "/api/status")) {
@@ -1293,7 +1277,6 @@ static void route(Req *r) {
     else if (post && !strcmp(p, "/api/github/open")) handle_open_repo(r);
     else if (get && (!strcmp(p, "/api/git") || !strcmp(p, "/api/git/diff"))) handle_git(r);
     else if (post && (!strcmp(p, "/api/git/save") || !strcmp(p, "/api/git/update"))) handle_git(r);
-    else if (!strcmp(p, "/api/binny")) handle_binny(r);
     else if (get && !strcmp(p, "/api/run")) handle_run(r);
     else if (post && !strcmp(p, "/api/stop")) handle_stop(r);
     else if (post && !strcmp(p, "/api/approve")) handle_approve(r);
@@ -1417,7 +1400,6 @@ int main(int argc, char **argv) {
     chmod(cfg.data, 0700);
     settings_load();
     github_init(cfg.data);
-    binny_init(&cfg.engine);
     if (strcmp(cfg.host, "127.0.0.1") && strcmp(cfg.host, "::1") && strcmp(cfg.host, "localhost")) cfg.token = load_token();
 
     struct addrinfo h = { 0 }, *a = NULL;

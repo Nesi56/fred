@@ -225,9 +225,9 @@ dialog textarea { margin-bottom: 10px; }
 button.link { border: 0; background: none; padding: 0; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .ask .body { padding: 0 12px 10px; font-size: 14px; }
 .ask .body p { margin: 0 0 6px; }
-:is(#arch-open, #binny-open) { width: 100%; margin-top: 8px; display: flex; justify-content: space-between; gap: 8px; }
-:is(#arch-open, #binny-open)[aria-current] { background: var(--ink); color: var(--paper); }
-:is(#arch-count, #binny-is) { opacity: .75; }
+#arch-open { width: 100%; margin-top: 8px; display: flex; justify-content: space-between; gap: 8px; }
+#arch-open[aria-current] { background: var(--ink); color: var(--paper); }
+#arch-count { opacity: .75; }
 #arch { flex: 1; overflow: hidden auto; padding: 16px 20px; outline: 0; container-type: inline-size; }
 #arch h1 { font-size: 22px; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
 #arch :where(h2) { font-size: 16px; margin: 0 0 6px; }
@@ -353,9 +353,3 @@ body.drop main { outline: 3px dashed var(--focus); outline-offset: -8px; }
 .page #looks { display: flex; flex-wrap: wrap; gap: 10px; border: 0; padding: 0; margin: 0; }
 .page #search-form { max-width: 520px; }
 .page code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
-#binny-do { margin: 16px 0 0; }
-#binny-note { min-height: 1.5em; margin: 10px 0; }
-#binny-said { margin: 0 0 30px; }
-#binny-said p { margin: 0 0 6px; max-width: 78ch; }
-#binny-said .row { margin: 0 0 12px; }
-#binny-said code { overflow-wrap: anywhere; }

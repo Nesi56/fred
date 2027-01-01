@@ -418,7 +418,7 @@ function foldSteps() {
 let run = "", look = 0; /* the task shown, and a number that changes when something else is shown */
 const drafts = new Map(), unread = new Set();
 function leave() { /* before another chat is shown */
-  drafts.set(chat, { text: $("text").value, pictures, attached }); Arch.close(); closeSettings(); Binny.close(); document.body.classList.remove("by-expert");
+  drafts.set(chat, { text: $("text").value, pictures, attached }); Arch.close(); closeSettings(); document.body.classList.remove("by-expert");
   look++; run = ""; speaker.stop(); clearLog(); showButtons();
 }
 function arrive(id) {
@@ -595,7 +595,7 @@ async function loadFiles() {
   for (const f of now.slice(0, 500)) row(list, f.path, () => view(f.path), async () => { await api("/api/file?" + q({ project, path: f.path }), { method: "DELETE" }); loadFiles(); }, "file");
   if (now.length > 500) list.append(el("li", "none", `and ${now.length - 500} more`));
   if (old) list.append(el("li", "none", `and ${old} from earlier runs, in _archive`));
-  loadGit(); Binny.draw(); await Arch.refresh();
+  loadGit(); await Arch.refresh();
 }
 
 /* ---- projects from GitHub ---- */
@@ -700,7 +700,6 @@ let settingsOn = false;
 function openSettings(section) {
   if (settingsOn) return;
   if (Arch.on) Arch.goBack(); /* so that there is a chat under Settings */
-  Binny.close();
   settingsOn = true;
   $("log").hidden = $("composer").hidden = $("arch").hidden = true;
   $("settings-open").setAttribute("aria-current", "true");
@@ -891,5 +890,5 @@ async function status() {
   try { const j = await (await api("/api/status")).json(); s.textContent = j.engine ? `Running ${j.model || "locally"}, ${$("online").checked ? "online" : "offline"}` : "The engine is not running"; s.className = j.engine ? "" : "bad"; vision = !!j.vision; Object.assign(room, { size: j.context, most: j.engine ? j.context_most : 0, at: j.compact_at }); for (const id of ["context-size", "context-exact"]) $(id).disabled = !j.engine; if (!choosing) showContext(); }
   catch (e) { s.textContent = e.message; s.className = "bad"; }
 }
-Arch.init(); Binny.init(); status(); setInterval(() => { if (!document.hidden) { status(); if (!chats.some(c => c.state)) loadChats(); } }, 15000);
+Arch.init(); status(); setInterval(() => { if (!document.hidden) { status(); if (!chats.some(c => c.state)) loadChats(); } }, 15000);
 loadProjects().catch(e => problem(e.message)); loadChats();

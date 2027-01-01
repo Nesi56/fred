@@ -166,7 +166,7 @@ char *file_text(const char *path, const char **why) {
         size_t n = 0;
         char *t = file_read(path, MAX_TEXT, &n);
         if (t && !memchr(t, 0, n)) return t;
-        *why = compiled(path) ? "it is a compiled program, not text. Binny, in the list on the left, can take it apart" : t ? "not a text file" : "the file could not be read or is over 8 MB";
+        *why = compiled(path) ? "it is a compiled program, not text" : t ? "not a text file" : "the file could not be read or is over 8 MB";
         free(t);
         return NULL;
     }

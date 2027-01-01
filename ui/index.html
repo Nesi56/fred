@@ -8,7 +8,6 @@
 <link rel="stylesheet" href="/style.css">
 <script src="/import.js" defer></script>
 <script src="/arch.js" defer></script>
-<script src="/binny.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
 <body>
@@ -25,7 +24,6 @@
     <label for="project">Project</label>
     <div class="row"><select id="project"></select><button id="new-project">New</button><button id="hub-open">GitHub</button></div>
     <button type="button" id="arch-open"><span>Architecture</span><span id="arch-count"></span></button>
-    <button type="button" id="binny-open"><span>Binny</span><span id="binny-is"></span></button>
     <div id="git" hidden>
       <p class="note"><span></span><br><span id="git-note" role="status"></span></p>
       <div class="row"><button id="git-save">Save to GitHub</button><button id="git-update">Get updates</button></div>
@@ -116,23 +114,6 @@
         <div id="model-times"></div>
       </section>
     </div>
-  </div>
-  <div id="binny-page" class="page" tabindex="-1" hidden>
-    <div class="row"><h1>Binny</h1><span class="space"></span><button type="button" id="binny-back">Back to chat</button></div>
-    <p>Binny takes programs apart. Open a compiled program or a folder of code in it, and ask what it does. Fred does the thinking, and Binny gives him the tools.</p>
-    <div class="row" id="binny-do"><button type="button" class="main" id="binny-go">Open Binny</button><button type="button" id="binny-files"></button><button type="button" id="binny-stop">Stop Binny</button></div>
-    <p id="binny-note" role="status"></p>
-    <div id="binny-said"></div>
-    <section class="set">
-      <h2>Good to know</h2>
-      <ul class="note">
-        <li>It opens in a tab of its own. The first time, Fred downloads it from GitHub (4 MB).</li>
-        <li><b>For a compiled program,</b> press Open file in Binny. This needs Docker and an Intel or AMD processor. The first one downloads 664 MB more.</li>
-        <li><b>For a folder of code,</b> add it to a project in Fred and open that project's files from here. This needs neither.</li>
-        <li><b>Check what he finds.</b> Fred can be wrong. Binny shows the code he is talking about beside the chat.</li>
-        <li>Binny stops when Fred stops.</li>
-      </ul>
-    </section>
   </div>
   <div id="settings-page" class="page" tabindex="-1" hidden>
     <div class="row"><h1>Settings</h1><span class="space"></span><button type="button" id="settings-back">Back to chat</button></div>
