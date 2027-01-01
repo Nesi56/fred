@@ -183,6 +183,11 @@ class TestChat(Server):
         self.send("Summarise fruit.txt please", chat=chat)
         self.assertIn("[fruit.txt]", Engine.seen[1]["messages"][-1]["content"])
         self.assertEqual({t["function"]["name"] for t in Engine.seen[0]["tools"]}, {"list_files", "search_files", "read_file", "write_file", "edit_file", "list_chats", "read_chat", "show_picture", "show_visual"})
+    def test_a_single_digit_is_no_reason_to_bring_a_file(self):
+        """An address in a question has a 0 and a 1 in it, and so does every table. What comes along has to be read, which takes time."""
+        chat = self.chat({"planets.csv": "name,moons\nVenus,0\nEarth,1\nx,127\n"})
+        brought = lambda text: [d["files"] for t, d in self.send(text, chat=chat) if t == "sources"]
+        self.assertEqual([brought("show me http://10.0.0.1/red-panda.png"), brought("what is x?"), brought("how many moons has venus?")], [[], [["planets.csv:1"]], []]) # the third one: it is in the chat already
     @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
     def test_pdf(self):
         text = b"BT /F1 24 Tf 72 700 Td (Quarterly marzipan report) Tj ET"

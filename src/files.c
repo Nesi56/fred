@@ -318,7 +318,7 @@ static size_t next_term(const char **s, char *t) { /* lowercase word, camelCase 
     return n;
 }
 static int stop_word(const char *t) {
-    static const char S[] = " a an and are as at be been but by can could did do does for from had has hav how i if in into is it its just me my of on or our pleas should so tell than that th the their them then ther these they this to us was we wer what when wher which who why will with would you your about fil document say explain show summariz ";
+    static const char S[] = " a an and are as at be been but by can could did do does for from had has hav how i if in into is it its just me my of on or our pleas should so tell than that th the their them then ther these they this to us was we wer what when wher which who why will with would you your about fil document say explain show summariz http https www com ";
     char k[TLEN + 2];
     snprintf(k, sizeof k, " %s ", t);
     return strstr(S, k) != NULL;
@@ -330,17 +330,18 @@ static int by_score(const void *a, const void *b) {
     return x->file != y->file ? x->file - y->file : x->line - y->line;
 }
 
-/* Words of the query worth looking for. */
+/* Words of the query worth looking for. One letter or digit says next to nothing, so it counts only if that is all there is. */
 static int terms_of(const char *query, char q[TERMS][TLEN]) {
     char t[TLEN];
-    int nq = 0;
+    int nq = 0, n = 0;
     for (const char *p = query; *p && nq < TERMS;) {
         if (!next_term(&p, t) || stop_word(t)) continue;
         int dup = 0;
         for (int i = 0; i < nq; i++) dup |= !strcmp(q[i], t);
         if (!dup) strcpy(q[nq++], t);
     }
-    return nq;
+    for (int i = 0; i < nq; i++) if (q[i][1]) { if (n < i) strcpy(q[n], q[i]); n++; }
+    return n ? n : nq;
 }
 typedef struct { Chunk *c; size_t n, cap; double words; int df[TERMS]; } Index;
 /* Cuts a text near every "each" bytes, on a line end when there is one, and counts the terms in each piece. */
