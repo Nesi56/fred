@@ -651,7 +651,8 @@ static const Layer *moe;
 static int *who_picked;    /* [cap * 9]: token */
 static float *how_much;    /* [cap * 9] */
 static uint16_t *picked;   /* [cap][8] */
-static _Atomic int gates_shut[64];
+static float *part_of;     /* [cap * 9][DIM]: what each expert gives to each of its tokens */
+static int *part_at;       /* [cap][9]: which of those belong to a token, its best expert first */
 static float *x_turned[2];
 
 static void route(void *a, int p, int me) { /* 32 rows of the router; for many tokens all rows of one token */
@@ -687,6 +688,22 @@ static void pick(int i) { /* the eight best, and their shares */
 }
 #define GATE_PARTS 16  /* 32 rows of gates and of values each */
 #define ADD_PARTS 16   /* 128 rows each */
+/* The experts finish in any order, and a sum made in another order has other last digits: enough
+ * to change a word, now and then, where two are all but tied. So it waits for all of them, and
+ * is always made in the same order: asked again from the same point, a question then has the
+ * same answer. */
+static void add_up(void *a, int i, int me) {
+    const int *at = part_at + (size_t)i * (PICKED + 1);
+    const float *q[PICKED + 1];
+    float *o = Y + (size_t)i * DIM;
+    (void)a; (void)me;
+    for (int k = 0; k <= PICKED; k++) q[k] = part_of + (size_t)at[k] * DIM;
+    for (int r = 0; r < DIM; r += 8) {
+        F8 sum = load8(q[0] + r);
+        for (int k = 1; k <= PICKED; k++) sum += load8(q[k] + r);
+        save8(o + r, sum);
+    }
+}
 static void open_stage(Job *j, int stage, int parts) { atomic_store(&j->left, parts); atomic_store_explicit(&j->ticket, (uint32_t)stage << 16, memory_order_release); }
 static int parts_in(const Job *j, int stage) { return stage == GATES ? GATE_PARTS : stage == TURNING ? (j->n + 15) / 16 : stage == ADDING ? ADD_PARTS : 0; }
 static void do_part(Job *j, int stage, int p, int me) {
@@ -718,9 +735,7 @@ static void do_part(Job *j, int stage, int p, int me) {
                 q.x += (size_t)j->first * 256; q.mul += j->first; q.sum += j->first;
                 mat_band_many(&j->d, &q, NULL, j->n, g, y);
             }
-            while (atomic_exchange_explicit(&gates_shut[g], 1, memory_order_acquire)) breathe();
-            for (int i = 0; i < j->n; i++) { float *o = Y + (size_t)tok[i] * DIM + g * BAND; for (int r = 0; r < BAND; r += 8) save8(o + r, load8(o + r) + load8(y + i * BAND + r) * w[i]); }
-            atomic_store_explicit(&gates_shut[g], 0, memory_order_release);
+            for (int i = 0; i < j->n; i++) { float *o = part_of + (size_t)(j->first + i) * DIM + g * BAND; for (int r = 0; r < BAND; r += 8) save8(o + r, load8(y + i * BAND + r) * w[i]); }
         }
     }
 }
@@ -764,6 +779,8 @@ static void experts(const Layer *l, int layer, int n) {
         picked = malloc(sizeof *picked * (size_t)cap * PICKED);
         who_picked = malloc(sizeof(int) * (size_t)cap * (PICKED + 1));
         how_much = malloc(sizeof(float) * (size_t)cap * (2 * PICKED + 2));
+        part_of = room((size_t)cap * (PICKED + 1) * DIM);
+        part_at = malloc(sizeof(int) * (size_t)cap * (PICKED + 1));
         x_turned[0] = room(DIM); x_turned[1] = room(DIM);
     }
     Mat order;
@@ -783,7 +800,9 @@ static void experts(const Layer *l, int layer, int n) {
     float *share = how_much + (size_t)moe_n * (PICKED + 1); /* move the shares to where each expert finds its own */
     memcpy(share, how_much + moe_n, sizeof(float) * (size_t)n * PICKED);
     for (int i = 0; i < n; i++) {
-        for (int k = 0; k < PICKED; k++) { int s = start[picked[i * PICKED + k]]++; who_picked[s] = i; how_much[s] = share[(size_t)k * (size_t)n + (size_t)i]; }
+        int *mine = part_at + (size_t)i * (PICKED + 1);
+        for (int k = 0; k < PICKED; k++) { int s = mine[k] = start[picked[i * PICKED + k]]++; who_picked[s] = i; how_much[s] = share[(size_t)k * (size_t)n + (size_t)i]; }
+        mine[PICKED] = at + i;
         who_picked[at + i] = i;
         how_much[at + i] = 1.f / (1.f + expf(-logit[(size_t)i * (EXPERTS + 1) + EXPERTS]));
     }
@@ -791,9 +810,9 @@ static void experts(const Layer *l, int layer, int n) {
         uint8_t *t = tables;
         for (int i = 0; i < n_jobs; i++) { jobs[i].t = t; t += 64 << 10; if (jobs[i].e == EXPERTS) { jobs[i].tu = t; t += 64 << 10; } jobs[i].td = t; t += 16 << 10; }
     }
-    memset(Y, 0, sizeof(float) * (size_t)n * DIM);
     atomic_store(&j->ticket, (uint32_t)ABSENT << 16);
     team_run(work, NULL, team_size);
+    if (n == 1) add_up(NULL, 0, 0); else team_run(add_up, NULL, n);
 }
 
 /* ---- word pairs and triples ---- */

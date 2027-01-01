@@ -131,6 +131,15 @@ class Engine(Base):
         self.assertEqual([e["layers"], e["active"]], [40, 8])
         self.assertEqual(len(e["uses"]), e["layers"] * e["experts"])
 
+    def test_the_same_question_has_the_same_answer(self):
+        """The experts finish in any order. While they were also added up in that order, this
+        question had three answers in six tries, with nothing guessed and nothing left to chance."""
+        q = [{"role": "user", "content": "Write a C function that reverses a string in place."}]
+        self.post("/guess", {"n": 0})
+        self.ask(q, max_tokens=30)      # this one reads the question, and the others go on from what was kept of it
+        said = [self.ask(q, max_tokens=30)["choices"][0]["message"]["content"] for _ in range(5)]
+        self.assertEqual(said, said[:1] * 5)
+
     def test_what_is_guessed_and_then_put_back_leaves_no_mark(self):
         """Guesses the model rejects have to be undone, and thirty of its forty layers keep a
         running memory that cannot be wound back by forgetting a token, so the whole of it is
