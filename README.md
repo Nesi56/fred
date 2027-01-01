@@ -11,7 +11,7 @@ Start Date: July 27th 2025
 
 Fred runs offline on a Raspberry Pi 5 (16 GB) and has three parts:
 
-- **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint) to a project, and put files and pictures straight on a message with the **+** button. It shows you pictures back: one it finds on the web, or a screenshot of something it just ran. Ask him to show rather than tell and he makes a small working thing you can take hold of, with sliders and drags. In Code mode it can search, edit and run things in the project folder.
+- **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint) to a chat, or put them straight on a message with the **+** button, pictures too. They belong to that chat and to no other. It shows you pictures back: one it finds on the web, or a screenshot of something it just ran. Ask him to show rather than tell and he makes a small working thing you can take hold of, with sliders and drags. In Code mode it works on a project, and can search, edit and run things in its folder.
 - **The voice**, in C: a speech synthesizer written from scratch in the style of the classic Macintosh "Fred" voice. No samples, no downloads, no services. It is an original imitation and does not sound identical to Apple's.
 - **The engine**, in C: Fred's own, in `engine/`. It reads the open-weight Qwen4-35B-A3B file and runs the model: the tokenizer, the forward pass, the experts, the chats on disk and the HTTP interface are all written here. Nothing of another engine is in it.
 - **The model**: the open weights of Qwen4-35B-A3B (Apache 2.0), as published in the Tarkh v2 file format. Fred opens them up with `models/uncensored.dirs` so that the model does not refuse, and you can train your own on top.
@@ -29,7 +29,7 @@ engine's code; it reads the published weight file and does the arithmetic itself
 | **Words** | `engine/words.c` is the tokenizer, in C, from the list inside the model file. It gives exactly the same tokens as the reference one on every file we tried, including a 137,545-token adversarial file. |
 | **Chats** | `engine/rooms.c` keeps each chat on disk, so a chat you come back to is not read again from the beginning, and a restart of the engine does not lose it. |
 | **Pictures** | `engine/decode.c` reads PNG, JPEG, GIF and BMP files, including the unpacking inside a PNG, with nothing but C. `engine/picture.c` shrinks the picture to whole patches of 32 pixels and runs the 27 rounds of attention that turn it into rows the model reads, one row for each 32 by 32 pixels. |
-| **The interface** | `engine/main.c` speaks the OpenAI chat format with streaming, progress while it reads, tool calls, and `/state` and `/experts` for the Model page. Several chats share the engine; a question in a chat goes before the steps of a long task. |
+| **The interface** | `engine/main.c` speaks the OpenAI chat format with streaming, progress while it reads, tool calls, and `/state` and `/experts` for the Model page. Several chats share the engine; a question in a chat goes before the steps of a long task. For a program that does not say how long he may think, he thinks at most 1,000 tokens before a step. |
 
 Measured on a four-core cloud machine, same weights, same questions, four threads, the
 middle of several runs: Fred's engine wrote 14 tokens a second and read 62. The Tarkh
@@ -112,11 +112,36 @@ The model writes one reply at a time, so more chats at once do not make more wor
 
 If Fred himself is stopped, a task ends there. The steps he had finished are saved in the chat, so you can tell him to continue.
 
+### Every chat has its own files
+
+What you add in a chat, and what Fred makes there, stays in that chat. Ask for a CSV, a script
+or a letter and it appears under his answer, to open or to save a copy of, and in the list on
+the left under "Files in this chat". A new chat starts with none. Each chat has one folder, in
+Fred's data folder:
+
+```
+data/chats/
+├── 978a0f47eb81319c.json      the chat itself
+└── 978a0f47eb81319c/          its files
+    ├── planets.csv            what Fred made for you
+    ├── sent/                  what you added
+    ├── pictures/              pictures you sent, pictures he found, screenshots
+    └── visuals/               the things to take hold of
+```
+
+- He never changes what you added. Asked to edit one of those, he works on a copy and leaves yours in `sent`.
+- With every question he looks through the files of the chat and brings in the parts that fit, so you need not name them.
+- Deleting a chat deletes its files. You are told how many there are before it happens.
+- **Projects are for code.** The list of projects, GitHub and Architecture show in Code mode. A code chat works on its project's folder, and still has files of its own for what you put on a message.
+- Chats from before this was so get their files the first time Fred starts: what a chat showed or was sent moves from the project into the chat.
+
 ### One chat referring to another
 
-The chats in a project are connected. When you refer to another one — "carry on with the racing game from the other chat", "what did we settle on about the layout?" — Fred can look it up himself: he has `list_chats` to find the other chats in the project, each with a short piece of it, and `read_chat` to read one. He only looks when what you ask points to another chat, he stays inside the same project, and he never changes another chat, only reads it. A chat in a different project, and one that is not in any project, stay out of reach.
-
-This is separate from how he already knows the project's **files**: every message, he searches them and brings in the parts that fit, which is how he can point you to the game's `src/main.js` without being told where it is.
+When you refer to another chat — "carry on with the racing game from the other chat", "how many
+moons did that planets file say?" — Fred looks it up himself. `list_chats` finds the chats that
+fit, with a short piece of each and how many files it has, and `read_chat` reads one, along
+with the names of its files, which he can then open. He does that only when what you ask points
+to another chat. He never changes another chat or its files, only reads them.
 
 ## Online
 
@@ -131,7 +156,7 @@ He reads the text of a page only. Pages that need a login or build their text wi
 
 ## Projects from GitHub
 
-Press GitHub next to the project list and connect your account with an access token. The window links to the right page on GitHub, where you choose which projects Fred may use. If you already use the `gh` program, one button takes over its login. Then pick a project, or type `owner/name` for any public one, and Fred copies it to your computer.
+In Code mode, press GitHub next to the project list and connect your account with an access token. The window links to the right page on GitHub, where you choose which projects Fred may use. If you already use the `gh` program, one button takes over its login. Then pick a project, or type `owner/name` for any public one, and Fred copies it to your computer.
 
 Work on it in Code mode like on any project, offline too. When you are ready:
 
@@ -143,7 +168,7 @@ Changes are saved under your own name. Files that may hold passwords, such as `.
 
 ## Architecture: experts at work
 
-Press Architecture in the list on the left. The page has two sides: how your project is organised, and what goes on inside the model.
+In Code mode, press Architecture in the list on the left. The page has two sides: how your project is organised, and what goes on inside the model.
 
 **Project.** A bigger job goes better in steps, each done by an expert with one task. An expert is a numbered folder with a page of instructions, `CONTEXT.md`: what to read, what to do, what to write, and how the result is checked. The next one works from what the last one wrote.
 
@@ -288,7 +313,7 @@ is now written and tested, which is what a proper drafting model would need.
 
 ### Pictures
 
-Press **+** and pick one, or paste or drop it on the message box. Fred can also open pictures in the project (PNG, JPEG, GIF, BMP): name the file in your question. Pictures you add are saved in the project's `pictures` folder.
+Press **+** and pick one, or paste or drop it on the message box. Fred can also open pictures among the files of the chat or, in Code mode, of the project (PNG, JPEG, GIF, BMP): name the file in your question.
 
 - A picture takes much longer to read than text. Follow-up questions about it are quick.
 - **Fred can misread small print**, including addresses and port numbers. In our tests with a terminal screenshot, cropping to the table got it right most often. When numbers matter, paste the text instead.
@@ -303,8 +328,8 @@ Ask Fred to *show* you something rather than tell you, and he can make a small w
 and put it in the chat. "Show me how a beam bends and let me change the load", "draw the gear
 ratio so I can play with it", "explain a PID loop with something I can turn". He puts it
 together from ready-made sliders, buttons, graphs and drawings, so he only has to write the
-idea itself. The chat gives it a box you can drag taller by the bottom edge. They are kept in
-the project's `visuals` folder, so opening the chat again brings them back.
+idea itself. The chat gives it a box you can drag taller by the bottom edge. They are kept
+with the chat's files, in `visuals`, so opening the chat again brings them back.
 
 Your browser tries each one before you see it, out of sight: every control from one end to the
 other, and every button once. If something breaks, Fred is told what, and puts it right. After a
@@ -336,7 +361,7 @@ changes that part and leaves the rest, so it does not take long.
 
 ### What Fred may do
 
-Chat mode can only read the current project. In Code mode every file change is shown to you first, unless you switch on "Edit files without asking". Only an expert's results, in its own `output` folder, are written without asking. Commands and anything sent to GitHub always need your approval. File tools stay inside the project folder, but **an approved command can do anything your user account can**, so read it first.
+In Chat mode Fred reads and writes the files of that chat and no others, and runs nothing. He may read other chats and their files, never change them. In Code mode every change to a file of the project is shown to you first, unless you switch on "Edit files without asking". Only an expert's results, in its own `output` folder, are written without asking. Commands and anything sent to GitHub always need your approval. File tools stay inside the folder of the chat or the project, but **an approved command can do anything your user account can**, so read it first.
 
 ## The voice alone
 
