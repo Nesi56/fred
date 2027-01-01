@@ -342,8 +342,8 @@ What keeps it safe, since this is code Fred wrote and not code anyone read:
   the server, not from the frame around it.
 
 He cannot see the thing he made, so he will tell you what it does and what to try, not how it
-looks. He can also get it wrong, so try it with numbers you know first. Say what to change and he
-will make it again.
+looks. He can also get it wrong, so try it with numbers you know first. Say what to change: he
+changes that part and leaves the rest, so it does not take long.
 
 ### What Fred may do
 

@@ -830,6 +830,22 @@ class TestVision(Server):
         self.assertTrue(bare.startswith("<!DOCTYPE html>"))
         self.assertLess(bare.index("--ink"), bare.index("just this"))
 
+    def test_a_visual_is_changed_without_writing_it_again(self):
+        change = lambda old, new: [("show_visual", {"title": "x", "old_text": old, "new_text": new})]
+        def go(*script, **kw):
+            Engine.seen, Engine.script = [], [*script, "Done."]
+            ev = self.send("go on", **kw)
+            return dict(ev)["chat"]["id"], [(self.home / v).read_text() for t, d in ev if t == "result" for v in d.get("visuals", [])], Engine.seen[-1]["messages"][-1]["content"]
+        self.assertIn("Error: there is none to change yet", go(change("a", "b"))[2])
+        page = "<html><head><title>x</title></head><body>\n<script>\n  const a = 5;\n  f(a); g(a);\n</script></body></html>"
+        chat, pages, _ = go([("show_visual", {"title": "x", "html": page})])
+        pages = go(change("(a)", "(a + 1)"), chat=chat)[1]     # in a later turn, everywhere it stands
+        self.assertEqual(pages[0].count("Content-Security-Policy"), 1)
+        self.assertIn("f(a + 1); g(a + 1);", pages[0])
+        pages = go(change("const a = 5;\nf(a + 1); g(a + 1);", "const a = 6;\nf(a + 2); g(a + 1);"), chat=chat)[1] # set in otherwise
+        self.assertIn("  const a = 6;\n  f(a + 2); g(a + 1);", pages[0])
+        self.assertIn("Error: old_text is not in that page.", go(change("const b = 7;", ""), chat=chat)[2])
+        self.assertNotIn("g(a", go(change(" g(a + 1);", ""), chat=chat)[1][0]) # taken out
     def test_a_visual_has_the_parts_he_is_told_about(self):
         body = self.made("<script>fred.slider('Mass', 1, 50, 10, 'kg')</script>")[1]
         told = next(t["function"]["description"] for t in Engine.seen[-1]["tools"] if t["function"]["name"] == "show_visual")

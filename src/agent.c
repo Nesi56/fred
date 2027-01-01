@@ -108,7 +108,7 @@ static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is
     "fred.drawing(260, (ctx, width, height) => { ... }); a drawing on a canvas 260 pixels high. y grows downward: what falls, sags or hangs lower gets a larger y. For something that moves by itself take a fourth, (ctx, width, height, seconds): the time since it began.\\n" \
     "const k = fred.fit(bend, 80); in a drawing, the scale for a size that a slider changes, such as how far a beam bends: the pixels for each unit, so that bend * k is 80 at most. It is picked once and kept as long as everything fits, so a change still shows. This is the only place to make something look bigger: the formulas keep real values, such as the stiffness of a steel beam, so that the numbers are right as well. What never changes, such as the length of a beam, takes the whole width.\\n" \
     "fred.button('Shuffle', () => { ... }); a button.\\n" \
-    "They label and place themselves, look like the rest of Fred, light or dark, and are worked out and drawn again after every change. So write no elements, styles, layout or events of your own. To draw, the colors are 'var(--ink)', 'var(--mute)', 'var(--green)', 'var(--blue)', 'var(--red)', 'var(--orange)' and 'var(--violet)'. Keep it small: one drawing or graph, and the controls that were asked for. Write each formula once, as a function, and use that everywhere. No address is fetched. Call this first, and say after it, in a sentence or two, what to try.", S("title", "one line saying what it shows") "," S("html", "the page: a <script> that uses these parts"), "\"title\",\"html\"")
+    "They label and place themselves, look like the rest of Fred, light or dark, and are worked out and drawn again after every change. So write no elements, styles, layout or events of your own. To draw, the colors are 'var(--ink)', 'var(--mute)', 'var(--green)', 'var(--blue)', 'var(--red)', 'var(--orange)' and 'var(--violet)'. Keep it small: one drawing or graph, and the controls that were asked for. Write each formula once, as a function, and use that everywhere. No address is fetched. Call this first, and say after it, in a sentence or two, what to try.", S("title", "one line saying what it shows") "," S("html", "the page: a <script> that uses these parts") "," S("old_text", "to change a line or two of the last one, in place of html: those lines alone, exactly as you wrote them, never the whole page") "," S("new_text", "what goes in their place, everywhere they stand"), "\"title\"")
 #define SHOW_TOOL FN("show_picture", "Put a picture in the chat, where the user sees it and you can look at it yourself. Use it whenever the user asks to be shown something rather than told about it: a picture from the web, or one the project made, such as a screenshot of a program you ran. Never answer with the address of a picture when you could show it.", S("path", "a file in the project, or a web address ending in .png, .jpg and so on") "," S("about", "optional: one line saying what it shows"), "\"path\"")
 
 /* Other chats in this project, read-only, for when the user refers to one. */
@@ -688,8 +688,47 @@ static void show_tool(Turn *t, const Json *a, Buf *out, Json *result) {
 /* show_visual. The page is kept in the project so the chat still has it later, and is wrapped
  * in a rule that lets nothing out: it may draw and run its own script, and may not reach the
  * network. The browser runs it walled off from the rest of Fred. */
+#define VISUAL_RULE /* default-src 'none' stops it reaching anything at all; the rest lets it draw and run itself. */ \
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; " \
+    "script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:\">\n"
+static char *last_visual(const Turn *t) { /* as he wrote it: the one of this turn, or the last one in the chat */
+    if (t->page) return xstrdup(t->page);
+    const char *name = NULL;
+    for (const Json *m = t->messages->child; m; m = m->next) {
+        const char *s = !strcmp(json_str(m, "role", ""), "tool") ? strstr(json_str(m, "content", ""), "visuals/made-") : NULL;
+        if (s && s < json_str(m, "content", "") + 40) name = s;
+    }
+    if (!name) return NULL;
+    char *path = xstrndup(name, strcspn(name, " ,")), *full = project_path(t->root, path, 0), *s = full ? file_read(full, VISUAL_BYTES * 2, NULL) : NULL, *rule = s ? strstr(s, VISUAL_RULE) : NULL;
+    if (rule) memmove(rule, rule + strlen(VISUAL_RULE), strlen(rule + strlen(VISUAL_RULE)) + 1);
+    free(path); free(full);
+    return s;
+}
+/* Writing a page again takes him a minute or more, and one line of it a few seconds. NULL if it cannot be done. */
+static char *changed_visual(const Turn *t, const char *old, const char *with, Buf *out) {
+    char *was = last_visual(t), *better = NULL;
+    Buf now = { 0 }, near = { 0 };
+    size_t n = strlen(old);
+    const char *from = was, *hit;
+    if (!was) { buf_str(out, "Error: there is none to change yet. Give the whole page in html."); return NULL; }
+    if (strstr(was, old)) for (; (hit = strstr(from, old)); from = hit + n) { buf_add(&now, from, (size_t)(hit - from)); buf_str(&now, with); }
+    else { /* it may only be set in by more or less */
+        long at = seen_find(was, old, with, &n, &better, &near);
+        if (at < 0) buf_fmt(out, "Error: old_text is not in that page. %s%s%s", near.n ? "The lines that come closest are:\n" : "", near.n ? near.s : "", "Copy it exactly, or give the whole page in html.");
+        else { buf_add(&now, was, (size_t)at); buf_str(&now, better); from = was + at + n; }
+    }
+    if (now.n || from != was) buf_str(&now, from);
+    free(was); free(better); buf_free(&near);
+    return now.s ? buf_take(&now) : NULL;
+}
 static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fred's look goes in when it is served */
-    const char *title = json_str(a, "title", ""), *html = json_str(a, "html", "");
+    const char *title = json_str(a, "title", ""), *html = json_str(a, "html", ""), *old = json_str(a, "old_text", "");
+    int part = !*html && *old;
+    if (part) {
+        char *now = changed_visual(t, old, json_str(a, "new_text", ""), out);
+        if (!now) return;
+        free(t->page); html = t->page = now;
+    }
     size_t n = strlen(html);
     if (!n) { buf_str(out, "Error: html is missing. Give the whole page."); return; }
     if (n > VISUAL_BYTES) { buf_fmt(out, "Error: that page is %zu KB and the most is %u KB. Make it simpler.", n / 1024, VISUAL_BYTES / 1024); return; }
@@ -697,12 +736,10 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     if (!bare && !strstr(html, "<")) { buf_str(out, "Error: that is not a page. Give HTML: a <script> that uses the parts."); return; }
 
     Buf page = { 0 };
-    /* default-src 'none' stops it reaching anything at all; the rest lets it draw and run itself. */
-    static const char RULE[] = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; "
-        "script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:\">\n";
     size_t at = page_head(html);
-    buf_add(&page, html, at); buf_str(&page, at ? "\n" : ""); buf_str(&page, RULE);
+    buf_add(&page, html, at); buf_str(&page, at ? "\n" : ""); buf_str(&page, VISUAL_RULE);
     buf_fmt(&page, bare ? "<script>\n%s\n</script>\n" : "%s", html + at);
+    if (!part) { free(t->page); t->page = xstrdup(html); }
 
     Buf name = { 0 };
     static unsigned seq;

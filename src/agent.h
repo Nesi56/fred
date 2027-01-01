@@ -22,6 +22,7 @@ typedef struct Turn {
     const Json *expert;    /* whose job this is (experts.h), or NULL */
     Json *own;             /* results that expert has written in this turn; set by turn_run */
     int writes;            /* files written or edited in this turn; set by turn_run */
+    char *page;            /* the last page he made in this turn, for when he changes a part of it; the caller frees it */
     long long since;       /* when it last finished: results that have not changed after that are its own, too */
     const char *extra;     /* goes with the message for the model to read, or NULL */
     const Json *files;     /* files the user put on this message: read whether or not it names them */
