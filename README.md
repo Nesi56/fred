@@ -323,11 +323,12 @@ This uses 0.6 GB of disk. `VISION=0 ./scripts/install-pi.sh` leaves it out. The 
 ### Things to take hold of
 
 Ask Fred to *show* you something rather than tell you, and he can make a small working thing
-and put it in the chat: a slider, a drag, a button. "Show me how a beam bends and let me change
-the load", "draw the gear ratio so I can play with it", "explain a PID loop with something I can
-turn". He writes one whole page, and the chat gives it a box you can drag taller by the bottom
-edge. They are kept in the project's `visuals` folder, so opening the chat again brings them
-back.
+and put it in the chat. "Show me how a beam bends and let me change the load", "draw the gear
+ratio so I can play with it", "explain a PID loop with something I can turn". The chat gives it a box you can drag taller by the bottom edge. They are kept in
+the project's `visuals` folder, so opening the chat again brings them back.
+
+It looks like the rest of Fred, light or dark. Change the theme and it changes too, and keeps
+what you had set in it. The ones he made before he knew how do the same.
 
 What keeps it safe, since this is code Fred wrote and not code anyone read:
 
@@ -339,7 +340,8 @@ What keeps it safe, since this is code Fred wrote and not code anyone read:
   the server, not from the frame around it.
 
 He cannot see the thing he made, so he will tell you what it does and what to try, not how it
-looks. Say what to change and he will make it again.
+looks. He can also get it wrong, so try it with numbers you know first. Say what to change and he
+will make it again.
 
 ### What Fred may do
 

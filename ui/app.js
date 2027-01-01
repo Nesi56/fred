@@ -66,6 +66,7 @@ showLook();
 
 /* theme (system / light / dark) and text size, kept in this browser */
 const appear = { theme: store.get("theme", "system"), size: store.get("size", "normal") };
+const isDark = () => appear.theme === "dark" || appear.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches;
 function applyAppear() { const h = document.documentElement; h.dataset.theme = appear.theme; h.dataset.size = appear.size; showLook(); }
 function showAppear() {
   for (const i of document.getElementsByName("theme")) i.checked = i.value === appear.theme;
@@ -323,17 +324,22 @@ function visual(path, title, project = $("project").value) {
   frame.loading = "lazy";
   /* src, not srcdoc: a srcdoc frame is given this page's own rules, which forbid the inline
    * script every one of these is made of. Loaded as a page of its own it brings its own. */
-  frame.src = "/api/visual?" + q({ project, path });
+  frame.src = "/api/visual?" + q({ project, path, look: isDark() ? "dark" : "light" });
+  frame.onload = () => setTimeout(() => { frame.dataset.look ??= "light"; }, 2000); /* it is hidden until it says what it looks like */
   box.append(frame); fig.append(cap, box);
-  /* It cannot be measured from here: it is walled off on purpose. So it says how tall it is,
-   * and is believed only until the user drags the box, after which the size is theirs. */
   box.addEventListener("pointerdown", () => { box.dataset.own = "1"; }, { once: true });
-  addEventListener("message", e => {
-    if (e.source !== frame.contentWindow || e.data?.fred !== "height" || box.dataset.own) return;
-    box.style.height = Math.min(Math.max(+e.data.px + 4, 80), 900) + "px";
-  });
   return fig;
 }
+/* It cannot be looked into from here: it is walled off on purpose. So it says how tall it is,
+ * and is believed only until the user drags the box, after which the size is theirs. It also says
+ * whether it is drawn for a light page or a dark one. When that is not the theme, now or after the
+ * user changes it, style.css turns it over as it stands: loading it again would lose what was set. */
+addEventListener("message", e => {
+  const frame = e.data?.fred === "height" && [...document.querySelectorAll(".visual iframe")].find(f => f.contentWindow === e.source);
+  if (!frame) return;
+  if (e.data.look) frame.dataset.look = e.data.look === "dark" ? "dark" : "light";
+  if (!frame.parentNode.dataset.own) frame.parentNode.style.height = Math.min(Math.max(+e.data.px + 4, 80), 900) + "px";
+});
 function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p)) add(shot(p, undefined, true)); add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
 function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; room.used = 0; showContext(); }
 function compacted(text) { const d = el("details"); d.append(el("summary", "", "Fred summed up everything above to make room"), el("pre", "", text)); return d; }

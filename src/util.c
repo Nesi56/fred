@@ -130,6 +130,19 @@ int run_capture(char *const argv[], const char *dir, int both, int ms, size_t ma
     return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
 }
 
+/* Inside the head, or as early as can be. Never before the doctype: a browser that finds
+ * anything ahead of that lays the page out as in the nineties. */
+size_t page_head(const char *html) {
+    static const char *const AFTER[] = { "<head", "<html", "<!doctype" };
+    for (int i = 0; i < 3; i++) {
+        size_t n = strlen(AFTER[i]);
+        const char *p = html;
+        while ((p = strcasestr(p, AFTER[i])) && isalnum((unsigned char)p[n])) p += n; /* <header> is not it */
+        if (p && (p = strchr(p, '>'))) return (size_t)(p + 1 - html);
+    }
+    return 0;
+}
+
 size_t utf8_cut(const char *s, size_t n) {
     size_t l = strlen(s);
     if (l <= n) return l;

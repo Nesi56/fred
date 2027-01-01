@@ -679,7 +679,7 @@ static void show_tool(Turn *t, const Json *a, Buf *out, Json *result) {
 /* show_visual. The page is kept in the project so the chat still has it later, and is wrapped
  * in a rule that lets nothing out: it may draw and run its own script, and may not reach the
  * network. The browser runs it walled off from the rest of Fred. */
-static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) {
+static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fred's look goes in when it is served */
     const char *title = json_str(a, "title", ""), *html = json_str(a, "html", "");
     size_t n = strlen(html);
     if (!n) { buf_str(out, "Error: html is missing. Give the whole page."); return; }
@@ -690,19 +690,8 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) {
     /* default-src 'none' stops it reaching anything at all; the rest lets it draw and run itself. */
     static const char RULE[] = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; "
         "script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:\">\n";
-    /* It is shown in a box whose height nobody knows until it has drawn itself, so it says.
-     * The chat listens, and stops listening the moment the user drags the box to their own size. */
-    /* The body, not the whole document: a document is never shorter than the frame it is in,
-     * so measuring that would make the box grow a little every time it was measured. */
-    static const char MEASURE[] = "\n<script>(function(){var t;function say(){try{var b=document.body;if(!b)return;"
-        "var c=getComputedStyle(b),px=Math.ceil(b.scrollHeight+parseFloat(c.marginTop||0)+parseFloat(c.marginBottom||0));"
-        "parent.postMessage({fred:'height',px:px},'*')}catch(e){}}"
-        "function soon(){clearTimeout(t);t=setTimeout(say,50)}addEventListener('load',soon);"
-        "addEventListener('resize',soon);try{new ResizeObserver(soon).observe(document.documentElement)}catch(e){}soon()})()</script>\n";
-    const char *head = strstr(html, "<head>");
-    if (head) { buf_add(&page, html, (size_t)(head + 6 - html)); buf_str(&page, "\n"); buf_str(&page, RULE); buf_str(&page, head + 6); }
-    else { buf_str(&page, RULE); buf_str(&page, html); }
-    buf_str(&page, MEASURE);
+    size_t at = page_head(html);
+    buf_add(&page, html, at); buf_str(&page, at ? "\n" : ""); buf_str(&page, RULE); buf_str(&page, html + at);
 
     Buf name = { 0 };
     static unsigned seq;

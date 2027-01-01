@@ -31,6 +31,7 @@ int run_capture(char *const argv[], const char *dir, int both, int ms, size_t ma
 long long now_ms(void); /* a clock that is never set back */
 long long now_s(void);  /* to compare with the times of files: time() can be a few ms behind those */
 
+size_t page_head(const char *html); /* where something can go in before all of a page's own */
 size_t utf8_cut(const char *s, size_t n); /* largest cut <= n that splits no character */
 
 /* ---- JSON ---- */

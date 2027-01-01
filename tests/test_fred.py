@@ -807,16 +807,54 @@ class TestVision(Server):
                 code, _ = self.req("GET", "/api/visual", project="Home", path=path)
                 self.assertIn(code, (400, 404))
 
+    def made(self, html):
+        """A page he made, as the browser gets it."""
+        Engine.script = [[("show_visual", {"title": "x", "html": html})], "Done."]
+        path = [d for t, d in self.send("show me", mode="code") if t == "result"][0]["visuals"][0]
+        return path, self.req("GET", "/api/visual", raw=True, project="Home", path=path)[1].decode()
+
+    def test_a_visual_looks_like_the_rest_of_fred(self):
+        """His page is given Fred's colors, buttons and font when it is served, ahead of its own
+        styles so that those still count. So pages made before this get them too."""
+        path, body = self.made("<!DOCTYPE html><html><head><meta charset=utf-8><style>p{margin:0}</style></head><body>hi</body></html>")
+        self.assertTrue(body.startswith("<!DOCTYPE html>"))
+        self.assertLess(body.index("<head>"), body.index("--ink"))
+        self.assertLess(body.index("--ink"), body.index("p{margin:0}"))
+        self.assertNotIn("--ink", (self.home / path).read_text())
+        (self.home / "visuals/older.html").write_text("<meta name=was><!DOCTYPE html><html lang=en><body><header>old</header></body></html>")
+        old = self.req("GET", "/api/visual", raw=True, project="Home", path="visuals/older.html")[1].decode()
+        self.assertTrue(old.startswith("<!DOCTYPE html>"))                    # or the browser lays it out as in the nineties
+        self.assertLess(old.index("<html lang=en>"), old.index("--ink"))      # <header> is not the head
+        self.assertLess(old.index("--ink"), old.index("<header>"))
+        bare = self.made("<p>just this</p>")[1]
+        self.assertTrue(bare.startswith("<!DOCTYPE html>"))
+        self.assertLess(bare.index("--ink"), bare.index("just this"))
+
+    def test_a_visual_with_colors_of_its_own_is_told_apart(self):
+        """Dark text of its own cannot be read on a dark page, so such a page is drawn as it was
+        meant, and turned over by the chat. One that only names Fred's colors needs none of that."""
+        page = "<!DOCTYPE html><html><head></head><body><script>c.strokeStyle = '%s'</script><p style='white-space: nowrap'>&#8901;</p></body></html>"
+        for color, own in (("var(--ink)", False), ("#e53935", False), ("rgb(59, 130, 246)", False), ("hsl(210, 60%, 50%)", False), ("#ffeb3b", False),
+                           ("#333", True), ("#2c3e50", True), ("#f0f4f8", True), ("white", True), ("black", True), ("rgba(0,0,0,.2)", True), ("hsl(0, 0%, 10%)", True)):
+            with self.subTest(color=color):
+                (self.home / "visuals").mkdir(exist_ok=True); (self.home / "visuals/color.html").write_text(page % color)
+                body = self.req("GET", "/api/visual", raw=True, project="Home", path="visuals/color.html")[1].decode()
+                self.assertEqual('<meta name="fred"' in body, own)
+
     def test_a_visual_says_how_tall_it_is(self):
         """It is walled off, so the chat cannot measure it. The body is measured, not the
         document, which is never shorter than the frame and would creep bigger every time."""
-        Engine.script = [[("show_visual", {"title": "x", "html": "<!DOCTYPE html><html><body>hi</body></html>"})], "Done."]
-        path = [d for t, d in self.send("show me", mode="code") if t == "result"][0]["visuals"][0]
-        kept = (self.home / path).read_text()
-        self.assertIn("postMessage", kept)
-        self.assertIn("document.body", kept)
-        self.assertNotIn("documentElement.scrollHeight", kept)
-        self.assertTrue(kept.rstrip().endswith("</script>"))
+        body = self.made("<!DOCTYPE html><html><body>hi</body></html>")[1]
+        self.assertIn("postMessage", body)
+        self.assertIn("document.body", body)
+        self.assertNotIn("documentElement.scrollHeight", body)
+
+    def test_a_visual_that_is_gone(self):
+        """The chat still has its box, so what comes up in it is a page and not an error in code."""
+        code, body, r = self.req("GET", "/api/visual", raw=True, project="Home", path="visuals/made-0-0.html")
+        self.assertEqual((code, r.getheader("Content-Type")), (404, "text/html; charset=utf-8"))
+        self.assertIn(b"no longer in the project", body)
+        self.assertIn(b"--ink", body)
 
     def test_showing_what_is_not_a_picture(self):
         self.put("notes.txt", b"hello"); self.put("broken.png", b"not a picture")

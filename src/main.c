@@ -14,6 +14,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <math.h>
 #include <netdb.h>
 #include <poll.h>
 #include <pthread.h>
@@ -34,7 +35,7 @@
 #define MAX_CLIENTS 48
 #define MIN_CTX 8192
 
-extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[], ui_import_start[], ui_import_end[], ui_arch_start[], ui_arch_end[], ui_binny_start[], ui_binny_end[], set_guide_start[];
+extern const char ui_html_start[], ui_html_end[], ui_css_start[], ui_css_end[], ui_js_start[], ui_js_end[], ui_import_start[], ui_import_end[], ui_arch_start[], ui_arch_end[], ui_visual_start[], ui_visual_end[], ui_binny_start[], ui_binny_end[], set_guide_start[];
 
 static struct {
     char *data, *host, *port, *token; /* token is NULL when only this machine can connect */
@@ -265,16 +266,60 @@ end:
  * header puts it in a sandbox of its own: an origin that is nobody's, so its script cannot
  * touch Fred or the user's chats, and default-src 'none' means it cannot reach the network.
  * That holds however it is opened, not only inside the frame in the chat. */
+static int fixed_colors(const char *s) { /* very dark or nearly white ones, which are lost on paper of the other kind */
+    static const char *const NAMES[] = { "white", "black", "whitesmoke", "snow", "ivory", "aliceblue", "ghostwhite", "lightgray", "lightgrey", "gainsboro", "navy", "midnightblue", "darkblue", "darkslategray", "darkslategrey" };
+    for (const char *from = s; *s; s++) {
+        double v[3]; /* red, green and blue, or for hsl() the hue, how full and how light it is */
+        char *end;
+        if (*s == '#' && isxdigit((unsigned char)s[1]) && (s == from || s[-1] != '&')) { /* &#8901; is a character */
+            unsigned long x = strtoul(s + 1, &end, 16);
+            long n = end - s - 1;
+            if (isalnum((unsigned char)*end) || (n != 3 && n != 4 && n != 6 && n != 8)) continue;
+            if (n == 4 || n == 8) x >>= n; /* how clear it is */
+            int each = n < 5 ? 4 : 8;
+            for (int i = 2; i >= 0; i--, x >>= each) v[i] = (double)(x & ((1u << each) - 1)) * (each == 4 ? 17 : 1);
+        }
+        else if (!strncasecmp(s, "rgb", 3) || !strncasecmp(s, "hsl", 3)) {
+            const char *p = s + 3;
+            int i = 0;
+            if (*p == 'a') p++;
+            if (*p++ != '(') continue;
+            for (; i < 3; i++, p = end) { p += strspn(p, " ,%deg"); v[i] = strtod(p, &end); if (end == p) break; }
+            if (i < 3) continue;
+            if (*s == 'h' || *s == 'H') { if (v[2] < 25 || v[2] > 85) return 1; continue; }
+        }
+        else {
+            if (s > from && (isalnum((unsigned char)s[-1]) || strchr("-_", s[-1]))) continue;
+            for (size_t i = 0; i < sizeof NAMES / sizeof *NAMES; i++) {
+                size_t n = strlen(NAMES[i]);
+                if (!strncasecmp(s, NAMES[i], n) && !isalnum((unsigned char)s[n]) && (!s[n] || !strchr("-_", s[n]))) return 1; /* not white-space */
+            }
+            continue;
+        }
+        double seen = (.2126 * v[0] * v[0] + .7152 * v[1] * v[1] + .0722 * v[2] * v[2]) / 65025, most = fmax(v[0], fmax(v[1], v[2])), least = fmin(v[0], fmin(v[1], v[2]));
+        if (seen < .15 || (seen > .55 && most - least < 90)) return 1; /* a bright yellow is a mark, a pale one is paper */
+    }
+    return 0;
+}
 static void handle_visual(Req *r) {
+    static const char GONE[] = "<p>This is no longer in the project.</p>";
     char *pn = param(r, "project"), *path = param(r, "path"), *root = project_root(pn), *full = NULL;
     size_t n = strlen(path ? path : "");
     if (!root) { fail(r->fd, 404, "No such project."); goto end; }
     if (strncmp(path, "visuals/", 8) || n < 13 || strcmp(path + n - 5, ".html")) { fail(r->fd, 400, "Not a visual."); goto end; }
     full = project_path(root, path, 0);
     char *t = full ? file_read(full, MAX_BODY, &n) : NULL;
-    if (!t) { fail(r->fd, 404, "No such visual."); goto end; }
-    reply_head(r->fd, 200, "text/html; charset=utf-8", t, n, SAFE_VISUAL, NULL);
-    free(t);
+    int there = t != NULL;
+    if (!there) { t = xstrdup(GONE); n = sizeof GONE - 1; }
+    /* Fred's look goes in front of its own styles, and now, not when it is made: so older ones get it as well. */
+    Buf page = { 0 };
+    size_t at = page_head(t);
+    if (strncasecmp(t + strspn(t, " \t\r\n"), "<!doctype", 9)) buf_str(&page, "<!DOCTYPE html>\n"); /* without it a browser lays pages out as in the nineties */
+    buf_add(&page, t, at);
+    if (fixed_colors(t)) buf_str(&page, "\n<meta name=\"fred\" content=\"fixed\">\n");
+    buf_add(&page, ui_visual_start, (size_t)(ui_visual_end - ui_visual_start)); buf_add(&page, t + at, n - at);
+    reply_head(r->fd, there ? 200 : 404, "text/html; charset=utf-8", page.s, page.n, SAFE_VISUAL, NULL);
+    buf_free(&page); free(t);
 end:
     free(pn); free(path); free(root); free(full);
 }
