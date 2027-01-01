@@ -170,7 +170,7 @@ class TestChat(Server):
         self.assertIn("marmalade & toast.", Engine.seen[0]["messages"][-1]["content"])
         self.send("Summarise fruit.txt please")
         self.assertIn("[fruit.txt]", Engine.seen[1]["messages"][-1]["content"])
-        self.assertEqual({t["function"]["name"] for t in Engine.seen[0]["tools"]}, {"list_files", "search_files", "read_file", "list_chats", "read_chat"})
+        self.assertEqual({t["function"]["name"] for t in Engine.seen[0]["tools"]}, {"list_files", "search_files", "read_file", "list_chats", "read_chat", "show_picture"})
         for p in ("docs/plan.docx", "fruit.txt"): self.req("DELETE", "/api/file", project="Home", path=p)
     @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
     def test_pdf(self):
@@ -696,6 +696,33 @@ class TestTasks(Server):
 class TestVision(Server):
     def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
     def errors(self, ev): return [d["text"] for t, d in ev if t == "error"]
+    def test_showing_a_picture_puts_it_in_the_chat(self):
+        """He used to answer with the address of a picture. show_picture puts the picture itself
+        in the chat, and gives it to the engine so he can say whether it is the right one."""
+        self.put("shots/run.png")
+        Engine.script = [[("show_picture", {"path": "shots/run.png", "about": "the game running"})], "That is it."]
+        ev = self.send("show me what it looks like", mode="code")
+        shown = [d for t, d in ev if t == "result"]
+        self.assertEqual(shown[0]["pictures"], ["shots/run.png"])                    # the browser is told to draw it
+        self.assertIn("Shown in the chat", shown[0]["result"])
+        self.assertEqual(seen_pictures(Engine.seen[1]).__len__(), 1)                 # and the engine is given it
+        saved = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"]
+        tool = [m for m in saved if m.get("role") == "tool"][0]
+        self.assertEqual((tool["images"], tool["shown"]), (["shots/run.png"], True)) # so it is still there when the chat is opened again
+    def test_showing_what_is_not_a_picture(self):
+        self.put("notes.txt", b"hello"); self.put("broken.png", b"not a picture")
+        for path, why in (("notes.txt", "not a picture"), ("broken.png", "cannot open"),
+                          ("gone.png", "cannot open"), ("../../etc/passwd", "outside the project folder")):
+            Engine.seen = []; Engine.script = [[("show_picture", {"path": path})], "ok"]
+            ev = self.send("show me " + path, mode="code")
+            got = [d["result"] for t, d in ev if t == "result"][0]
+            self.assertTrue(got.startswith("Error"), f"{path}: {got}")
+            self.assertIn(why, got)
+            self.assertNotIn("pictures", [k for d in [d for t, d in ev if t == "result"] for k in d])
+    def test_a_web_picture_needs_online(self):
+        Engine.script = [[("show_picture", {"path": "https://example.com/flag.png"})], "ok"]
+        ev = self.send("show me the flag", mode="code")
+        self.assertIn("offline", [d["result"] for t, d in ev if t == "result"][0])
     def test_attached_picture_reaches_the_engine_and_is_remembered(self):
         for n in range(4): # every length of padding
             data = PNG + b"x" * n; self.put("pictures/a.png", data)

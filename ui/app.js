@@ -222,7 +222,8 @@ function toolTitle(name, a) {
   return { list_files: `Looked in ${/^[.\/]*$/.test(a.folder || "") ? "the project" : a.folder}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${a.path || "a file"}${a.start > 1 ? ` from line ${a.start}` : ""}`,
     write_file: `${a.append ? "Add to" : "Write"} ${a.path || "a file"}`, edit_file: `Edit ${a.path || "a file"}`, run_command: `Run ${a.command || "a command"}`, web_search: `Searched the web for “${a.query}”`, read_page: `Read ${a.url}`,
     github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}`,
-    list_chats: a.query ? `Looked for other chats about “${a.query}”` : "Looked at the other chats in this project", read_chat: "Read another chat in this project" }[name] || name;
+    list_chats: a.query ? `Looked for other chats about “${a.query}”` : "Looked at the other chats in this project", read_chat: "Read another chat in this project",
+    show_picture: a.about ? `Showed a picture: ${a.about}` : `Showed ${a.path || "a picture"}` }[name] || name;
 }
 function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.dataset.tool = name; d.append(s); return add(d); }
 function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped|Not run)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
@@ -339,7 +340,12 @@ async function openChat(id, again = 0) {
         if (m.content) { markdown(add(el("div", "msg")), m.content); if (m.cut) add(cutNote()); else if (m.full && !m.tool_calls) add(fullNote()); }
         for (const t of m.tool_calls || []) calls[t.id] = toolBox(t.function.name, t.function.arguments);
         if (m.check) add(m === last && !c.run && m.check.result !== "pass" ? Arch.verdictBox(m.check, c.expert, id) : Arch.verdictNote(m.check));
-      } else if (calls[m.tool_call_id]) { const d = calls[m.tool_call_id]; if (m.args) d.firstChild.textContent = toolTitle(d.dataset.tool, parse(m.args)); toolResult(d, m.content); }
+      } else if (calls[m.tool_call_id]) {
+        const d = calls[m.tool_call_id];
+        if (m.args) d.firstChild.textContent = toolTitle(d.dataset.tool, parse(m.args));
+        toolResult(d, m.content);
+        if (m.shown) for (const path of m.images || []) add(shot(path, c.project)); /* a picture he showed is part of the chat */
+      }
     }
     log.scrollTop = log.scrollHeight;
     showChats();
@@ -381,7 +387,12 @@ async function watch(response, mine, sent) {
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },
     approve(d) { ask?.remove(); ask = askBox(d, live); loadChats(); },
     answered() { ask?.remove(); ask = null; loadChats(); },
-    result(d) { toolResult(tool, d.result); show("Reading…"); if (live && /^(write_file|edit_file|run_command|save_to_github)$/.test(d.name)) loadFiles(); },
+    result(d) {
+      toolResult(tool, d.result);
+      for (const path of d.pictures || []) wait.before(shot(path, project)); /* show_picture: in the chat, not as an address */
+      show("Reading…");
+      if (live && /^(write_file|edit_file|run_command|save_to_github|show_picture)$/.test(d.name)) loadFiles();
+    },
     writing() { closeText(); show("Writing…"); },
     checking(d) { if (!d.by) return; closeText(); stage = "Checking the result:"; show("Checking the result…"); },
     check(d) { wait.hidden = true; add(d.result === "pass" ? Arch.verdictNote(d) : Arch.verdictBox(d, expert, chat)); if (live) loadFiles(); },

@@ -2,7 +2,7 @@
 A small server on this machine plays all of the sites."""
 import base64, http.server, json, os, subprocess, tempfile, threading, unittest, urllib.parse
 from pathlib import Path
-from test_fred import Engine, Server
+from test_fred import Engine, PNG, Server, seen_pictures
 
 TOKEN = "github_pat_" + "Ab1" * 12
 GIT_HTTP = Path(subprocess.run(["git", "--exec-path"], capture_output=True, text=True).stdout.strip(), "git-http-backend")
@@ -36,6 +36,8 @@ class Site(http.server.BaseHTTPRequestHandler):
         if u.path == "/moved": return self.say("", 302, Location="/page")
         if u.path == "/round": return self.say("", 302, Location="/round")
         if u.path == "/plain.txt": return self.say("just words", kind="text/plain")
+        if u.path == "/flag.png": return self.say(PNG, kind="image/png")
+        if u.path == "/notreally.png": return self.say("<html>a page, not a picture</html>", kind="image/png")
         if u.path.startswith("/api"):
             if u.path != "/api/repos/fred/open/issues" and self.headers.get("Authorization") != "Bearer " + TOKEN: return self.say({"message": "Bad credentials"}, 401)
             a = u.path[4:]
@@ -95,13 +97,39 @@ class TestWeb(Online):
     def test_off_unless_asked(self):
         Engine.script = [[("web_search", {"query": "x"}), ("read_page", {"url": self.at + "/page"})], "ok"]
         self.send("look up marmalade at " + self.at + "/page")
-        self.assertEqual(self.names(), {"list_chats", "read_chat"})  # no web tools; the project's own chats are still his to read
+        self.assertEqual(self.names(), {"list_chats", "read_chat", "show_picture"})  # no web tools; his own chats and pictures stay
         self.assertIn("own computer, offline.", Engine.seen[0]["messages"][0]["content"])
         self.assertTrue(all("offline" in r for r in self.results())); self.assertEqual(Site.seen, [])
+    def test_a_picture_from_the_web_is_shown_not_linked(self):
+        """The complaint: asked for a picture, he answered with a list of addresses. Now he
+        fetches it into the project, it appears in the chat, and he can see it himself."""
+        Engine.script = [[("show_picture", {"path": self.at + "/flag.png", "about": "the flag"})], "There it is."]
+        ev = self.send("show me the flag", online=True, allow=True)   # an address of its own is asked about first
+        got = [d for t, d in ev if t == "result"][0]
+        self.assertEqual(len(got["pictures"]), 1)
+        kept = got["pictures"][0]
+        try:
+            self.assertTrue(kept.startswith("pictures/web-") and kept.endswith(".png"), kept)
+            self.assertTrue((self.home / kept).is_file())                      # kept in the project, so the chat still has it later
+            self.assertEqual((self.home / kept).read_bytes(), PNG)
+            self.assertEqual(len(seen_pictures(Engine.seen[1])), 1)            # and he is given it to look at
+        finally:
+            (self.home / kept).unlink(missing_ok=True)
+    def test_an_address_that_is_not_really_a_picture(self):
+        Engine.script = [[("show_picture", {"path": self.at + "/notreally.png"})], "ok"]
+        ev = self.send("show me that", online=True, allow=True)
+        got = [d["result"] for t, d in ev if t == "result"][0]
+        self.assertIn("not a picture", got)                                    # the bytes decide, not the name
+        self.assertFalse(any(p.name.startswith("web-") for p in (self.home / "pictures").glob("*") if p.is_file()))
+    def test_a_web_picture_is_asked_about_first(self):
+        Engine.script = [[("show_picture", {"path": self.at + "/flag.png"})], "ok"]
+        ev = self.send("show me the flag", online=True, allow=False)
+        self.assertEqual([d["tool"] for t, d in ev if t == "approve"], ["show_picture"])
+        self.assertIn("refused", [d["result"] for t, d in ev if t == "result"][0])
     def test_search_and_read(self):
         Engine.script = [[("web_search", {"query": "marmalade & toast"})], [("read_page", {"url": self.at + "/page"})], "It has 4 grams."]
         ev = self.send("How much sugar?", online=True)
-        self.assertEqual(self.names(), {"web_search", "read_page", "list_chats", "read_chat"})
+        self.assertEqual(self.names(), {"web_search", "read_page", "list_chats", "read_chat", "show_picture"})
         self.assertNotIn("offline", Engine.seen[0]["messages"][0]["content"]); self.assertIn("(Today is ", Engine.seen[0]["messages"][1]["content"])
         found, page = self.results()
         self.assertIn(f"1. All about marmalade\n{self.at}/page\nMarmalade & toast facts.", found); self.assertNotIn("advertisement", found)
