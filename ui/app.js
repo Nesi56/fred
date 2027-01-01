@@ -619,7 +619,7 @@ async function showKey() { try { const k = (await (await api("/api/search-key"))
 let settingsOn = false;
 function openSettings(section) {
   if (settingsOn) return;
-  if (Arch.on) Arch.close();
+  if (Arch.on) Arch.goBack(); /* so that there is a chat under Settings */
   settingsOn = true;
   $("log").hidden = $("composer").hidden = $("arch").hidden = true;
   $("settings-open").setAttribute("aria-current", "true");

@@ -391,10 +391,11 @@ const Arch = (() => {
     document.body.classList.remove("arching"); $("arch").hidden = true; $("log").hidden = $("composer").hidden = false;
     $("arch-open").removeAttribute("aria-current"); $("text").placeholder = "Message Fred"; $("send").textContent = "Send";
   }
+  function goBack() { chats.some(c => c.id === back) ? openChat(back) : newChat(); } /* to the chat that was shown before */
   function init() {
     const code = () => { newChat(); document.querySelector("[name=mode][value=code]").click(); };
     $("arch-open").onclick = () => { if (on) document.body.classList.remove("side"); else open(); };
-    $("arch-back").onclick = () => chats.some(c => c.id === back) ? openChat(back) : newChat();
+    $("arch-back").onclick = goBack;
     for (const i of document.getElementsByName("arch")) i.onchange = show;
     for (const i of document.getElementsByName("heat")) i.onchange = paintHeat;
     for (const [set, title, flow, text] of SETS) {
@@ -420,5 +421,5 @@ const Arch = (() => {
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (on && tab() === "model") paintHeat(); });
     $("arch").addEventListener("scroll", untip);
   }
-  return { init, open, close, other, all, refresh, shows, verdictBox, verdictNote, nextNote, chatNote, get on() { return on; } };
+  return { init, open, close, goBack, other, all, refresh, shows, verdictBox, verdictNote, nextNote, chatNote, get on() { return on; } };
 })();
