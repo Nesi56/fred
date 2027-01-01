@@ -950,8 +950,7 @@ class TestPage(unittest.TestCase):
     returns null, and the next line throws: one stale line took the whole Settings page down."""
     def test_opening_settings_moves_the_panel_and_not_the_window(self):
         """Focusing an element scrolls it into view, and scrollIntoView walks every scrolling
-        parent, so both used to carry the whole page with them and put the top of Settings
-        above the window: the app looked like it had slid out of frame."""
+        parent, so wherever the page can scroll at all, both carry it along."""
         js = (ROOT / "ui/app.js").read_text()
         body = re.search(r"function openSettings\(.*?\n\}", js, re.S).group(0)
         code = re.sub(r"/\*.*?\*/|//[^\n]*", "", body, flags=re.S)   # the reason why is in a comment
@@ -964,6 +963,20 @@ class TestPage(unittest.TestCase):
             if "preventScroll" in args or name in ("text", "saver-message", "viewer-text"):
                 continue
             self.assertNotIn("settings", target, f"{target}.focus() would scroll the page")
+
+    def test_hidden_labels_stay_inside_the_panel_that_scrolls(self):
+        """The labels only a screen reader meets are placed by hand. In a panel that is not
+        placed itself they belong to the page, and one far down Settings made the page taller
+        than the window: the wheel then carried the whole app out of frame."""
+        css = (ROOT / "ui/style.css").read_text()
+        self.assertRegex(css, r"(?m)^\.hide \{ position: absolute;")
+        placed = ", ".join(re.findall(r"(?m)^([^{}\n]+) \{ position: relative; \}$", css)).split(", ")
+        panels = re.findall(r"(?m)^(#[\w-]+|aside ul) \{[^}]*overflow: (?:hidden )?auto", css)
+        self.assertIn("#settings-page", panels)
+        self.assertEqual([p for p in panels if p not in placed], [])
+        # and a section is then counted from the panel, with nothing to take off
+        body = re.search(r"function openSettings\(.*?\n\}", (ROOT / "ui/app.js").read_text(), re.S).group(0)
+        self.assertIn('scrollTop = $(section).offsetTop;', body)
 
     def test_a_picture_he_showed_sits_on_his_side_and_one_you_added_on_yours(self):
         """They used to share a style, so a picture Fred showed was pushed to the right as if

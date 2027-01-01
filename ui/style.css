@@ -125,6 +125,10 @@ body:not(.coding, .arching, .by-expert) .code-only, body.by-expert .mode, body.a
 .state.asking { color: var(--ink); font-weight: 600; }
 #find-chat { margin-top: 8px; width: 100%; font-size: 14px; }
 .hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* A panel that scrolls only holds what is placed inside it. Those hidden labels are placed by
+ * hand, so without this they belong to the page: one far down Settings made the whole page
+ * taller than the window, and the wheel then carried the app out of frame. */
+#log, #arch, #settings-page, aside ul { position: relative; }
 dialog { border: 1.5px solid var(--line); border-radius: 4px; padding: 0; width: min(820px, 94vw); background: var(--paper); color: var(--ink); }
 dialog::backdrop { background: rgb(0 0 0 / .4); }
 dialog img { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; }
