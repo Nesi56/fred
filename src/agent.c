@@ -30,6 +30,7 @@
 #define SAID_CHARS 4000    /* what a command may say */
 #define THINK_SHORT 1000   /* how many tokens Fred may think before he answers: "Briefly" */
 #define THINK_VISUAL 600   /* and before a visual, if he began one without */
+#define THINK_CHECK 300    /* and about the numbers on it */
 #define THINK_LONG 4000    /* "At length" */
 #define PICTURES 4         /* sent at a time; the patched engine remembers as many */
 #define PICTURE_TOKENS 760 /* about what one adds to the prompt */
@@ -316,11 +317,11 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     int brief = json_num(from, "short", 0) > 0; /* made by shorten(). It goes as a message: the instructions stay as they are, and need not be read again */
     buf_str(b, "{\"model\":\"fred\",\"stream\":true,\"return_progress\":true,\"stream_options\":{\"include_usage\":true},");
     buf_fmt(b, "\"max_tokens\":%d,", task ? task->tokens : longest(t, messages));
-    int think = t->mull == 2 && !t->think ? 1 : t->think;
+    int hard = t->mull == 2 ? THINK_VISUAL : t->mull == 4 ? THINK_CHECK : 0, think = hard && !t->think ? 1 : t->think;
     if (think) buf_str(b, "\"temperature\":1.0,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,"); /* Qwen's advice for reasoning */
     else buf_fmt(b, "\"temperature\":%s,\"chat_template_kwargs\":{\"enable_thinking\":false},", stuck ? "1.0" : t->code ? "0.6,\"repeat_penalty\":1.0" : "0.7,\"repeat_penalty\":1.0"); /* more variety when it repeats itself */
     /* Fred's own engine puts the effort into the chat itself, where it can change without anything being read again. */
-    if (t->own_engine) buf_fmt(b, "\"reasoning_effort\":\"%s\",\"thinking_budget\":%d,", !think || t->skip || task ? "off" : think > 1 || t->mull == 2 ? "high" : "low", think > 1 ? THINK_LONG : t->mull == 2 ? THINK_VISUAL : THINK_SHORT);
+    if (t->own_engine) buf_fmt(b, "\"reasoning_effort\":\"%s\",\"thinking_budget\":%d,", !think || t->skip || task ? "off" : think > 1 || hard ? "high" : "low", think > 1 ? THINK_LONG : hard ? hard : THINK_SHORT);
     buf_str(b, "\"messages\":[");
     /* Qwen4 is trained to obey this line, which must come first. Tarkh v2.4.3 leaves it out and
      * ignores the usual effort setting, so Fred writes it and opens the reasoning himself, below. */
@@ -745,6 +746,16 @@ static char *changed_visual(const Turn *t, const char *old, const char *with, Bu
     free(was); free(better); buf_free(&near);
     return now.s ? buf_take(&now) : NULL;
 }
+static void take_back(Turn *t, Json *result) { /* what he corrects takes the place of what the user was shown before */
+    for (Json *m = t->messages->child; m; m = m->next) {
+        const Json *l = json_get(m, "visuals");
+        if (l && l->child && l->child->str && !strcmp(l->child->str, t->made)) { json_drop(m, "visuals"); json_drop(m, "titles"); }
+    }
+    char *full = project_path(t->root, t->made, 1);
+    if (full) remove(full);
+    free(full);
+    json_set_str(result, "instead", t->made);
+}
 static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fred's look goes in when it is served */
     const char *title = json_str(a, "title", ""), *html = json_str(a, "html", ""), *old = json_str(a, "old_text", "");
     int part = !*html && *old;
@@ -770,14 +781,14 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     buf_fmt(&name, "visuals/made-%llx-%u.html", (unsigned long long)time(NULL), seq++);
     char *full = project_path(t->root, name.s, 1);
     int ok = full && file_write(full, page.s, page.n);
-    char *wrong = ok && t->try && t->flaws < 4 ? t->try(t->user, name.s) : NULL; /* after that it is shown as it is */
+    char *says = NULL, *wrong = ok && t->try && t->flaws < 4 ? t->try(t->user, name.s, &says) : NULL; /* after that it is shown as it is */
     if (wrong) remove(full);
     free(full); buf_free(&page);
     if (!ok) { buf_str(out, "Error: the page could not be saved in the project."); buf_free(&name); return; }
     if (wrong) {
         t->flaws += part ? 1 : 2;
         buf_fmt(out, "Error: it was tried in the browser first, and does not work yet: %s The user has not seen it. Call show_visual again with old_text, the line that is wrong exactly as you wrote it, and new_text, what goes in its place: that line alone. Give the whole page, in html, only if most of it is wrong.", wrong);
-        free(wrong); buf_free(&name);
+        free(wrong); free(says); buf_free(&name);
         return;
     }
 
@@ -786,8 +797,17 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     json_push(titles, json_new_str(*title ? title : "A thing to try"));
     json_set(result, "visuals", l);
     json_set(result, "titles", titles);
-    buf_fmt(out, "It is in the chat now, as %s, for the user to take hold of. You cannot see it yourself, so do not say how it looks; say what it does and what to try with it.", name.s);
-    buf_free(&name);
+    buf_fmt(out, "It is in the chat now, as %s, for the user to take hold of. ", name.s);
+    if (t->made && part) take_back(t, result);
+    if (says) buf_fmt(out, "%s ", says);
+    if (says && !t->told) { /* he cannot see it, but he can tell that a beam under a car does not sag by 0.0 mm */
+        buf_str(out, "Work out roughly what that should be. If a number cannot be right, such as a thousand times too small because of its unit, call show_visual again with old_text, the line that is wrong exactly as you wrote it, and new_text: that takes the place of what the user sees. ");
+        t->told = 1;
+        if (t->own_engine) t->mull = 4;
+    } else if (says) buf_str(out, "If one of these still cannot be right, tell the user plainly which one not to trust. "); /* once: every round takes him most of a minute */
+    buf_str(out, "You cannot see it yourself, so do not say how it looks; say what it does and what to try with it.");
+    free(says); free(t->made);
+    t->made = buf_take(&name);
 }
 
 /* again: the model asks a second time for lines it was told it has. part: the answer was full before the call was complete.
@@ -1576,7 +1596,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             return 0;
         }
         t->skip = 0;
-        if (t->mull == 2) t->mull = 3;
+        if (t->mull == 2 || t->mull == 4) t->mull = 3;
         int meant = !json_get(m, "tool_calls") && meant_visual(m);
         if (meant) note(t, "said", "text", json_str(m, "content", ""));
         json_push(messages, m);
@@ -1622,6 +1642,8 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             if (json_get(r, "visuals")) { /* show_visual: the same, for something that can be taken hold of */
                 json_set(ev, "visuals", json_copy(json_get(r, "visuals")));
                 json_set(ev, "titles", json_copy(json_get(r, "titles")));
+                if (json_get(r, "instead")) json_set(ev, "instead", json_copy(json_get(r, "instead"))); /* the one it replaces */
+                json_drop(r, "instead");
                 shown = 1;
             }
             t->event(t->user, "result", ev);
@@ -1632,7 +1654,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             json_free(ev); json_free(f); buf_free(&out);
         }
         if (t->stop && *t->stop) { loop_clear(&loop); return 0; }
-        if (meant && shown && *json_str(m, "content", "")) { loop_clear(&loop); return 1; } /* he has said the rest already */
+        if (meant && shown && t->mull != 4 && *json_str(m, "content", "")) { loop_clear(&loop); return 1; } /* he has said the rest already */
         if (loop.refused >= 4 || circles >= 2) {
             loop_clear(&loop);
             note(t, "error", "text", "Fred kept repeating the same step, so this stopped. Try saying which change to make, or let him think first, in the menu under the message box.");

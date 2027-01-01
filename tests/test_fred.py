@@ -97,16 +97,16 @@ class Server(unittest.TestCase):
         c.request(method, url, body, {"X-Fred": "1"} if headers is None else headers)
         r = c.getresponse(); b = r.read(); c.close()
         return (r.status, b, r) if raw else (r.status, json.loads(b) if r.getheader("Content-Type") == "application/json" else b)
-    def send(self, text, allow=None, stop_after=None, wrong=(), **kw):
+    def send(self, text, allow=None, stop_after=None, wrong=(), says=(), **kw):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         c.request("POST", "/api/send", json.dumps({"text": text, "project": "Home", **kw}), {"X-Fred": "1"})
-        r, out, wrong = c.getresponse(), [], list(wrong)
+        r, out, wrong, says = c.getresponse(), [], list(wrong), list(says)
         if r.status != 200: b = r.read(); c.close(); return r.status, json.loads(b)
         for line in r:
             if not line.startswith(b"data: "): continue
             e = json.loads(line[6:]); out.append((e["type"], e["data"]))
             if e["type"] == "approve": self.assertEqual(self.req("POST", "/api/approve", {"id": e["data"]["id"], "allow": bool(allow)})[0], 200)
-            if e["type"] == "try": self.req("POST", "/api/tried", {"id": e["data"]["id"], "wrong": wrong.pop(0) if wrong else ""}) # as the page does, when it has tried it
+            if e["type"] == "try": self.req("POST", "/api/tried", {"id": e["data"]["id"], "wrong": wrong.pop(0) if wrong else "", "says": says.pop(0) if says else ""}) # as the page does, when it has tried it
             if stop_after and len(out) == stop_after: self.req("POST", "/api/stop", {})
         c.close()
         return out
@@ -905,6 +905,32 @@ class TestVision(Server):
         self.assertEqual((len(tried), shown), (3, tried[2:]))  # a change is soon made, so he gets more of those
         self.assertIn(good, (self.home / shown[0]).read_text())
         self.assertEqual(len(go(["No."] * 9, [one, *[change(f"'{a}'", f"'{b}'") for a, b in ("ac", "cd", "de")], "Done."])[0]), 3)
+
+    def test_he_checks_the_numbers_on_a_visual(self):
+        """He cannot see it. The real model mixed up kN and N, and praised a beam that sagged by 0.0 mm."""
+        page = lambda f: [("show_visual", {"title": "x", "html": f"<script>fred.number('Sag', 'mm', () => {f})</script>"})]
+        change = lambda old, new: [("show_visual", {"title": "x", "old_text": old, "new_text": new})]
+        def go(says, script, **kw):
+            Engine.seen, Engine.script = [], script
+            ev = self.send("show me", says=says, **kw)
+            shown = [(v, d.get("instead")) for t, d in ev if t == "result" for v in d.get("visuals", [])]
+            chat = self.req("GET", "/api/chat", id=dict(ev)["chat"]["id"])[1]["messages"]
+            return shown, [v for m in chat for v in m.get("visuals", [])], [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"], [(r.get("reasoning_effort"), r.get("thinking_budget")) for r in Engine.seen]
+        Engine.own = True
+        off, on = {"think": "Down is +y.", "then": page("P / 9")}, change("P / 9", "P * 1000 / 9")
+        shown, kept, told, asked = go(["It says: Sag 0.0 mm.", "It says: Sag 1.7 mm."], [off, on, "Try the load."])
+        self.assertIn("It says: Sag 0.0 mm. Work out roughly what that should be.", told[0])
+        self.assertIn("It says: Sag 1.7 mm. If one of these still cannot be right, tell the user plainly", told[1]) # asked once, then he is to be honest about it
+        self.assertEqual(asked, [("off", 1000), ("high", 300), ("off", 1000)])
+        self.assertEqual((shown[0][1], shown[1][1], kept), (None, shown[0][0], [shown[1][0]])) # the second takes the place of the first
+        self.assertEqual([(self.home / v).exists() for v, _ in shown], [False, True])
+        self.assertIn("P * 1000 / 9", (self.home / shown[1][0]).read_text())
+        # another page is another page, and where there are no numbers he is asked nothing
+        self.assertEqual(len(go(["It says: 1.", "It says: 2."], [off, page("2"), "Done."])[1]), 2)
+        shown, kept, told, asked = go([], [off, "Done."])
+        self.assertEqual(("Work out" in told[0], asked), (False, [("off", 1000)] * 2))
+        Engine.own = False # another engine is told as well, but would have to read everything again to think
+        self.assertIn("Work out roughly", go(["It says: 1."], [page("1"), "Done."])[2][0])
 
     def test_a_visual_is_changed_without_writing_it_again(self):
         change = lambda old, new: [("show_visual", {"title": "x", "old_text": old, "new_text": new})]

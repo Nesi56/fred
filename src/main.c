@@ -400,7 +400,7 @@ typedef struct Run {
     Json *tool;
     char ask_id[33];              /* a question for the user is open */
     int ask_answer;               /* 0 waiting, 1 allow, 2 refuse */
-    char try_id[33], *tried;      /* a browser is to try a page, and what it says is wrong, "" if nothing is */
+    char try_id[33], *tried, *says; /* a browser is to try a page, and what it says is wrong, "" if nothing is, and the numbers on it */
     struct Run *next;
 } Run;
 static Run *runs;                 /* oldest first */
@@ -411,7 +411,7 @@ static pthread_attr_t thread_attr;
 #define KEEP_RUNS 4               /* finished ones, for a browser that is just catching up */
 #define SHARE_BELOW 50000         /* tokens; a longer chat keeps the engine, because reading it again takes long */
 
-static void run_free(Run *r) { free(r->title); free(r->root); free(r->before); free(r->project); free(r->expert); free(r->tried); buf_free(&r->log); json_free(r->in); json_free(r->chat); json_free(r->tool); free(r); }
+static void run_free(Run *r) { free(r->title); free(r->root); free(r->before); free(r->project); free(r->expert); free(r->tried); free(r->says); buf_free(&r->log); json_free(r->in); json_free(r->chat); json_free(r->tool); free(r); }
 static Run *run_of_chat(const char *chat) { for (Run *r = runs; r; r = r->next) if (!r->done && !strcmp(r->chat_id, chat)) return r; return NULL; }
 /* Starts a task's place in the list, or NULL if this chat has one already. */
 static Run *run_new(const char *chat) {
@@ -545,7 +545,7 @@ static int on_approve(void *user, const char *tool, const Json *args, const char
     return allow;
 }
 
-static char *on_try(void *user, const char *path) {
+static char *on_try(void *user, const char *path, char **says) {
     Run *r = user;
     Json *o = json_obj();
     struct timespec ts;
@@ -561,10 +561,12 @@ static char *on_try(void *user, const char *path) {
         r->try_id[0] = 0;
     }
     char *wrong = r->tried;
-    r->tried = NULL;
+    *says = r->says;
+    r->tried = r->says = NULL;
     pthread_mutex_unlock(&run_lock);
     json_free(o);
     if (wrong && !*wrong) { free(wrong); wrong = NULL; }
+    if (*says && !**says) { free(*says); *says = NULL; }
     return wrong;
 }
 
@@ -643,7 +645,7 @@ static void *run_thread(void *arg) {
     Turn t = { .engine = &cfg.engine, .root = r->root, .data = cfg.data, .project = r->project, .chat_id = r->chat_id, .code = !r->quick, .online = json_true(r->in, "online"), .expert = expert, .since = since, .extra = json_true(r->in, "guide") ? set_guide_start : NULL, .files = json_get(r->in, "files"), .think = think, .auto_edit = json_true(r->in, "auto_edit"),
                .stop = &r->stop, .user = r, .step = on_step, .event = on_event, .approve = on_approve, .try = on_try };
     int ok = turn_run(&t, json_get(r->chat, "messages"), json_str(r->in, "text", ""), json_get(r->in, "pictures"));
-    free(t.page);
+    free(t.page); free(t.made);
     if (expert && !json_get(r->chat, "was")) json_set(r->chat, "was", json_obj()); /* what it changed in all of this chat */
     int changed = expert && expert_changed(r->root, r->expert, files, json_get(r->chat, "was"));
     result = r->stop ? "stopped" : !ok ? "error" : expert ? expert_done(r, &t, before, changed) : "ok";
@@ -813,7 +815,7 @@ static void handle_tried(Req *r) { /* what a browser says of a page it was to tr
     Json *in = json_parse(r->body);
     const char *id = json_str(in, "id", "");
     pthread_mutex_lock(&run_lock);
-    for (Run *x = runs; x; x = x->next) if (*id && !strcmp(x->try_id, id) && !x->tried) x->tried = xstrdup(json_str(in, "wrong", ""));
+    for (Run *x = runs; x; x = x->next) if (*id && !strcmp(x->try_id, id) && !x->tried) { x->tried = xstrdup(json_str(in, "wrong", "")); free(x->says); x->says = xstrdup(json_str(in, "says", "")); }
     pthread_cond_broadcast(&run_cond);
     pthread_mutex_unlock(&run_lock);
     done(r->fd);

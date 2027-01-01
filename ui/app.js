@@ -226,7 +226,7 @@ function toolTitle(name, a) {
     github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}`,
     list_chats: a.query ? `Looked for other chats about “${a.query}”` : "Looked at the other chats in this project", read_chat: "Read another chat in this project",
     show_picture: a.about ? `Showed a picture: ${a.about}` : `Showed ${a.path || "a picture"}`,
-    show_visual: a.title ? `Made something to try: ${a.title}` : "Made something to try" }[name] || name;
+    show_visual: (a.old_text && !a.html ? "Changed it" : "Made something to try") + (a.title ? `: ${a.title}` : "") }[name] || name;
 }
 function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.dataset.tool = name; d.append(s); return add(d); }
 function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped|Not run)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
@@ -319,6 +319,7 @@ function shot(path, project = $("project").value, mine = false) {
 function visual(path, title, project = $("project").value) {
   const fig = el("figure", "visual"), cap = el("figcaption", "", title || "A thing to try"), box = el("div", "visual-box");
   const frame = document.createElement("iframe");
+  fig.dataset.path = path;
   frame.sandbox = "allow-scripts";
   frame.title = title || "A thing to try";
   frame.loading = "lazy";
@@ -365,7 +366,7 @@ async function tryPage({ id, path }, project) {
   const d = await said;
   const wrong = d.fault ? await whatIsWrong(d, frame.src) : "";
   frame.remove();
-  post("/api/tried", { id, wrong }).catch(() => { });
+  post("/api/tried", { id, wrong, says: String(d.says || "").slice(0, 600) }).catch(() => { });
 }
 function userMsg(m) { for (const p of m.images || []) if (!m.sources?.includes(p)) add(shot(p, undefined, true)); add(el("div", "msg user", m.display ?? m.content)); if (m.sources?.length) add(el("p", "note", "From your files: " + m.sources.join(", "))); }
 function clearLog() { for (const n of [...log.children]) if (n !== hello) n.remove(); hello.hidden = false; room.used = 0; showContext(); }
@@ -460,6 +461,7 @@ async function watch(response, mine, sent) {
     result(d) {
       toolResult(tool, d.result);
       for (const path of d.pictures || []) add(shot(path, project)); /* show_picture: in the chat, not as an address */
+      if (d.instead) log.querySelector(`.visual[data-path="${CSS.escape(d.instead)}"]`)?.remove(); /* he put a number right */
       (d.visuals || []).forEach((path, i) => add(visual(path, d.titles?.[i], project))); /* show_visual: something to take hold of */
       show("Reading…");
       if (live && /^(write_file|edit_file|run_command|save_to_github|show_picture)$/.test(d.name)) loadFiles();

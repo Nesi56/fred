@@ -230,6 +230,8 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   /* The chat has a page tried before it shows it: every control from one end to the other, and every button once.
    * A browser draws next to nothing out of sight, so there the frames come from a clock. */
   if (!/[?&]try=1/.test(location.search)) return;
+  const written = new Set(), canvas = CanvasRenderingContext2D.prototype, write = canvas.fillText; /* numbers in a drawing count as well */
+  canvas.fillText = function (s, ...at) { written.add(String(s)); return write.call(this, s, ...at); };
   window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), 16);
   window.cancelAnimationFrame = clearTimeout;
   addEventListener("load", async () => {
@@ -240,8 +242,11 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     await rest(200);
     if (pause) run(false);
     broken("At the start");
+    written.clear(); again();
     const was = seen(); await rest(60);
-    const still = was === seen();
+    const still = was === seen(), pairs = s => all(s).map(e => [...e.querySelectorAll("span, output")].map(x => x.textContent).join(" "));
+    const set = pairs(".fred .sliders label"), out = [...pairs(".fred .numbers > div"), ...[...written].filter(s => /\d/.test(s) && Number.isNaN(+s.replaceAll(",", "")) && !set.some(t => t.endsWith(s)))]; /* not the figures along a graph */
+    const says = out.length ? `At the start, ${set.length ? `with ${set.join(", ")}, ` : ""}it says: ${out.join("; ")}.` : ""; /* he cannot see it, but he can tell that a number cannot be right */
     for (const i of all("input[type=range]")) {
       const start = i.value, name = (i.labels[0]?.querySelector("span") || i.labels[0])?.textContent.trim() || i.id, at = [];
       for (const v of [i.min, i.max, +i.min + (i.max - i.min) * .37, start]) { /* a wheel looks the same at 0° and at 360° */
@@ -254,7 +259,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
       if (fault) break;
     }
     for (const b of all("button")) if (!fault) { b.click(); await rest(40); }
-    parent.postMessage({ fred: "tried", fault: fault || found.slice(0, 3).join(" "), line }, "*");
+    parent.postMessage({ fred: "tried", fault: fault || found.slice(0, 3).join(" "), line, says }, "*");
   });
 })();
 </script>

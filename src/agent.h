@@ -30,7 +30,9 @@ typedef struct Turn {
     Json *messages;        /* the chat; set by turn_run */
     int think;             /* reason first: 0 no, 1 briefly, 2 at length */
     int skip;              /* this reply only: answer without reasoning */
-    int mull;              /* a visual comes out right more often if he reasons first. He did not: 1 ask again, 2 this reply, 3 done */
+    char *made;            /* the last visual the user was shown in this turn; the caller frees it */
+    int told;              /* he was asked whether what it says can be right */
+    int mull;              /* a visual comes out right more often if he reasons first. He did not: 1 ask again, 2 this reply, 3 done. 4: in this reply he checks what it says */
     int vision;            /* the engine can see pictures; set by turn_run */
     int own_engine;        /* it is Fred's own, which takes the reasoning effort as a setting; set by turn_run */
     int rejected;          /* the engine refused the last request: 1 as invalid, 2 as too long */
@@ -46,8 +48,8 @@ typedef struct Turn {
     /* Blocks until the person answers: 1 allow, 0 refuse. */
     int (*approve)(void *user, const char *tool, const Json *args, const char *preview);
     /* Has the browser try a page, out of sight: nothing else here could run one. Returns what is
-     * wrong with it, or NULL: nothing is, or nobody is looking. */
-    char *(*try)(void *user, const char *path);
+     * wrong with it, or NULL: nothing is, or nobody is looking. says: the numbers on it, or NULL. */
+    char *(*try)(void *user, const char *path, char **says);
 } Turn;
 
 /* Runs one user message to completion, appending to messages. pictures is
