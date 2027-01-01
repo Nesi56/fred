@@ -200,6 +200,14 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   const drawing = (height, f) => {
     if (typeof height === "function") [height, f] = [f ?? 300, height];
     const p = part("drawing"), known = p.box, c = p.box ??= el("canvas"), g = c.getContext("2d");
+    g.fillText = (s, x, y, ...most) => { /* he cannot see that a label runs out of the drawing */
+      const t = g.getTransform(), m = g.measureText(s);
+      if (!t.b && !t.c && !t.e && !t.f) { /* not if he moved or turned it */
+        x = Math.max(Math.min(x, c.width / t.a - m.actualBoundingBoxRight - 1), m.actualBoundingBoxLeft + 1);
+        y = Math.max(Math.min(y, c.height / t.d - m.actualBoundingBoxDescent - 1), m.actualBoundingBoxAscent + 1);
+      }
+      pen.fillText.call(g, s, x, y, ...most);
+    };
     drawn.push(() => {
       const wide = c.clientWidth || 700, w = Math.max(wide, 480), k = wide / w * (devicePixelRatio || 1); /* on a phone it is drawn smaller, not cut off */
       c.width = Math.round(w * k); c.height = Math.round(height * k); /* clean again */
