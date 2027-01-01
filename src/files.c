@@ -4,6 +4,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ftw.h>
 #include <limits.h>
 #include <math.h>
 #include <stdint.h>
@@ -53,6 +54,54 @@ char *project_path(const char *root, const char *rel, int make) {
     if (make) { char *s = strrchr(b.s, '/'); *s = 0; ok = make_dirs(b.s); *s = '/'; if (!ok) { buf_free(&b); return NULL; } }
     return buf_take(&b);
 }
+
+char *file_unused(const char *root, const char *rel) {
+    const char *base = strrchr(rel, '/'), *dot = strrchr(base ? base + 1 : rel, '.');
+    size_t stem = dot && dot > (base ? base + 1 : rel) ? (size_t)(dot - rel) : strlen(rel);
+    for (int i = 1;; i++) {
+        Buf b = { 0 }, full = { 0 };
+        struct stat st;
+        if (i == 1) buf_str(&b, rel); else buf_fmt(&b, "%.*s-%d%s", (int)stem, rel, i, rel + stem);
+        buf_fmt(&full, "%s/%s", root, b.s);
+        int taken = !lstat(full.s, &st);
+        buf_free(&full);
+        if (!taken) return buf_take(&b);
+        buf_free(&b);
+    }
+}
+char *file_named(const char *words) {
+    Buf b = { 0 };
+    for (const char *p = words; *p && b.n < 48; p++) {
+        unsigned char c = (unsigned char)*p;
+        char low = (char)tolower(c);
+        if (isalnum(c) || c & 0x80) buf_add(&b, c & 0x80 ? p : &low, 1);
+        else if (b.n && b.s[b.n - 1] != '-' && *p != '\'') buf_str(&b, "-"); /* "Earth's pull" gives earths-pull */
+    }
+    if (b.n) b.n = utf8_cut(b.s, 48);
+    while (b.n && b.s[b.n - 1] == '-') b.n--;
+    if (!b.n) buf_str(&b, "untitled"); else b.s[b.n] = 0;
+    return buf_take(&b);
+}
+int file_copy(const char *from, const char *to) {
+    int in = open(from, O_RDONLY | O_CLOEXEC | O_NOFOLLOW), ok = in >= 0;
+    struct stat st;
+    if (!ok || fstat(in, &st) || !S_ISREG(st.st_mode)) { if (ok) close(in); return 0; }
+    Buf t = { 0 };
+    buf_fmt(&t, "%s.fred-XXXXXX", to);
+    int out = mkstemp(t.s);
+    ok = out >= 0;
+    char part[65536];
+    ssize_t n = 0;
+    while (ok && (n = read(in, part, sizeof part)) > 0) for (ssize_t at = 0, w; ok && at < n; at += w) if ((w = write(out, part + at, (size_t)(n - at))) <= 0) { ok = 0; w = 0; }
+    close(in);
+    if (out >= 0) { if (n || fchmod(out, 0644) || (ok && fsync(out))) ok = 0; if (close(out)) ok = 0; }
+    if (ok && rename(t.s, to)) ok = 0;
+    if (!ok && out >= 0) unlink(t.s);
+    buf_free(&t);
+    return ok;
+}
+static int take_away(const char *path, const struct stat *st, int kind, struct FTW *at) { (void)st; (void)kind; (void)at; return remove(path); }
+int folder_remove(const char *path) { return !nftw(path, take_away, 16, FTW_DEPTH | FTW_PHYS | FTW_MOUNT); }
 
 static int ends(const char *s, const char *suf) { size_t a = strlen(s), b = strlen(suf); return a >= b && !strcasecmp(s + a - b, suf); }
 
@@ -335,7 +384,7 @@ static void rank(Index *x, int nq) { /* best first */
     if (x->n) qsort(x->c, x->n, sizeof *x->c, by_score);
 }
 
-int project_search(const char *root, const char *query, int hits, size_t each, Buf *out, Json *sources) {
+int project_search(const char *root, const char *skip, const char *query, int hits, size_t each, Buf *out, Json *sources) {
     char q[TERMS][TLEN];
     int nq = terms_of(query, q), nf = 0, found = 0;
     if (!nq) return 0;
@@ -343,7 +392,7 @@ int project_search(const char *root, const char *query, int hits, size_t each, B
     Index x = { 0 };
     size_t scanned = 0;
     for (int i = 0; i < nf && scanned < MAX_SCAN; i++) {
-        if (sources && !strncmp(f[i].path, "visuals/made-", 13)) continue; /* what Fred made to show something tells him nothing new */
+        if (skip && !strncmp(f[i].path, skip, strlen(skip))) continue;
         Buf path = { 0 };
         buf_fmt(&path, "%s/%s", root, f[i].path);
         char *text = file_text(path.s, NULL);
@@ -378,6 +427,23 @@ int project_search(const char *root, const char *query, int hits, size_t each, B
     }
     free(c);
     files_free(f, nf);
+    return found;
+}
+
+int texts_best(const char *const *names, const char *const *texts, int n, const char *query, size_t each, int *order, size_t *at, size_t *len) {
+    char q[TERMS][TLEN];
+    int nq = terms_of(query, q), found = 0;
+    if (!nq) return 0;
+    Index x = { 0 };
+    for (int i = 0; i < n; i++) index_text(&x, i, texts[i], each, names ? names[i] : "", q, nq);
+    rank(&x, nq);
+    for (size_t i = 0; i < x.n && x.c[i].score > 0; i++) {
+        int have = 0;
+        for (int k = 0; k < found && !have; k++) have = order[k] == x.c[i].file;
+        if (have) continue;
+        order[found] = x.c[i].file; at[found] = x.c[i].at; len[found++] = x.c[i].len;
+    }
+    free(x.c);
     return found;
 }
 

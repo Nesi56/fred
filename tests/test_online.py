@@ -91,36 +91,43 @@ class Online(Server):
     def setUp(self): super().setUp(); Site.seen, Site.search = [], "duck"
     def results(self, n=-1): return [m["content"] for m in Engine.seen[n]["messages"] if m["role"] == "tool"]
     def names(self, n=0): return {t["function"]["name"] for t in Engine.seen[n].get("tools", [])}
+OFFLINE = {"list_files", "search_files", "read_file", "write_file", "edit_file", "list_chats", "read_chat", "show_picture", "show_visual"}
 PROXIES = ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY")
 
 class TestWeb(Online):
     def test_off_unless_asked(self):
         Engine.script = [[("web_search", {"query": "x"}), ("read_page", {"url": self.at + "/page"})], "ok"]
         self.send("look up marmalade at " + self.at + "/page")
-        self.assertEqual(self.names(), {"list_chats", "read_chat", "show_picture", "show_visual"})  # no web tools; his own chats and pictures stay
+        self.assertEqual(self.names(), OFFLINE)                                # no web tools; files, his other chats and pictures stay
         self.assertIn("own computer, offline.", Engine.seen[0]["messages"][0]["content"])
         self.assertTrue(all("offline" in r for r in self.results())); self.assertEqual(Site.seen, [])
     def test_a_picture_from_the_web_is_shown_not_linked(self):
         """The complaint: asked for a picture, he answered with a list of addresses. Now he
-        fetches it into the project, it appears in the chat, and he can see it himself."""
+        fetches it into the chat, where it appears, and he can see it himself."""
         Engine.script = [[("show_picture", {"path": self.at + "/flag.png", "about": "the flag"})], "There it is."]
         ev = self.send("show me the flag", online=True, allow=True)   # an address of its own is asked about first
         got = [d for t, d in ev if t == "result"][0]
-        self.assertEqual(len(got["pictures"]), 1)
-        kept = got["pictures"][0]
-        try:
-            self.assertTrue(kept.startswith("pictures/web-") and kept.endswith(".png"), kept)
-            self.assertTrue((self.home / kept).is_file())                      # kept in the project, so the chat still has it later
-            self.assertEqual((self.home / kept).read_bytes(), PNG)
-            self.assertEqual(len(seen_pictures(Engine.seen[1])), 1)            # and he is given it to look at
-        finally:
-            (self.home / kept).unlink(missing_ok=True)
+        self.assertEqual(got["pictures"], ["pictures/the-flag.png"])           # called after what it is
+        kept = self.own(ev) / got["pictures"][0]
+        self.assertEqual(kept.read_bytes(), PNG)                               # kept with the chat, so it is still there later
+        self.assertEqual(len(seen_pictures(Engine.seen[1])), 1)                # and he is given it to look at
+        # Its file can go all the same. Then it is fetched once more from where it came from, and only from there.
+        kept.unlink(); chat = ev[0][1]["id"]
+        for path, code in (("pictures/the-flag.png", 200), ("pictures/other.png", 404), ("../../../x.png", 404)):
+            self.assertEqual(self.req("POST", "/api/again", {"chat": chat, "path": path})[0], code, path)
+        self.assertEqual(kept.read_bytes(), PNG)
+        self.assertEqual(self.req("POST", "/api/again", {"chat": "0" * 16, "path": "pictures/the-flag.png"})[0], 404)
+    def test_a_second_picture_of_the_same_name_is_kept_beside_the_first(self):
+        show = lambda about: [("show_picture", {"path": self.at + "/flag.png", "about": about})]
+        Engine.script = [show("the flag"), show("The flag!"), "Two."]
+        ev = self.send("show me the flag twice", online=True, allow=True)
+        self.assertEqual([d["pictures"] for t, d in ev if t == "result"], [["pictures/the-flag.png"], ["pictures/the-flag-2.png"]])
     def test_an_address_that_is_not_really_a_picture(self):
         Engine.script = [[("show_picture", {"path": self.at + "/notreally.png"})], "ok"]
         ev = self.send("show me that", online=True, allow=True)
         got = [d["result"] for t, d in ev if t == "result"][0]
         self.assertIn("not a picture", got)                                    # the bytes decide, not the name
-        self.assertFalse(any(p.name.startswith("web-") for p in (self.home / "pictures").glob("*") if p.is_file()))
+        self.assertEqual([p for p in self.own(ev).rglob("*") if p.is_file()], [])
     def test_a_web_picture_is_asked_about_first(self):
         Engine.script = [[("show_picture", {"path": self.at + "/flag.png"})], "ok"]
         ev = self.send("show me the flag", online=True, allow=False)
@@ -129,7 +136,7 @@ class TestWeb(Online):
     def test_search_and_read(self):
         Engine.script = [[("web_search", {"query": "marmalade & toast"})], [("read_page", {"url": self.at + "/page"})], "It has 4 grams."]
         ev = self.send("How much sugar?", online=True)
-        self.assertEqual(self.names(), {"web_search", "read_page", "list_chats", "read_chat", "show_picture", "show_visual"})
+        self.assertEqual(self.names(), OFFLINE | {"web_search", "read_page"})
         self.assertNotIn("offline", Engine.seen[0]["messages"][0]["content"]); self.assertIn("(Today is ", Engine.seen[0]["messages"][1]["content"])
         found, page = self.results()
         self.assertIn(f"1. All about marmalade\n{self.at}/page\nMarmalade & toast facts.", found); self.assertNotIn("advertisement", found)
@@ -267,7 +274,7 @@ class TestGitHub(Online):
     def test_issues(self):
         self.connect(); name, root = self.open()
         Engine.script = [[("github_issues", {}), ("github_issues", {"number": 3})], "ok"]
-        self.send("what is open?", project=name, online=True)
+        self.send("what is open?", project=name, mode="code", online=True)
         l, one = self.results(); self.assertIn("#3 Issue: It crashes (open, by pat, 2026-12-02)", l); self.assertIn("On an empty list.", one); self.assertIn("Comment by kim:\nMe too", one)
     def test_projects_cannot_start_programs(self):
         self.connect(); name, root = self.open(); ran = Path(self.tmp.name, "ran")

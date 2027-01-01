@@ -12,9 +12,9 @@ typedef struct {
 
 typedef struct Turn {
     const EngineConfig *engine;
-    const char *root;      /* project folder */
-    const char *data;      /* the data folder, to reach other chats; NULL leaves cross-chat off */
-    const char *project;   /* this chat's project, so its other chats can be found */
+    const char *root;      /* the folder he works in: the project in Code mode, else the same as kept */
+    const char *kept;      /* this chat's own folder, for what the user gave him here and what he showed or made here */
+    const char *data;      /* the data folder, to reach the user's other chats; NULL leaves that off */
     const char *chat_id;   /* this chat, left out of the list of others */
     int code;              /* 1: agent with tools that change things */
     int online;            /* may search and read the web */
@@ -54,7 +54,7 @@ typedef struct Turn {
 } Turn;
 
 /* Runs one user message to completion, appending to messages. pictures is
- * NULL or an array of paths in the project. */
+ * NULL or an array of paths in the chat's folder. */
 int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures);
 
 /* Has an expert's results checked in the way its contract says: 1 good, 0 not,

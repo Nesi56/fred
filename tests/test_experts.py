@@ -79,10 +79,12 @@ class TestArchitecture(Project):
         self.assertEqual(code, 200); self.assertTrue((self.root / r["moved"] / PLAN / "plan.md").is_file(), r)
         self.assertEqual([e["state"] for e in self.map()["experts"]], ["none"] * 4); self.assertTrue((self.root / PLAN / "output/.gitkeep").exists())
         self.assertEqual(self.make(fresh=True)[0], 400)
-        Engine.script = ["a", "b"]
-        self.assertIn("_archive/", str(of(self.send("Where is the marzipan?", project=self.name), "sources"))) # found if there is nothing newer
+        def found():
+            Engine.script = [[("search_files", {"query": "marzipan"})], "a"]
+            return of(self.send("Where is the marzipan?", project=self.name, mode="code"), "result")[0]["result"]
+        self.assertIn("_archive/", found()) # if there is nothing newer
         plan.write_text("marzipan again")
-        self.assertNotIn("_archive/", str(of(self.send("Where is the marzipan?", project=self.name), "sources")))
+        self.assertNotIn("_archive/", found())
 
     def test_only_plain_text_can_be_edited(self):
         z = io.BytesIO()
@@ -305,9 +307,9 @@ class TestCodeAndModel(Project):
         self.assertIn("How experts work in a project folder", Engine.seen[0]["messages"][-1]["content"])
         self.assertEqual(self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"][0]["display"], "Propose experts.")
     def test_the_log_stays_small(self):
-        f = Path(self.dir, "d/runs.jsonl"); line = json.dumps({"project": self.name, "kind": "chat", "n": 0, "pad": "x" * 900}) + "\n"
+        f = Path(self.dir, "d/runs.jsonl"); line = json.dumps({"project": self.name, "kind": "code", "n": 0, "pad": "x" * 900}) + "\n"
         f.write_text("not json\n" + "".join(line.replace('"n": 0', f'"n": {i}') for i in range(1200)))
-        Engine.script = ["a"]; self.send("hi", project=self.name)
+        Engine.script = ["a"]; self.send("hi", project=self.name, mode="code")
         self.assertLess(f.stat().st_size, 700000); r = self.map()["runs"]
         self.assertEqual([len(r), r[-2]["n"], r[-1]["result"]], [400, 1199, "ok"])
         f.unlink()

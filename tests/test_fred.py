@@ -97,6 +97,11 @@ class Server(unittest.TestCase):
         c.request(method, url, body, {"X-Fred": "1"} if headers is None else headers)
         r = c.getresponse(); b = r.read(); c.close()
         return (r.status, b, r) if raw else (r.status, json.loads(b) if r.getheader("Content-Type") == "application/json" else b)
+    def chat(self, files=(), **kw): # an empty chat with files in it, as the page makes one when they come before the first message
+        id = self.req("POST", "/api/chats", {"title": "x", **kw})[1]["id"]
+        for name, data in dict(files).items(): self.assertEqual(self.req("PUT", "/api/file", data, chat=id, path=name)[0], 200)
+        return id
+    def own(self, chat): return Path(self.dir, "d/chats", chat if isinstance(chat, str) else chat[0][1]["id"]) # a chat's folder, by its id or by what send() gave
     def send(self, text, allow=None, stop_after=None, wrong=(), says=(), **kw):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         c.request("POST", "/api/send", json.dumps({"text": text, "project": "Home", **kw}), {"X-Fred": "1"})
@@ -137,53 +142,47 @@ class TestChat(Server):
         saved = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"][0]
         self.assertEqual(saved.get("display", saved["content"]), "what time is it?")  # the chat shows what was typed
     def test_files_put_on_a_message_are_read(self):
-        """Attaching a file reads it, even when the message never names it: the project's own
-        files are only brought in when the words match, which is no good for "read this"."""
+        """Attaching a file reads it, even when the message never names it: the other files of
+        the chat are only brought in when the words match, which is no good for "read this"."""
         z = io.BytesIO()
         with zipfile.ZipFile(z, "w") as f: f.writestr("word/document.xml", "<w:p><w:t>The quarterly figure is 41 tonnes.</w:t></w:p>")
-        self.req("PUT", "/api/file", z.getvalue(), project="Home", path="sent/abc-report.docx")
-        self.req("PUT", "/api/file", "Nothing to do with it.\n", project="Home", path="sent/other.txt")
-        try:
-            Engine.script = ["41 tonnes."]
-            ev = self.send("what does it say?", files=["sent/abc-report.docx"])
-            sent = Engine.seen[0]["messages"][-1]["content"]
-            self.assertIn("The files the user put on this message", sent)
-            self.assertIn("41 tonnes", sent)                                      # read, though nothing named it
-            self.assertNotIn("Nothing to do with it", sent)                       # only what was put on the message
-            self.assertEqual([d["files"] for t, d in ev if t == "sources"], [["sent/abc-report.docx"]])
-            saved = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"][0]
-            self.assertEqual(saved.get("display"), "what does it say?")            # the chat shows what was typed
-            Engine.seen = []; Engine.script = ["ok"]
-            self.send("and this?", files=["sent/nope.docx"])                       # one that is not there
-            self.assertIn("could not be read", Engine.seen[0]["messages"][-1]["content"])
-            Engine.seen = []; Engine.script = ["ok"]
-            self.send("and this?", files=["../../etc/passwd"])                     # nothing outside the project
-            said = Engine.seen[0]["messages"][-1]["content"]
-            self.assertIn("not in the project folder", said); self.assertNotIn("root:", said)
-        finally:
-            for f in ("sent/abc-report.docx", "sent/other.txt"): self.req("DELETE", "/api/file", project="Home", path=f)
+        chat = self.chat({"sent/report.docx": z.getvalue(), "sent/other.txt": "Nothing to do with it.\n"})
+        Engine.script = ["41 tonnes."]
+        ev = self.send("what does it say?", chat=chat, files=["sent/report.docx"])
+        sent = Engine.seen[0]["messages"][-1]["content"]
+        self.assertIn("The files the user put on this message", sent)
+        self.assertIn("41 tonnes", sent)                                      # read, though nothing named it
+        self.assertNotIn("Nothing to do with it", sent)                       # only what was put on the message
+        self.assertEqual([d["files"] for t, d in ev if t == "sources"], [["sent/report.docx"]])
+        saved = self.req("GET", "/api/chat", id=chat)[1]["messages"][0]
+        self.assertEqual(saved.get("display"), "what does it say?")            # the chat shows what was typed
+        Engine.seen = []; Engine.script = ["ok"]
+        self.send("and this?", chat=chat, files=["sent/nope.docx"])            # one that is not there
+        self.assertIn("could not be read", Engine.seen[0]["messages"][-1]["content"])
+        Engine.seen = []; Engine.script = ["ok"]
+        self.send("and this?", chat=chat, files=["../../../../etc/passwd"])    # nothing outside the chat
+        said = Engine.seen[0]["messages"][-1]["content"]
+        self.assertIn("is not in this chat", said); self.assertNotIn("root:", said)
     def test_a_compiled_program_is_called_one(self):
         """He cannot read one, and says what it is rather than only that it is not text."""
         for name, start, known in (("tool", b"\x7fELF\x02\x01\x01\0", True), ("setup.exe", b"MZ\x90\0\x03\0\0\0", True), ("game", b"\xcf\xfa\xed\xfe\x07\0\0\1", True),
                                    ("app.apk", b"PK\3\4\x14\0\0\0", True), ("big", b"\x7fELF" + bytes(9 << 20), True), ("songs.zip", b"PK\3\4\x14\0\0\0", False), ("photo.raw", b"II*\0", False)):
             with self.subTest(name=name):
-                (self.home / name).write_bytes(start + bytes(60)); Engine.seen = []; Engine.script = ["ok"]; self.addCleanup((self.home / name).unlink)
-                self.send("what does it do?", files=[name])
+                Engine.seen = []; Engine.script = ["ok"]
+                self.send("what does it do?", chat=self.chat({name: start + bytes(60)}), files=[name])
                 got = Engine.seen[0]["messages"][-1]["content"]
                 self.assertIn("could not be read", got)
                 self.assertEqual("it is a compiled program" in got, known)
     def test_documents_reach_the_model(self):
         z = io.BytesIO()
         with zipfile.ZipFile(z, "w") as f: f.writestr("word/document.xml", "<w:p><w:t>The reactor code word is</w:t></w:p><w:p><w:t>marmalade &amp; toast.</w:t></w:p>")
-        self.assertEqual(self.req("PUT", "/api/file", z.getvalue(), project="Home", path="docs/plan.docx")[0], 200)
-        self.req("PUT", "/api/file", "Bananas are yellow.\n" * 200, project="Home", path="fruit.txt")
-        ev = self.send("What is the code word for the reactor?")
+        chat = self.chat({"docs/plan.docx": z.getvalue(), "fruit.txt": "Bananas are yellow.\n" * 200})
+        ev = self.send("What is the code word for the reactor?", chat=chat)
         self.assertEqual([d["files"][0] for t, d in ev if t == "sources"], ["docs/plan.docx:1"])
         self.assertIn("marmalade & toast.", Engine.seen[0]["messages"][-1]["content"])
-        self.send("Summarise fruit.txt please")
+        self.send("Summarise fruit.txt please", chat=chat)
         self.assertIn("[fruit.txt]", Engine.seen[1]["messages"][-1]["content"])
-        self.assertEqual({t["function"]["name"] for t in Engine.seen[0]["tools"]}, {"list_files", "search_files", "read_file", "list_chats", "read_chat", "show_picture", "show_visual"})
-        for p in ("docs/plan.docx", "fruit.txt"): self.req("DELETE", "/api/file", project="Home", path=p)
+        self.assertEqual({t["function"]["name"] for t in Engine.seen[0]["tools"]}, {"list_files", "search_files", "read_file", "write_file", "edit_file", "list_chats", "read_chat", "show_picture", "show_visual"})
     @unittest.skipUnless(shutil.which("pdftotext"), "needs pdftotext")
     def test_pdf(self):
         text = b"BT /F1 24 Tf 72 700 Td (Quarterly marzipan report) Tj ET"
@@ -206,6 +205,126 @@ class TestChat(Server):
         self.assertLess(time.time() - t0, 6)
         self.assertEqual(res["ev"][-1][0], "done")
 
+class TestFiles(Server):
+    """What is put in a chat, and what Fred makes or shows there, belongs to that chat. A project is for Code mode."""
+    def files(self, **where): return [f["path"] for f in self.req("GET", "/api/files", **where)[1]]
+    def told(self, n=-1): return [m["content"] for m in Engine.seen[n]["messages"] if m["role"] == "tool"]
+    def ask(self, *calls, text="go", **kw): # what he is told when he does these one after the other, and the events
+        Engine.seen = []; Engine.script = [[c] for c in calls] + ["Done."]
+        ev = self.send(text, **kw)
+        return self.told()[-len(calls):], ev
+    def test_a_file_is_in_its_own_chat_and_no_other(self):
+        one, two = self.chat({"sent/notes.txt": "The boat is called Heron."}), self.chat({"sent/notes.txt": "The boat is called Plover.", "sent/two.txt": "2"})
+        (self.home / "plan.txt").write_text("The boat is called Dipper.")
+        self.assertEqual((self.files(chat=one), self.files(chat=two)), (["sent/notes.txt"], ["sent/notes.txt", "sent/two.txt"]))
+        got, _ = self.ask(("list_files", {}), ("search_files", {"query": "boat"}), ("read_file", {"path": "sent/notes.txt"}), ("read_file", {"path": "plan.txt"}), ("read_file", {"path": "../" + two + "/sent/two.txt"}), chat=one)
+        self.assertEqual(got[0], "sent/notes.txt (25 bytes)\n")
+        self.assertIn("Heron", got[1]); self.assertNotIn("Plover", got[1]); self.assertNotIn("Dipper", got[1])
+        self.assertIn("Heron", got[2]); self.assertIn("no such file", got[3]); self.assertIn("outside", got[4])
+        Engine.script = ["Plover."]; ev = self.send("What does notes.txt say?", chat=two)
+        self.assertEqual([d["files"] for t, d in ev if t == "sources"], [["sent/notes.txt"]]); self.assertIn("Plover", Engine.seen[-1]["messages"][-1]["content"])
+        self.assertEqual(self.req("GET", "/api/chat", id=two)[1].get("project"), None)
+        (self.home / "plan.txt").unlink()
+    def test_what_he_is_asked_for_is_made_in_the_chat(self):
+        """Without asking first: there is nothing in there but what this chat is about."""
+        got, ev = self.ask(("write_file", {"path": "planets.csv", "content": "name,moons\nMars,2\n"}), ("edit_file", {"path": "planets.csv", "old_text": "Mars,2", "new_text": "Mars,2\nEarth,1"}), text="make me a csv of the planets")
+        self.assertEqual([t for t, d in ev if t == "approve"], [])
+        self.assertEqual([d["made"] for t, d in ev if t == "result"], [["planets.csv"]] * 2)
+        self.assertEqual((self.own(ev) / "planets.csv").read_text(), "name,moons\nMars,2\nEarth,1\n")
+        self.assertFalse((self.home / "planets.csv").exists())
+        chat = ev[0][1]["id"]; self.assertEqual(self.files(chat=chat), ["planets.csv"])
+        self.assertEqual([m.get("made") for m in self.req("GET", "/api/chat", id=chat)[1]["messages"] if m["role"] == "tool"], [["planets.csv"]] * 2) # so the card is there when the chat is opened again
+        for path in ("../x.txt", str(self.home / "x.txt"), "../../projects/Home/x.txt"): self.assertIn("outside", self.ask(("write_file", {"path": path, "content": "x"}), chat=chat)[0][0], path)
+        self.assertIn("can be read, but not written", self.ask(("write_file", {"path": "report.docx", "content": "x"}), chat=chat)[0][0])
+        self.assertIn("no tool called run_command", self.ask(("run_command", {"command": "touch no"}), chat=chat)[0][0]) # that is for Code mode
+        self.assertEqual(self.files(chat=chat), ["planets.csv"])
+    def test_what_the_user_gave_him_stays_as_it_is(self):
+        chat = self.chat({"sent/list.txt": "tea\nmilk\n"})
+        got, ev = self.ask(("edit_file", {"path": "sent/list.txt", "old_text": "milk", "new_text": "oat milk"}), ("write_file", {"path": "sent/list.txt", "content": "rum\n"}), chat=chat)
+        self.assertEqual([(self.own(chat) / f).read_text() for f in ("sent/list.txt", "list.txt", "list-2.txt")], ["tea\nmilk\n", "tea\noat milk\n", "rum\n"])
+        self.assertIn("This is done in a copy of it, list.txt", got[0]); self.assertEqual([d["made"] for t, d in ev if t == "result"], [["list.txt"], ["list-2.txt"]])
+    def test_a_name_that_is_taken(self):
+        chat = self.chat({"sent/photo.tar.gz": "1"})
+        put = lambda **kw: self.req("PUT", "/api/file", "2", chat=chat, path="sent/photo.tar.gz", **kw)[1]["path"]
+        self.assertEqual([put(new=1), put(new=1), put()], ["sent/photo.tar-2.gz", "sent/photo.tar-3.gz", "sent/photo.tar.gz"])
+        self.assertEqual(len(self.files(chat=chat)), 3)
+    def test_a_chat_that_begins_with_files(self):
+        chat = self.req("POST", "/api/chats", {"title": "report.pdf"})[1]["id"]
+        mine = lambda: [c for c in self.req("GET", "/api/chats")[1] if c["id"] == chat][0]
+        self.assertEqual((mine()["title"], self.req("GET", "/api/chat", id=chat)[1]["messages"]), ("report.pdf", []))
+        self.send("What is this about?", chat=chat); self.assertEqual(mine()["title"], "What is this about?") # its first message names it
+        self.send("And that?", chat=chat); self.assertEqual(mine()["title"], "What is this about?")
+        self.assertEqual(self.req("PUT", "/api/file", "x", chat="f" * 16, path="a.txt")[0], 404)   # there is no such chat
+        self.assertEqual(self.req("GET", "/api/files", chat="../projects/Home")[0], 404)
+    def test_a_deleted_chat_takes_its_files_along(self):
+        chat = self.chat({"sent/a.txt": "a", "b.txt": "b"}); out = Path(self.dir, "outside"); out.mkdir(); (out / "keep.txt").write_text("keep")
+        (self.own(chat) / "sent/link").symlink_to(out); (self.own(chat) / "one").symlink_to(out / "keep.txt")
+        self.assertEqual(self.req("DELETE", "/api/chat", id=chat)[0], 200)
+        self.assertFalse(self.own(chat).exists()); self.assertEqual((out / "keep.txt").read_text(), "keep") # a link goes, and what it leads to stays
+    def test_to_keep_a_copy_elsewhere(self):
+        data = b"<html><script>1</script>\0\xff"; chat = self.chat({"page.html": data})
+        st, b, r = self.req("GET", "/api/file", raw=True, chat=chat, path="page.html", save=1)
+        self.assertEqual((st, b, r.getheader("Content-Type"), r.getheader("Content-Disposition")), (200, data, "application/octet-stream", "attachment"))
+        self.assertEqual(self.req("GET", "/api/file", chat=chat, path="gone.html", save=1)[0], 404)
+    def test_files_on_a_message_in_code_mode(self):
+        """They are in the chat and not in the project, and a command can reach them."""
+        (self.home / "main.py").write_text("x = 1\n"); chat = self.chat({"sent/a b.csv": "tea,3\n"}, mode="code", project="Home")
+        got, ev = self.ask(("run_command", {"command": 'cat "$CHAT_FILES/sent/a b.csv"; ls'}), ("list_files", {}), ("read_file", {"path": "sent/a b.csv"}), ("search_files", {"query": "tea"}), ("write_file", {"path": "new.py", "content": "y = 2\n"}),
+                           chat=chat, mode="code", files=["sent/a b.csv"], allow=True)
+        self.assertIn('"$CHAT_FILES/sent/a b.csv" is its path', Engine.seen[0]["messages"][-1]["content"]); self.assertIn("tea,3", Engine.seen[0]["messages"][-1]["content"])
+        self.assertIn("tea,3\n", got[0]); self.assertIn("main.py", got[0]); self.assertNotIn("sent", got[0].split("tea,3")[1])
+        self.assertRegex(got[1], r"(?s)main\.py .*\nNot in the project, but put in this chat:\nsent/a b\.csv"); self.assertIn("[sent/a b.csv, line 1]", got[3])
+        self.assertEqual(((self.home / "new.py").read_text(), self.files(chat=chat)), ("y = 2\n", ["sent/a b.csv"])) # what he makes in Code mode goes into the project
+        self.assertFalse([d for t, d in ev if "made" in d])
+        for f in ("main.py", "new.py"): (self.home / f).unlink()
+    def test_a_chat_about_code_keeps_its_project(self):
+        self.req("POST", "/api/projects", {"name": "Boat"})
+        ev = self.send("hi", mode="code", project="Boat"); chat = ev[0][1]["id"]; c = lambda: self.req("GET", "/api/chat", id=chat)[1]
+        self.assertEqual((c()["mode"], c()["project"]), ("code", "Boat"))
+        self.ask(("write_file", {"path": "w.txt", "content": "x\n"}), chat=chat, mode="code", project="Home", auto_edit=True)
+        self.assertTrue(Path(self.dir, "d/projects/Boat/w.txt").is_file()); self.assertFalse((self.home / "w.txt").exists())
+        self.assertEqual([x.get("project") for x in self.req("GET", "/api/chats")[1] if x["id"] == chat], ["Boat"])
+        chat = self.send("hi")[0][1]["id"]; self.assertEqual((c()["mode"], c().get("project")), ("chat", None))
+        self.send("now code", chat=chat, mode="code", project="Boat"); self.assertEqual((c()["mode"], c()["project"]), ("code", "Boat")) # it had none yet
+    def test_he_is_told_the_same_whether_or_not_there_are_files(self):
+        """The engine keeps what it read at the start of every chat. One other word in it, and a chat's first file would cost a minute."""
+        for mode in "chat", "code":
+            Engine.seen = []
+            self.send("hello", mode=mode); self.send("hello", mode=mode, chat=self.chat({"sent/a.txt": "a", "pictures/a.png": PNG}, mode=mode, project="Home"))
+            first, second = Engine.seen
+            self.assertEqual((first["tools"], first["messages"][0]), (second["tools"], second["messages"][0]))
+
+    def test_his_other_chats_and_their_files(self):
+        """Asked about something from before, he looks there. Nothing in them can be changed from here."""
+        def old(id, title, said, when, files=(), **kw):
+            Path(self.dir, f"d/chats/{id}.json").write_text(json.dumps({"id": id, "title": title, "updated": str(when), "mode": "chat", "messages": [{"role": r, "content": c} for r, c in said], **kw}))
+            for name, data in dict(files).items(): f = self.own(id) / name; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(data)
+        # newest of all, so that these are at the top of the list whatever other tests have left behind
+        game, milk, bare = "aaaa0000aaaa0001", "bbbb0000bbbb0002", "cccc0000cccc0003"
+        self.req("POST", "/api/projects", {"name": "Racer"}); Path(self.dir, "d/projects/Racer/main.js").write_text("let speed = 88;\n")
+        old(game, "Racing game", [("user", "Build a racing car game"), ("assistant", "Here is the game loop in main.js.")], 9999999999991, {"sent/track.txt": b"Left, right, left."}, mode="code", project="Racer")
+        old(milk, "Grocery list", [("user", "remind me to buy milk")], 9999999999992, {"list.txt": b"milk\n", "pictures/cow.png": PNG})
+        old(bare, "Who I am", [("user", "I am Sam, and " + "word " * 900 + "I keep otters in the shed."), ("assistant", "Noted.")], 9999999999993)
+        try:
+            got, ev = self.ask(("list_chats", {}), text="continue the racing game we made"); me = ev[0][1]["id"]
+            lines = got[0].split("\n"); self.assertRegex(lines[0], f'^{bare}: "Who I am", \\d+ .*, 1 message$'); self.assertTrue(lines[2].startswith(f'{milk}: "Grocery list"') and lines[2].endswith(", 1 message, 2 files"), lines[2])
+            self.assertIn(f'{game}: "Racing game"', got[0]); self.assertNotIn(me, got[0])       # of every project, and this chat is not one of the others
+            got, _ = self.ask(("list_chats", {"query": "otters shed"}), ("list_chats", {"query": "xylophone"}), ("read_chat", {"id": game}), ("read_chat", {"id": bare, "about": "otters"}), ("read_chat", {"id": "deadbeef"}), ("read_chat", {"id": me}), chat=me)
+            self.assertIn("I keep otters in the shed.", got[0]); self.assertNotIn(game, got[0])  # the piece that fits, not the beginning
+            self.assertIn('No other chat has "xylophone" in it', got[1]); self.assertIn(game, got[1])
+            self.assertIn("about the project Racer", got[2]); self.assertIn("game loop in main.js", got[2])
+            for f in (f"chats/{game}/sent/track.txt", f"chats/{game}/main.js"): self.assertIn(f, got[2]) # what was put in it, and its project
+            self.assertIn("I keep otters in the shed.", got[3]); self.assertIn("there is no chat with that id", got[4]); self.assertIn("That is this chat", got[5])
+            got, ev = self.ask(("read_file", {"path": f"chats/{game}/main.js"}), ("read_file", {"path": f"chats/{game}/sent/track.txt"}), ("show_picture", {"path": f"chats/{milk}/pictures/cow.png"}), ("read_file", {"path": f"chats/{milk}/../../settings.json"}), ("read_file", {"path": f"chats/{milk}/nope.txt"}), chat=me)
+            self.assertIn("let speed = 88;", got[0]); self.assertIn("Left, right, left.", got[1]); self.assertEqual([d["pictures"] for t, d in ev if "pictures" in d and t == "result"], [["pictures/cow.png"]])
+            self.assertEqual((self.own(me) / "pictures/cow.png").read_bytes(), PNG)              # shown here, so it is in this chat as well
+            self.assertTrue(all(x.startswith("Error") for x in got[3:]), got[3:])
+            self.ask(("write_file", {"path": f"chats/{milk}/list.txt", "content": "rum\n"}), chat=me); self.assertEqual((self.own(milk) / "list.txt").read_text(), "milk\n")
+            self.ask(("edit_file", {"path": f"chats/{game}/main.js", "old_text": "88", "new_text": "1"}), chat=me); self.assertEqual(Path(self.dir, "d/projects/Racer/main.js").read_text(), "let speed = 88;\n")
+            got, _ = self.ask(("list_chats", {"query": "racing"}), ("read_file", {"path": f"chats/{milk}/list.txt"}), mode="code"); self.assertIn("Racing game", got[0]); self.assertIn("milk", got[1]) # in Code mode too
+        finally:
+            for id in (game, milk, bare): self.req("DELETE", "/api/chat", id=id)
+
 class TestAgent(Server):
     def test_edit_needs_permission(self):
         f = self.home / "a.py"; f.write_text("x = 1\ny = 2\n"); f.chmod(0o755)
@@ -220,63 +339,14 @@ class TestAgent(Server):
         Engine.script = [[("edit_file", {"path": "a.py", "old_text": "y = 2", "new_text": "y = 3"})], "done"]
         ev = self.send("change y", mode="code", auto_edit=True)
         self.assertNotIn("approve", [t for t, _ in ev]); self.assertIn("y = 3", f.read_text())
-    def test_reading_other_chats_in_the_project(self):
-        chats = Path(self.dir, "d/chats"); chats.mkdir(exist_ok=True)
-        def mkchat(cid, project, title, msgs, when):
-            (chats / f"{cid}.json").write_text(json.dumps({"id": cid, "project": project, "title": title, "updated": str(when),
-                "messages": [{"role": r, "content": c} for r, c in msgs]}))
-        # newest timestamps so these stay at the top of the list even when other tests have left chats behind
-        mkchat("aaaa0000aaaa0001", "Home", "Racing game", [("user", "Build a racing car game"), ("assistant", "Here is the game loop in main.js.")], 9999999999991)
-        mkchat("bbbb0000bbbb0002", "Home", "Grocery list", [("user", "remind me to buy milk")], 9999999999992)
-        mkchat("cccc0000cccc0003", "Elsewhere", "Secret project", [("user", "the password is hunter2")], 9999999999993)
-        try:
-            Engine.script = [[("list_chats", {})], [("read_chat", {"id": "aaaa0000aaaa0001"})], "I found the racing game chat."]
-            ev = self.send("continue the racing game we made", mode="code")
-            me = ev[0][1]["id"]
-            names = {t["function"]["name"] for t in Engine.seen[0]["tools"]}
-            self.assertIn("list_chats", names); self.assertIn("read_chat", names)
-            listed = Engine.seen[1]["messages"][-1]["content"]
-            self.assertIn("Racing game", listed); self.assertIn("aaaa0000aaaa0001", listed)   # a chat in this project, with its id
-            self.assertNotIn("Secret project", listed); self.assertNotIn("hunter2", listed)   # another project stays hidden
-            self.assertNotIn(me, listed)                                                      # this chat is left out of its own list
-            read = Engine.seen[2]["messages"][-1]["content"]
-            self.assertIn("game loop in main.js", read)                                       # the other chat's content
-            Engine.seen = []; Engine.script = [[("read_chat", {"id": "cccc0000cccc0003"})], "ok"]   # reading across projects is refused
-            self.send("x", mode="code"); self.assertIn("another project", Engine.seen[1]["messages"][-1]["content"])
-            Engine.seen = []; Engine.script = [[("read_chat", {"id": "deadbeef"})], "ok"]           # a bogus id is refused
-            self.send("y", mode="code"); self.assertIn("no chat", Engine.seen[1]["messages"][-1]["content"])
-            Engine.seen = []; Engine.script = [[("list_chats", {"query": "racing"})], "ok"]         # a query narrows the list
-            self.send("z", mode="code"); q = Engine.seen[1]["messages"][-1]["content"]
-            self.assertIn("Racing game", q); self.assertNotIn("Grocery list", q)
-        finally:
-            for cid in ("aaaa0000aaaa0001", "bbbb0000bbbb0002", "cccc0000cccc0003"): (chats / f"{cid}.json").unlink(missing_ok=True)
-    def test_other_chats_reach_him_in_chat_mode_too(self):
-        """He was told to use list_chats but given no tools: in chat mode, offline, with no
-        files in the project, nothing was sent at all and he printed the name and stopped."""
-        empty = Path(self.dir, "d/projects/Bare"); empty.mkdir(parents=True, exist_ok=True)
-        chats = Path(self.dir, "d/chats"); chats.mkdir(exist_ok=True)
-        (chats / "eeee0000eeee0005.json").write_text(json.dumps({"id": "eeee0000eeee0005", "project": "Bare", "title": "Who I am",
-            "updated": "9999999999995", "messages": [{"role": "user", "content": "I am Sam, I build racing games."}]}))
-        try:
-            self.assertEqual(len(list(empty.iterdir())), 0)                                  # no files: this is what made tools 0
-            Engine.script = [[("list_chats", {})], "You are Sam."]
-            self.send("who am i?", project="Bare")                                           # chat mode, offline
-            first = Engine.seen[0]
-            names = {t["function"]["name"] for t in first.get("tools", [])}
-            self.assertIn("list_chats", names); self.assertIn("read_chat", names)
-            self.assertNotIn("read_file", names)                                             # still no file tools in chat mode
-            self.assertIn("Who I am", Engine.seen[1]["messages"][-1]["content"])             # the call really ran
-        finally:
-            (chats / "eeee0000eeee0005.json").unlink(missing_ok=True); shutil.rmtree(empty, ignore_errors=True)
     def test_he_is_never_told_to_use_a_tool_he_was_not_given(self):
         """The prompt line and the tool list must agree, or he writes the tool's name as text."""
-        for kw in ({}, {"mode": "code"}, {"online": True}, {"project": "Nope"}):
-            Engine.seen = []; Engine.script = ["ok"]
-            if self.send("hello", **kw)[0] == 404: continue                                  # no such project
+        for kw in ({}, {"mode": "code"}, {"online": True}, {"mode": "code", "online": True}):
+            Engine.seen = []; Engine.script = ["ok"]; self.send("hello", **kw)
             asked = Engine.seen[0]
             sent = {t["function"]["name"] for t in asked.get("tools", [])}
             prompt = asked["messages"][0]["content"]
-            for tool in ("list_chats", "read_chat", "read_file", "web_search"):
+            for tool in ("list_chats", "read_chat", "read_file", "write_file", "run_command", "web_search"):
                 if tool in prompt: self.assertIn(tool, sent, f"{kw}: the prompt names {tool} but it was not sent")
             self.assertNotEqual(asked.get("tools"), [], f"{kw}: an empty tool list is broken JSON")
     def test_commands_and_parallel_calls(self):
@@ -443,14 +513,13 @@ class TestAgent(Server):
         self.assertEqual([[d["args"]["old_text"], d["args"]["new_text"]] for t, d in ev if t == "approve"], [["    go(dt) {\n        this.x += dt;", "    go(dt) {\n        this.x += dt * 2;"]]) # the user is asked about what will really be done
         self.assertIn("more than once, at line 6, 8.", self.answers()[1])
     def test_a_question_does_not_bring_the_same_text_twice(self):
-        (self.home / "boat.txt").write_text("The boat is called Heron.\nIt is blue.\n"); (self.home / "long.txt").write_text("".join(f"The zebra number {i} sleeps.\n" for i in range(90)))
+        chat = self.chat({"boat.txt": "The boat is called Heron.\nIt is blue.\n", "long.txt": "".join(f"The zebra number {i} sleeps.\n" for i in range(90))})
         Engine.script = ["Heron.", "Blue.", "Asleep.", "Still."]
-        chat = self.send("What does boat.txt say?")[0][1]["id"]; self.assertIn("The boat is called Heron.", Engine.seen[-1]["messages"][-1]["content"])
+        self.send("What does boat.txt say?", chat=chat); self.assertIn("The boat is called Heron.", Engine.seen[-1]["messages"][-1]["content"])
         self.send("Which colour, by boat.txt?", chat=chat); last = Engine.seen[-1]["messages"][-1]["content"]
         self.assertNotIn("Heron", last); self.assertIn("boat.txt has not changed: you have lines 1-2 above", last)
         self.send("What about the zebra sleeps?", chat=chat); first = Engine.seen[-1]["messages"][-1]["content"]; self.assertIn("The zebra number", first)
         ev = self.send("What about the zebra sleeps?", chat=chat); self.assertNotIn("The zebra number", Engine.seen[-1]["messages"][-1]["content"]); self.assertEqual([d for t, d in ev if t == "sources"], [])
-        for p in ("boat.txt", "long.txt"): (self.home / p).unlink()
 
 def dense(request): return sum(len(m["content"] if isinstance(m["content"], str) else json.dumps(m["content"])) + len(json.dumps(m.get("tool_calls", ""))) for m in request["messages"]) # one token a byte: worse than any guess
 
@@ -542,20 +611,19 @@ class TestCompact(Server):
 
 class TestImport(Server):
     """Chats from other assistants. The browser reads the export (ui/import.js); the server keeps the chats."""
-    chat = {"id": "00000000000000aa", "title": "Old chat", "source": "ChatGPT", "updated": 1700000000.5, "project": "Home", "messages": [
+    chat = {"id": "00000000000000aa", "title": "Old chat", "source": "ChatGPT", "updated": 1700000000.5, "messages": [
         {"role": "user", "content": "My boat is called Heron.", "display": "Boat"}, {"role": "tool", "content": "x"}, {"role": "assistant", "content": "Nice.", "thinking": "hm", "tokens": 5, "summary": "x"}, {"role": "assistant", "content": ""}]}
     def put(self, **change): return self.req("POST", "/api/import", {**self.chat, **change})
     def test_import_and_go_on(self):
         self.assertEqual(self.put()[0], 200); self.assertEqual(self.put()[0], 409)
         c = self.req("GET", "/api/chat", id=self.chat["id"])[1]
         self.assertEqual(c["messages"], [{"role": "user", "content": "My boat is called Heron.", "display": "Boat"}, {"role": "assistant", "content": "Nice.", "thinking": "hm"}])
-        self.assertEqual((c["title"], c["source"], c["updated"]), ("Old chat", "ChatGPT", "1700000000")); self.assertGreater(c["used"], 1500)
+        self.assertEqual((c["title"], c["source"], c["updated"], c["mode"], c.get("project")), ("Old chat", "ChatGPT", "1700000000", "chat", None)); self.assertGreater(c["used"], 1500)
         Engine.script = ["Heron."]; self.send("What is my boat called?", chat=self.chat["id"])
         self.assertEqual([said(m) for m in Engine.seen[-1]["messages"][1:]], ["My boat is called Heron.", "Nice.", "What is my boat called?"])
     def test_refuses_what_is_not_a_chat(self):
         for change in ({"id": "../../etc/x"}, {"id": ""}, {"messages": []}, {"messages": "x"}, {"messages": [{"role": "assistant", "content": "a"}]}, {"messages": [{"role": "user", "content": {"a": 1}}]}):
             self.assertEqual(self.put(**{"id": "00000000000000bb", **change})[0], 400, change)
-        self.assertEqual(self.put(id="00000000000000bb", project="Nope")[0], 404)
         self.assertEqual(self.req("POST", "/api/import", self.chat, headers={})[0], 403)
     def test_a_long_import_is_summed_up(self):
         big = [{"role": r, "content": f"{i} " + "word " * 1500} for i in range(12) for r in ("user", "assistant")]
@@ -716,7 +784,7 @@ class TestTasks(Server):
         self.assertEqual([m["role"] for m in step[2]["messages"]], ["user", "assistant", "user", "assistant", "tool"])
 
 class TestVision(Server):
-    def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data)
+    def put(self, name, data=PNG): (self.home / name).parent.mkdir(exist_ok=True); (self.home / name).write_bytes(data) # into the project
     def errors(self, ev): return [d["text"] for t, d in ev if t == "error"]
     def test_showing_a_picture_puts_it_in_the_chat(self):
         """He used to answer with the address of a picture. show_picture puts the picture itself
@@ -725,12 +793,13 @@ class TestVision(Server):
         Engine.script = [[("show_picture", {"path": "shots/run.png", "about": "the game running"})], "That is it."]
         ev = self.send("show me what it looks like", mode="code")
         shown = [d for t, d in ev if t == "result"]
-        self.assertEqual(shown[0]["pictures"], ["shots/run.png"])                    # the browser is told to draw it
+        self.assertEqual(shown[0]["pictures"], ["pictures/run.png"])                 # the browser is told to draw it
+        self.assertEqual((self.own(ev) / "pictures/run.png").read_bytes(), PNG)      # the chat's own copy: the project can change
         self.assertIn("Shown in the chat", shown[0]["result"])
         self.assertEqual(seen_pictures(Engine.seen[1]).__len__(), 1)                 # and the engine is given it
         saved = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"]
         tool = [m for m in saved if m.get("role") == "tool"][0]
-        self.assertEqual((tool["images"], tool["shown"]), (["shots/run.png"], True)) # so it is still there when the chat is opened again
+        self.assertEqual((tool["images"], tool["shown"]), (["pictures/run.png"], True)) # so it is still there when the chat is opened again
     def test_a_visual_is_put_in_the_chat_and_kept(self):
         """Asked to show rather than tell, he makes a small page the user can work, and it is
         still there when the chat is opened again."""
@@ -742,9 +811,9 @@ class TestVision(Server):
         ev = self.send("show me how a beam bends, let me change the load", mode="code")
         r = [d for t, d in ev if t == "result"][0]
         self.assertEqual(len(r["visuals"]), 1)
-        self.assertTrue(r["visuals"][0].startswith("visuals/") and r["visuals"][0].endswith(".html"))
+        self.assertEqual(r["visuals"], ["visuals/a-beam-bending-under-load.html"])
         self.assertEqual(r["titles"], ["A beam bending under load"])
-        kept = (self.home / r["visuals"][0]).read_text()
+        kept = (self.own(ev) / r["visuals"][0]).read_text()
         self.assertIn("<canvas id=c>", kept)                                  # what he wrote is there
         self.assertIn("Content-Security-Policy", kept)                        # wrapped so it can reach nothing
         self.assertIn("default-src 'none'", kept)
@@ -772,8 +841,8 @@ class TestVision(Server):
     def test_the_rule_goes_inside_the_head_when_there_is_one(self):
         """A meta tag outside <head> is ignored by the browser, so it has to go in."""
         Engine.script = [[("show_visual", {"title": "x", "html": "<!DOCTYPE html><html><head><meta charset=utf-8></head><body>hi</body></html>"})], "Done."]
-        r = [d for t, d in self.send("show me", mode="code") if t == "result"][0]
-        kept = (self.home / r["visuals"][0]).read_text()
+        ev = self.send("show me", mode="code")
+        kept = (self.own(ev) / [d for t, d in ev if t == "result"][0]["visuals"][0]).read_text()
         self.assertLess(kept.index("Content-Security-Policy"), kept.index("</head>"))
         self.assertIn("<meta charset=utf-8>", kept)
 
@@ -782,8 +851,8 @@ class TestVision(Server):
         forbid the inline script every one of these is made of. And it must be harmless opened
         on its own, so the sandbox is in the header, not only in the frame."""
         Engine.script = [[("show_visual", {"title": "x", "html": "<!DOCTYPE html><html><body>hi</body></html>"})], "Done."]
-        path = [d for t, d in self.send("show me", mode="code") if t == "result"][0]["visuals"][0]
-        code, body, r = self.req("GET", "/api/visual", raw=True, project="Home", path=path)
+        ev = self.send("show me", mode="code")
+        code, body, r = self.req("GET", "/api/visual", raw=True, chat=ev[0][1]["id"], path=[d for t, d in ev if t == "result"][0]["visuals"][0])
         self.assertEqual(code, 200)
         self.assertEqual(r.getheader("Content-Type"), "text/html; charset=utf-8")
         self.assertIsNone(r.getheader("X-Frame-Options"))                     # or the chat could not show it
@@ -803,17 +872,19 @@ class TestVision(Server):
         self.assertEqual(r.getheader("X-Frame-Options"), "DENY")
 
     def test_only_a_visual_comes_out_of_that_door(self):
-        self.put("notes.txt", b"hello")
+        chat = self.chat({"notes.txt": "hello", "shots/run.png": PNG, "visuals/a.html": "<p>"})
+        self.assertEqual(self.req("GET", "/api/visual", chat=chat, path="visuals/a.html")[0], 200)
         for path in ("notes.txt", "visuals/../notes.txt", "visuals/nope.html", "visuals/.html", "shots/run.png"):
             with self.subTest(path=path):
-                code, _ = self.req("GET", "/api/visual", project="Home", path=path)
+                code, _ = self.req("GET", "/api/visual", chat=chat, path=path)
                 self.assertIn(code, (400, 404))
 
     def made(self, html):
-        """A page he made, as the browser gets it."""
+        """A page he made: its file, and what the browser gets."""
         Engine.script = [[("show_visual", {"title": "x", "html": html})], "Done."]
-        path = [d for t, d in self.send("show me", mode="code") if t == "result"][0]["visuals"][0]
-        return path, self.req("GET", "/api/visual", raw=True, project="Home", path=path)[1].decode()
+        ev = self.send("show me")
+        path = [d for t, d in ev if t == "result"][0]["visuals"][0]
+        return self.own(ev) / path, self.req("GET", "/api/visual", raw=True, chat=ev[0][1]["id"], path=path)[1].decode()
 
     def test_a_visual_looks_like_the_rest_of_fred(self):
         """His page is given Fred's colors, buttons and font when it is served, ahead of its own
@@ -822,9 +893,9 @@ class TestVision(Server):
         self.assertTrue(body.startswith("<!DOCTYPE html>"))
         self.assertLess(body.index("<head>"), body.index("--ink"))
         self.assertLess(body.index("--ink"), body.index("p{margin:0}"))
-        self.assertNotIn("--ink", (self.home / path).read_text())
-        (self.home / "visuals/older.html").write_text("<meta name=was><!DOCTYPE html><html lang=en><body><header>old</header></body></html>")
-        old = self.req("GET", "/api/visual", raw=True, project="Home", path="visuals/older.html")[1].decode()
+        self.assertNotIn("--ink", path.read_text())
+        old = self.chat({"visuals/older.html": "<meta name=was><!DOCTYPE html><html lang=en><body><header>old</header></body></html>"})
+        old = self.req("GET", "/api/visual", raw=True, chat=old, path="visuals/older.html")[1].decode()
         self.assertTrue(old.startswith("<!DOCTYPE html>"))                    # or the browser lays it out as in the nineties
         self.assertLess(old.index("<html lang=en>"), old.index("--ink"))      # <header> is not the head
         self.assertLess(old.index("--ink"), old.index("<header>"))
@@ -845,7 +916,7 @@ class TestVision(Server):
                 ev = self.send("show me")
                 got = [d for t, d in ev if t == "result"]
                 self.assertEqual([(d["name"], d["titles"]) for d in got], [("show_visual", [title])])
-                self.assertIn(page, (self.home / got[0]["visuals"][0]).read_text())
+                self.assertIn(page, (self.own(ev) / got[0]["visuals"][0]).read_text())
                 self.assertEqual([d["text"] for t, d in ev if t == "said"], [rest])
                 self.assertEqual(len(Engine.seen), 1)          # he has said the rest already
                 chat = self.req("GET", "/api/chat", id=dict(ev)["chat"]["id"])[1]
@@ -861,7 +932,7 @@ class TestVision(Server):
         ev = self.send("show me a spring")
         got = [d for t, d in ev if t == "result"]
         self.assertEqual([d["name"] for d in got], ["show_visual"])
-        page = (self.home / got[0]["visuals"][0]).read_text()
+        page = (self.own(ev) / got[0]["visuals"][0]).read_text()
         for line in ("const m = fred.slider('Mass', 'kg', () => 1);", "fred.drawing(260, (ctx, w, h, sec) => {", "}});"):
             self.assertIn(line, page)                          # the whole of it, from the first line of code to the last
         self.assertIn("<script>", page)                        # and wrapped, since he left the tags off
@@ -910,12 +981,12 @@ class TestVision(Server):
             Engine.seen = []; Engine.script = script
             ev = self.send("show me", wrong=says)
             told = [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"]
-            return [d["path"] for t, d in ev if t == "try"], [v for t, d in ev if t == "result" for v in d.get("visuals", [])], told
+            return [self.own(ev) / d["path"] for t, d in ev if t == "try"], [self.own(ev) / v for t, d in ev if t == "result" for v in d.get("visuals", [])], told
         one, two = [("show_visual", {"title": "x", "html": bad})], [("show_visual", {"title": "x", "html": good})]
         tried, shown, told = go(["ReferenceError: b is not defined.", ""], [one, two, "Done."])
         self.assertEqual(shown, tried[1:])
         self.assertIn("ReferenceError: b is not defined. The user has not seen it.", told[0])
-        self.assertFalse((self.home / tried[0]).exists())      # only what is shown is kept
+        self.assertEqual(os.listdir(shown[0].parent), [shown[0].name]) # only what is shown is kept
         self.assertIn("It is in the chat now", told[1])
         tried, shown, told = go(["No."] * 3, [one, two, [("show_visual", {"title": "y", "html": bad})], "Done."])
         self.assertEqual((len(tried), len(shown)), (3, 1))     # the third time it is shown all the same, and he is to say so
@@ -923,21 +994,21 @@ class TestVision(Server):
         change = lambda old, new: [("show_visual", {"title": "x", "old_text": old, "new_text": new})]
         tried, shown, told = go(["No.", "No.", ""], [one, change("=> b)", "=> c)"), change("=> c)", "=> 1)"), "Done."])
         self.assertEqual((len(tried), shown), (3, tried[2:]))  # a change is soon made, so he gets more of those
-        self.assertIn(good, (self.home / shown[0]).read_text())
+        self.assertIn(good, shown[0].read_text())
         self.assertEqual(len(go(["No."] * 9, [one, *[change(f"'{a}'", f"'{b}'") for a, b in ("ac", "cd", "de")], "Done."])[0]), 4)
         # then it is the best one he had: a slider that does nothing is better than a script that broke off
         tried, shown, told = go(["Moving Mass changes nothing.", *["SyntaxError: no."] * 3], [two, change("=> 1)", "=> (1)"), change("=> (1)", "=> ((1)"), change("=> ((1)", "=> (((1)"), "Done."])
         self.assertEqual(shown, tried[3:])
-        self.assertIn(good, (self.home / shown[0]).read_text())
+        self.assertIn(good, shown[0].read_text())
         self.assertIn("One thing still does not work: Moving Mass changes nothing. Tell", told[3])
 
     def test_a_page_he_did_not_end(self):
         """He went on talking inside the page, so the call could not be read, and he wrote all of it once more."""
         raw = json.dumps({"title": "Ball", "html": "<script>fred.number('a', 'N', () => 1)</script>\n\nMove it."})[:-2]
         Engine.script = [[("show_visual", raw)], "Try it."]
-        r = [d for t, d in self.send("show me") if t == "result"][0]
+        ev = self.send("show me"); r = [d for t, d in ev if t == "result"][0]
         self.assertEqual((r["titles"], json.loads(r["arguments"])["title"]), (["Ball"], "Ball"))
-        self.assertTrue((self.home / r["visuals"][0]).read_text().endswith("=> 1)</script>"))
+        self.assertTrue((self.own(ev) / r["visuals"][0]).read_text().endswith("=> 1)</script>"))
         Engine.script = [[("show_visual", raw.split("</script>")[0])], "Oh."] # this one has no end to go by
         self.assertIn("not valid JSON", [d for t, d in self.send("show me") if t == "result"][0]["result"])
 
@@ -949,6 +1020,7 @@ class TestVision(Server):
             Engine.seen, Engine.script = [], script
             ev = self.send("show me", says=says, **kw)
             shown = [(v, d.get("instead")) for t, d in ev if t == "result" for v in d.get("visuals", [])]
+            self.visuals = self.own(ev)
             chat = self.req("GET", "/api/chat", id=dict(ev)["chat"]["id"])[1]["messages"]
             return shown, [v for m in chat for v in m.get("visuals", [])], [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"], [(r.get("reasoning_effort"), r.get("thinking_budget")) for r in Engine.seen]
         Engine.own = True
@@ -958,8 +1030,8 @@ class TestVision(Server):
         self.assertIn("It says: Sag 1.7 mm. If one of these still cannot be right, tell the user plainly", told[1]) # asked once, then he is to be honest about it
         self.assertEqual(asked, [("off", 1000), ("high", 300), ("off", 1000)])
         self.assertEqual((shown[0][1], shown[1][1], kept), (None, shown[0][0], [shown[1][0]])) # the second takes the place of the first
-        self.assertEqual([(self.home / v).exists() for v, _ in shown], [False, True])
-        self.assertIn("P * 1000 / 9", (self.home / shown[1][0]).read_text())
+        self.assertEqual([(self.visuals / v).exists() for v, _ in shown], [False, True])
+        self.assertIn("P * 1000 / 9", (self.visuals / shown[1][0]).read_text())
         # another page is another page, and where there are no numbers he is asked nothing
         self.assertEqual(len(go(["It says: 1.", "It says: 2."], [off, page("2"), "Done."])[1]), 2)
         shown, kept, told, asked = go([], [off, "Done."])
@@ -972,7 +1044,7 @@ class TestVision(Server):
         def go(*script, **kw):
             Engine.seen, Engine.script = [], [*script, "Done."]
             ev = self.send("go on", **kw)
-            return dict(ev)["chat"]["id"], [(self.home / v).read_text() for t, d in ev if t == "result" for v in d.get("visuals", [])], Engine.seen[-1]["messages"][-1]["content"]
+            return dict(ev)["chat"]["id"], [(self.own(ev) / v).read_text() for t, d in ev if t == "result" for v in d.get("visuals", [])], Engine.seen[-1]["messages"][-1]["content"]
         self.assertIn("Error: there is none to change yet", go(change("a", "b"))[2])
         page = "<html><head><title>x</title></head><body>\n<script>\n  const a = 5;\n  f(a); g(a);\n</script></body></html>"
         chat, pages, _ = go([("show_visual", {"title": "x", "html": page})])
@@ -1004,8 +1076,7 @@ class TestVision(Server):
         for color, own in (("var(--ink)", False), ("#e53935", False), ("rgb(59, 130, 246)", False), ("hsl(210, 60%, 50%)", False), ("#ffeb3b", False),
                            ("#333", True), ("#2c3e50", True), ("#f0f4f8", True), ("white", True), ("black", True), ("rgba(0,0,0,.2)", True), ("hsl(0, 0%, 10%)", True)):
             with self.subTest(color=color):
-                (self.home / "visuals").mkdir(exist_ok=True); (self.home / "visuals/color.html").write_text(page % color)
-                body = self.req("GET", "/api/visual", raw=True, project="Home", path="visuals/color.html")[1].decode()
+                body = self.req("GET", "/api/visual", raw=True, chat=self.chat({"visuals/color.html": page % color}), path="visuals/color.html")[1].decode()
                 self.assertEqual('<meta name="fred"' in body, own)
 
     def test_a_visual_says_how_tall_it_is(self):
@@ -1018,27 +1089,27 @@ class TestVision(Server):
 
     def test_a_visual_that_is_gone(self):
         """The chat still has its box, so what comes up in it is a page and not an error in code."""
-        code, body, r = self.req("GET", "/api/visual", raw=True, project="Home", path="visuals/made-0-0.html")
+        code, body, r = self.req("GET", "/api/visual", raw=True, chat=self.chat(), path="visuals/gone.html")
         self.assertEqual((code, r.getheader("Content-Type")), (404, "text/html; charset=utf-8"))
-        self.assertIn(b"no longer in the project", body)
+        self.assertIn(b"The file of this one is gone.", body)
         self.assertIn(b"--ink", body)
 
     def test_what_he_made_to_show_something_is_not_one_of_your_files(self):
         """Pages he made used to be quoted to him as the user's files, whole passages of script."""
-        self.made("<!DOCTYPE html><html><body>zebra stripes in the savanna</body></html>")
+        chat = self.made("<!DOCTYPE html><html><body>zebra stripes in the savanna</body></html>")[0].parts[-3]
         Engine.seen = []; Engine.script = ["Yes."]
-        ev = self.send("tell me about zebra stripes in the savanna")
+        ev = self.send("tell me about zebra stripes in the savanna", chat=chat)
         self.assertEqual([d for t, d in ev if t == "sources"], [])
-        self.assertNotIn("zebra stripes in the savanna</body>", json.dumps(Engine.seen[0]["messages"]))
-        self.put("zoo.txt", b"zebra stripes in the savanna, feeding at nine")
+        self.assertNotIn("zebra stripes in the savanna</body>", Engine.seen[0]["messages"][-1]["content"])
+        self.req("PUT", "/api/file", "zebra stripes in the savanna, feeding at nine", chat=chat, path="zoo.txt")
         Engine.script = ["Yes."]
-        ev = self.send("tell me about zebra stripes in the savanna")
+        ev = self.send("tell me about zebra stripes in the savanna", chat=chat)
         self.assertEqual([d["files"] for t, d in ev if t == "sources"], [["zoo.txt:1"]])
 
     def test_showing_what_is_not_a_picture(self):
         self.put("notes.txt", b"hello"); self.put("broken.png", b"not a picture")
         for path, why in (("notes.txt", "not a picture"), ("broken.png", "cannot open"),
-                          ("gone.png", "cannot open"), ("../../etc/passwd", "outside the project folder")):
+                          ("gone.png", "cannot open"), ("../../etc/passwd", "outside the folder")):
             Engine.seen = []; Engine.script = [[("show_picture", {"path": path})], "ok"]
             ev = self.send("show me " + path, mode="code")
             got = [d["result"] for t, d in ev if t == "result"][0]
@@ -1051,56 +1122,56 @@ class TestVision(Server):
         self.assertIn("offline", [d["result"] for t, d in ev if t == "result"][0])
     def test_attached_picture_reaches_the_engine_and_is_remembered(self):
         for n in range(4): # every length of padding
-            data = PNG + b"x" * n; self.put("pictures/a.png", data)
-            ev = self.send("What is this?", pictures=["pictures/a.png"])
+            data = PNG + b"x" * n
+            ev = self.send("What is this?", pictures=["pictures/a.png"], chat=self.chat({"pictures/a.png": data}))
             url = seen_pictures(Engine.seen[-1])[0]; self.assertTrue(url.startswith("data:image/png;base64,")); self.assertEqual(base64.b64decode(url.split(",")[1], validate=True), data)
         self.send("And now?", chat=ev[0][1]["id"])
         self.assertEqual(len(seen_pictures(Engine.seen[-1])), 1); self.assertIn("What is this?", json.dumps(Engine.seen[-1]))
         saved = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]; self.assertEqual(saved["messages"][0]["images"], ["pictures/a.png"]); self.assertNotIn("base64", json.dumps(saved))
-        (self.home / "pictures/a.png").unlink(); self.send("Still there?", chat=ev[0][1]["id"])
-        self.assertFalse(seen_pictures(Engine.seen[-1])); self.assertIn("no longer in the project", json.dumps(Engine.seen[-1]))
+        (self.own(ev) / "pictures/a.png").unlink(); self.send("Still there?", chat=ev[0][1]["id"])
+        self.assertFalse(seen_pictures(Engine.seen[-1])); self.assertIn("its file is gone", json.dumps(Engine.seen[-1]))
     def test_only_the_newest_four_are_sent(self):
-        chat = ""
-        for i in range(6): self.put(f"p{i}.png", PNG + bytes([i])); chat = self.send(f"look {i}", pictures=[f"p{i}.png"], chat=chat)[0][1]["id"]
+        chat = self.chat({f"p{i}.png": PNG + bytes([i]) for i in range(6)})
+        for i in range(6): self.send(f"look {i}", pictures=[f"p{i}.png"], chat=chat)
         got = [base64.b64decode(u.split(",")[1])[-1] for u in seen_pictures(Engine.seen[-1])]; self.assertEqual(got, [2, 3, 4, 5]); self.assertIn("shown earlier", json.dumps(Engine.seen[-1]))
-        self.assertIn("limit", self.errors(self.send("all", pictures=[f"p{i}.png" for i in range(5)]))[0])
+        self.assertIn("limit", self.errors(self.send("all", pictures=[f"p{i}.png" for i in range(5)], chat=chat))[0])
     def test_fred_opens_pictures_himself(self):
-        self.put("board.jpg", b"\xff\xd8\xff\xe0" + b"j" * 50)
-        for mode in "chat", "code":
+        board = b"\xff\xd8\xff\xe0" + b"j" * 50; self.put("board.jpg", board); chat = self.chat({"board.jpg": board})
+        for where in {"chat": chat}, {"mode": "code"}: # the chat's own, and the project's
             Engine.script, Engine.seen = [[("read_file", {"path": "board.jpg"})], "ok"], []
-            self.send("check it", mode=mode)
+            self.send("check it", **where)
             tool = [m for m in Engine.seen[1]["messages"] if m["role"] == "tool"][0]; self.assertEqual(tool["content"][0]["type"], "image_url"); self.assertIn("tool_call_id", tool)
-        Engine.seen = []; self.send("What is in board.jpg?"); self.assertEqual(len(seen_pictures(Engine.seen[0])), 1)
+        Engine.seen = []; self.send("What is in board.jpg?", chat=self.chat({"board.jpg": board})); self.assertEqual(len(seen_pictures(Engine.seen[0])), 1)
     def test_bad_pictures(self):
-        self.put("fake.png", b"not a picture"); self.put("big.png", PNG + bytes(12 << 20))
+        chat = self.chat({"fake.png": b"not a picture", "big.png": PNG + bytes(12 << 20)})
         for path, why in (("fake.png", "not a PNG"), ("big.png", "12 MB"), ("none.png", "no such file"), ("../../../etc/passwd", "outside"), (7, "outside")):
-            self.assertIn(why, self.errors(self.send("look", pictures=[path]))[0], path)
+            self.assertIn(why, self.errors(self.send("look", pictures=[path], chat=chat))[0], path)
         self.assertFalse(Engine.seen)
-        Engine.script = [[("read_file", {"path": "fake.png"})], "ok"]; self.send("x", mode="code"); self.assertIn("Error", json.dumps(Engine.seen[-1]))
+        Engine.script = [[("read_file", {"path": "fake.png"})], "ok"]; self.send("x", chat=chat); self.assertIn("Error", json.dumps(Engine.seen[-1]))
     def test_picture_the_engine_refuses_does_not_spoil_the_chat(self):
-        self.put("odd.png"); Engine.script = ["REFUSE", "fine"]
-        ev = self.send("look", pictures=["odd.png"]); self.assertIn("stbi", self.errors(ev)[0])
+        Engine.script = ["REFUSE", "fine"]
+        ev = self.send("look", pictures=["odd.png"], chat=self.chat({"odd.png": PNG})); self.assertIn("stbi", self.errors(ev)[0])
         ev = self.send("never mind", chat=ev[0][1]["id"]); self.assertFalse(self.errors(ev)); self.assertFalse(seen_pictures(Engine.seen[-1]))
     def test_without_vision(self):
-        self.put("a.png"); chat = self.send("look", pictures=["a.png"])[0][1]["id"]; self.assertTrue(self.req("GET", "/api/status")[1]["vision"])
+        chat = self.chat({"a.png": PNG}); self.send("look", pictures=["a.png"], chat=chat); self.assertTrue(self.req("GET", "/api/status")[1]["vision"])
         Engine.vision = False; self.assertFalse(self.req("GET", "/api/status")[1]["vision"])
-        self.assertIn("without vision", self.errors(self.send("look", pictures=["a.png"]))[0])
+        self.assertIn("without vision", self.errors(self.send("look", pictures=["a.png"], chat=chat))[0])
         self.send("go on", chat=chat); self.assertFalse(seen_pictures(Engine.seen[-1]))
-        Engine.script = [[("read_file", {"path": "a.png"})], "ok"]; self.send("x", mode="code"); self.assertIn("set up without vision", json.dumps(Engine.seen[-1]))
+        Engine.script = [[("read_file", {"path": "a.png"})], "ok"]; self.send("x", chat=chat); self.assertIn("set up without vision", json.dumps(Engine.seen[-1]))
     def test_every_kind_he_keeps_can_be_asked_for_again(self):
         """show_picture kept a WebP and a BMP that the page was then refused, and the chat said they were
-        no longer in the project. Whatever he keeps can be asked for again, and what cannot says why."""
+        gone. Whatever he keeps can be asked for again, and what cannot says why."""
         for name, data, type in (("a.png", PNG, "image/png"), ("a.jpg", b"\xff\xd8\xff\xe0" + bytes(300), "image/jpeg"),
                                  ("a.gif", b"GIF89a" + bytes(40), "image/gif"), ("a.webp", b"RIFF\x28\0\0\0WEBPVP8 " + bytes(28), "image/webp"),
                                  ("a.bmp", b"BM" + struct.pack("<IHHI", 300, 7, 9, 54) + bytes(300), "image/bmp")):  # a writer that filled in the two spare fields
-            self.put(name, data)
-            st, b, r = self.req("GET", "/api/file", raw=True, project="Home", path=name)
+            chat = self.chat({name: data})
+            st, b, r = self.req("GET", "/api/file", raw=True, chat=chat, path=name)
             self.assertEqual((st, b, r.getheader("Content-Type")), (200, data, type), name)
             Engine.seen = []; Engine.script = [[("show_picture", {"path": name})], "ok"]
-            told = [d["result"] for t, d in self.send("show me " + name) if t == "result"][0]
+            told = [d["result"] for t, d in self.send("show me " + name, chat=chat) if t == "result"][0]
             self.assertTrue(told.startswith(f"Shown in the chat as {name}."), told)
             # the chat shows all five; the engine reads four, and he is told which this is
-            sent = seen_pictures(Engine.seen[-1])                  # other pictures of the project may go along
+            sent = seen_pictures(Engine.seen[-1])
             if name == "a.webp":
                 self.assertIn("You cannot look at this one yourself, because it is a WebP", told)
                 self.assertFalse([u for u in sent if "webp" in u[:24]])
@@ -1194,6 +1265,38 @@ class TestDataFolder(unittest.TestCase):
             self.assertIn("Moved your chats", out)
             self.assertTrue((where / "data/chats/old0000old00001.json").is_file(), "the old chat should have come along")
             self.assertFalse((home / "fred-data").exists(), "the old folder should be gone")
+    def test_chats_from_before_get_their_own_files(self):
+        """Everything used to lie in one project, whichever chat it was for. At the first start each chat is given what it
+        had: what Fred had put there for it is moved, and the user's own files stay where they are and are copied."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d); home, where = d / "home", d / "opt"; home.mkdir(); where.mkdir(); shutil.copy(FRED, where / "fred")
+            root, chats = where / "data/projects/Home", where / "data/chats"; chats.mkdir(parents=True)
+            put = {"visuals/made-1-0.html": b"<p>beam", "visuals/made-2-0.html": b"<p>never shown", "pictures/web-0a1b2c3d-1.jpg": b"\xff\xd8\xff1", "pictures/shed-mjx4k2p90.png": PNG, "sent/mjx4k2p90-report.pdf": b"%PDF", "sent/mjx4k2p91-both.txt": b"both", "notes.txt": b"mine", "main.py": b"x = 1\n", "shots/run.png": PNG}
+            for name, data in put.items(): f = root / name; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(data)
+            (d / "secret.txt").write_text("s3cret")
+            tool = lambda name: [{"id": "1", "type": "function", "function": {"name": name, "arguments": "{}"}}]
+            def chat(id, *messages, **kw): (chats / f"{id}.json").write_text(json.dumps({"id": id, "project": "Home", "title": "T", "updated": "1700000000", "messages": list(messages), **kw}, separators=(",", ":")))
+            talk, code, shared, done, none = ("%016x" % i for i in range(1, 6))
+            chat(talk, {"role": "user", "content": "hi", "images": ["pictures/shed-mjx4k2p90.png"], "sources": ["sent/mjx4k2p90-report.pdf", "sent/mjx4k2p91-both.txt", "notes.txt:12", "../../../secret.txt"]},
+                 {"role": "assistant", "content": "", "tool_calls": tool("show_visual")}, {"role": "tool", "tool_call_id": "1", "content": "ok", "visuals": ["visuals/made-1-0.html"], "titles": ["Beam"]},
+                 {"role": "tool", "content": "ok", "shown": True, "images": ["pictures/web-0a1b2c3d-1.jpg"]}, {"role": "tool", "content": "ok", "shown": True, "images": ["pictures/web-0a1b2c3d-9.jpg"]})
+            chat(code, {"role": "user", "content": "run it", "sources": ["main.py:1"]}, {"role": "assistant", "content": "", "tool_calls": tool("run_command")}, {"role": "tool", "content": "ok", "shown": True, "images": ["shots/run.png"]})
+            chat(shared, {"role": "user", "content": "and \"mode\":\"x\"", "sources": ["sent/mjx4k2p91-both.txt"]})
+            chat(done, {"role": "user", "content": "hi", "sources": ["notes.txt"]}, mode="code")
+            chat(none, {"role": "user", "content": "hi"}, project="Gone")
+            (where / "data/runs.jsonl").write_text(json.dumps({"chat": shared, "project": "Home", "kind": "code"}) + "\n")
+            out = self.run_fred(home, where)
+            self.assertIn("Every chat now keeps its own files. 5 moved out of the projects.", out)
+            tree = lambda p: sorted(str(f.relative_to(p)) for f in p.rglob("*") if f.is_file())
+            get = lambda id: json.loads((chats / f"{id}.json").read_text())
+            self.assertEqual(tree(chats / talk), ["notes.txt", "pictures/shed-mjx4k2p90.png", "pictures/web-0a1b2c3d-1.jpg", "sent/mjx4k2p90-report.pdf", "sent/mjx4k2p91-both.txt", "visuals/made-1-0.html"])
+            self.assertEqual([(chats / talk / n).read_bytes() for n in ("notes.txt", "pictures/shed-mjx4k2p90.png")], [b"mine", PNG])
+            self.assertEqual((tree(chats / code), tree(chats / shared)), (["shots/run.png"], ["sent/mjx4k2p91-both.txt"]))   # two chats had that one, so both have it now
+            self.assertEqual(tree(root), ["main.py", "notes.txt", "shots/run.png", "visuals/made-2-0.html"])                   # what nobody mentions is not thrown away
+            self.assertEqual([(get(i)["mode"], get(i).get("project"), get(i)["updated"]) for i in (talk, code, shared, none)], [("chat", None, "1700000000"), ("code", "Home", "1700000000"), ("code", "Home", "1700000000"), ("chat", None, "1700000000")])
+            self.assertEqual((tree(chats / done) if (chats / done).exists() else [], (d / "secret.txt").read_text()), ([], "s3cret"))
+            before = {f: f.stat().st_mtime_ns for f in chats.glob("*.json")}
+            self.assertNotIn("Every chat now", self.run_fred(home, where)); self.assertEqual({f: f.stat().st_mtime_ns for f in chats.glob("*.json")}, before) # once is enough
     def test_an_explicit_folder_still_wins(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d); home, where, mine = d / "home", d / "opt", d / "mine"

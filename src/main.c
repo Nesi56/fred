@@ -13,6 +13,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <math.h>
 #include <netdb.h>
 #include <poll.h>
@@ -183,6 +184,8 @@ static char *project_root(const char *name) { /* NULL if there is no such projec
     return buf_take(&b);
 }
 static char *chat_file(const char *id) { Buf b = { 0 }; buf_fmt(&b, "%s/chats/%s.json", cfg.data, id); return buf_take(&b); }
+/* A chat's own files are beside it: what the user gave him there, and what he showed or made there. */
+static char *chat_folder(const char *id) { Buf b = { 0 }; buf_fmt(&b, "%s/chats/%s", cfg.data, id); return buf_take(&b); }
 static Json *chat_load(const char *id) {
     if (!id_ok(id)) return NULL;
     char *f = chat_file(id), *s;
@@ -231,16 +234,27 @@ static void get_projects(int fd) {
 }
 typedef struct { Json *j; long long t; } Item;
 static int newest(const void *a, const void *b) { long long x = ((const Item *)a)->t, y = ((const Item *)b)->t; return x < y ? 1 : x > y ? -1 : 0; }
+/* The folder a request is about: that of a chat, or of a project. NULL, and it has been answered, if there is none. */
+static char *folder_of(Req *r) {
+    char *id = param(r, "chat"), *pn = param(r, "project"), *dir = NULL, *f;
+    if (*id) {
+        if (id_ok(id) && !access(f = chat_file(id), F_OK)) { dir = chat_folder(id); free(f); } else fail(r->fd, 404, "No such chat.");
+        if (dir) make_dirs(dir);
+    } else if (!(dir = project_root(pn))) fail(r->fd, 404, "No such project.");
+    free(id); free(pn);
+    return dir;
+}
 static void handle_file(Req *r) {
-    char *pn = param(r, "project"), *path = param(r, "path"), *root = project_root(pn), *full = NULL;
+    char *path = param(r, "path"), *beside = param(r, "new"), *save = param(r, "save"), *root = folder_of(r), *full = NULL;
     int is_put = !strcmp(r->method, "PUT");
-    if (!root) { fail(r->fd, 404, "No such project."); goto end; }
+    if (!root) goto end;
+    if (is_put && *beside && *path) { char *p = file_unused(root, path); free(path); path = p; } /* what is there already stays */
     full = project_path(root, path, is_put);
     struct stat st;
     if (!full || !strcmp(full, root)) fail(r->fd, 400, "That path is not allowed.");
     else if (is_put) {
         if (!stat(full, &st) && !S_ISREG(st.st_mode)) fail(r->fd, 400, "A folder with that name exists.");
-        else if (file_write(full, r->body, r->body_n)) done(r->fd);
+        else if (file_write(full, r->body, r->body_n)) { Json *o = json_obj(); json_set_str(o, "path", path); reply_json(r->fd, 200, o); json_free(o); }
         else fail(r->fd, 500, strerror(errno));
     } else if (!strcmp(r->method, "DELETE")) {
         if (lstat(full, &st) || S_ISDIR(st.st_mode)) fail(r->fd, 404, "No such file.");
@@ -249,6 +263,12 @@ static void handle_file(Req *r) {
     } else if (!strcmp(r->method, "GET")) {
         const char *why, *type;
         size_t n = 0;
+        if (*save) { /* the file itself, to keep somewhere else. The page gives it its name */
+            char *all = file_read(full, 512u << 20, &n);
+            if (all) reply(r->fd, 200, "application/octet-stream", all, n, "Content-Disposition: attachment\r\n"); else fail(r->fd, 404, "No such file.");
+            free(all);
+            goto end;
+        }
         char *t = picture_name(path) ? file_read(full, MAX_BODY, &n) : NULL;
         if (t && (type = picture_type(t, n))) { reply(r->fd, 200, type, t, n, NULL); free(t); goto end; }
         free(t);
@@ -256,13 +276,13 @@ static void handle_file(Req *r) {
         /* the text of a document is not the document, so the browser must not save it back */
         if (t) reply(r->fd, 200, "text/plain; charset=utf-8", t, strlen(t), file_document(path) ? NULL : "X-Plain: 1\r\n");
         /* It is named as a picture and is not one the browser can draw, which is worth saying:
-         * the chat would otherwise tell the user it is no longer in the project, and it is. */
+         * the chat would otherwise tell the user it is gone, and it is not. */
         else if (picture_name(path) && strcmp(why, "no such file")) fail(r->fd, 415, "That is not a PNG, JPEG, GIF, BMP or WebP picture.");
         else fail(r->fd, 400, why);
         free(t);
     } else fail(r->fd, 400, "Unknown request.");
 end:
-    free(pn); free(path); free(root); free(full);
+    free(path); free(beside); free(save); free(root); free(full);
 }
 
 /* A working thing show_visual made. It is served as HTML so the browser runs it, and the
@@ -305,10 +325,10 @@ static int fixed_colors(const char *s) { /* very dark or nearly white ones, whic
     return 0;
 }
 static void handle_visual(Req *r) {
-    static const char GONE[] = "<p>This is no longer in the project.</p>";
-    char *pn = param(r, "project"), *path = param(r, "path"), *root = project_root(pn), *full = NULL;
-    size_t n = strlen(path ? path : "");
-    if (!root) { fail(r->fd, 404, "No such project."); goto end; }
+    static const char GONE[] = "<p>The file of this one is gone.</p>";
+    char *path = param(r, "path"), *root = folder_of(r), *full = NULL;
+    size_t n = strlen(path);
+    if (!root) goto end;
     if (strncmp(path, "visuals/", 8) || n < 13 || strcmp(path + n - 5, ".html")) { fail(r->fd, 400, "Not a visual."); goto end; }
     full = project_path(root, path, 0);
     char *t = full ? file_read(full, MAX_BODY, &n) : NULL;
@@ -324,13 +344,12 @@ static void handle_visual(Req *r) {
     reply_head(r->fd, there ? 200 : 404, "text/html; charset=utf-8", page.s, page.n, SAFE_VISUAL, NULL);
     buf_free(&page); free(t);
 end:
-    free(pn); free(path); free(root); free(full);
+    free(path); free(root); free(full);
 }
 
 static void get_files(Req *r) {
-    char *pn = param(r, "project"), *root = project_root(pn);
-    if (!root) fail(r->fd, 404, "No such project.");
-    else {
+    char *root = folder_of(r);
+    if (root) {
         int n;
         FileInfo *f = project_files(root, &n);
         Json *a = json_arr(), **tail = &a->child;
@@ -346,7 +365,7 @@ static void get_files(Req *r) {
         reply_json(r->fd, 200, a);
         json_free(a);
     }
-    free(pn); free(root);
+    free(root);
 }
 
 /* ---- how the work went: a line for each task, kept on this machine ---- */
@@ -385,11 +404,84 @@ static Json *log_read(const char *project, int most) { /* the newest ones, oldes
     return a;
 }
 
+/* ---- chats from before each had its own files ----
+ * They kept them in their project. What was put on a message, fetched or made for a chat moves in with it. Anything else
+ * it used or showed is the user's, so the chat gets a copy and the project keeps its own. */
+static int for_chat(const char *name, int on_message) { /* whether Fred gave it that name */
+    const char *dash = strrchr(name, '-');
+    if (!strncmp(name, "sent/", 5) || !strncmp(name, "visuals/made-", 13) || !strncmp(name, "pictures/web-", 13)) return 1;
+    return on_message && !strncmp(name, "pictures/", 9) && dash && strspn(dash + 1, "0123456789abcdefghijklmnopqrstuvwxyz") == 9 && dash[10] == '.'; /* the time, in base 36 */
+}
+static void move_in(const char *root, const char *own, const char *name, int mine, Json *done) {
+    char *rel = xstrdup(name), *colon = strrchr(rel, ':'), *from = project_path(root, rel, 0), *to = NULL;
+    struct stat st;
+    if ((!from || lstat(from, &st)) && colon && colon[1] && !colon[1 + strspn(colon + 1, "0123456789")]) { /* a passage, with its line */
+        *colon = 0;
+        free(from); from = project_path(root, rel, 0);
+    }
+    if (from && !lstat(from, &st) && S_ISREG(st.st_mode) && make_dirs(own) && (to = project_path(own, rel, 1)))
+        if ((!lstat(to, &st) || (mine && !link(from, to)) || file_copy(from, to)) && mine) json_push(done, json_new_str(from));
+    free(rel); free(from); free(to);
+}
+static void settle_chats(void) {
+    Buf d = { 0 };
+    int n, moved = 0;
+    buf_fmt(&d, "%s/chats", cfg.data);
+    char **v = dir_names(d.s, &n);
+    Json *lines = NULL, *done = json_arr();
+    for (int i = 0; i < n; i++) {
+        char *dot = strchr(v[i], '.'), *f = NULL, *s = NULL;
+        if (dot && !strcmp(dot, ".json")) { *dot = 0; if (id_ok(v[i])) s = file_read(f = chat_file(v[i]), 256u << 20, NULL); }
+        Json *c = s && !strstr(s, "\"mode\":\"") ? json_parse(s) : NULL; /* the rest have moved already. In what was said, these quotes have a backslash */
+        free(s); free(f);
+        if (c) {
+            if (!lines) lines = log_read(NULL, INT_MAX);
+            const char *kind = NULL;
+            for (const Json *l = lines->child; l; l = l->next) { /* what its last task was */
+                const char *k = json_str(l, "kind", "");
+                if (!strcmp(json_str(l, "chat", ""), v[i]) && strcmp(k, "verdict")) kind = strcmp(k, "chat") ? "code" : "chat";
+            }
+            if (*json_str(c, "expert", "")) kind = "code";
+            Json *ms = json_get(c, "messages"), *mine = json_arr();
+            for (const Json *m = ms ? ms->child : NULL; m && !kind; m = m->next)
+                for (const Json *t = json_get(m, "tool_calls") ? json_get(m, "tool_calls")->child : NULL; t; t = t->next) {
+                    const char *name = json_str(json_get(t, "function"), "name", "");
+                    if (!strcmp(name, "write_file") || !strcmp(name, "edit_file") || !strcmp(name, "run_command") || !strcmp(name, "save_to_github")) kind = "code";
+                }
+            if (!kind) kind = "chat";
+            char *root = project_root(json_str(c, "project", "")), *own = chat_folder(v[i]);
+            for (const Json *m = root && ms ? ms->child : NULL; m; m = m->next) {
+                int asked = !strcmp(json_str(m, "role", ""), "user");
+                static const char *const LISTS[] = { "images", "visuals", "sources" };
+                for (int k = 0; k < 3; k++) for (const Json *p = json_get(m, LISTS[k]) ? json_get(m, LISTS[k])->child : NULL; p; p = p->next) {
+                    int his = p->str && for_chat(p->str, asked && !k);
+                    if (!p->str || (!his && !(k ? !strcmp(kind, "chat") : asked || json_true(m, "shown")))) continue; /* in Code mode he still has the project's own */
+                    move_in(root, own, p->str, his, mine);
+                }
+            }
+            json_set_str(c, "mode", kind);
+            if (!strcmp(kind, "chat")) json_drop(c, "project");
+            if (chat_save(c, atoll(json_str(c, "updated", "0")))) while (mine->child) { Json *p = mine->child; mine->child = p->next; p->next = NULL; json_push(done, p); }
+            json_free(mine); json_free(c); free(root); free(own);
+        }
+        free(v[i]);
+    }
+    for (const Json *p = done->child; p; p = p->next) { /* every chat that has it in it is done by now */
+        moved += !unlink(p->str);
+        char *dir = xstrndup(p->str, (size_t)(strrchr(p->str, '/') - p->str));
+        rmdir(dir); /* only if nothing is left in it */
+        free(dir);
+    }
+    if (moved) printf("Every chat now keeps its own files. %d moved out of the projects.\n", moved);
+    json_free(done); json_free(lines); free(v); buf_free(&d);
+}
+
 /* ---- tasks: replies in the making. Each runs in the background, so the
  * browser can look at other chats and come back, or close and open again ---- */
 typedef struct Run {
     char id[17], chat_id[17];
-    char *title, *root, *before;  /* before: the chat as it was, for a browser that shows the rest from log */
+    char *title, *before;         /* before: the chat as it was, for a browser that shows the rest from log */
+    char *root, *own;             /* the folder he works in, and the chat's own. They are the same, but for a project in Code mode */
     char *project, *expert;       /* expert: whose job it is, "" in an ordinary chat */
     Buf log;                      /* every event so far */
     Json *in, *chat;
@@ -414,7 +506,7 @@ static pthread_attr_t thread_attr;
 #define KEEP_RUNS 4               /* finished ones, for a browser that is just catching up */
 #define SHARE_BELOW 50000         /* tokens; a longer chat keeps the engine, because reading it again takes long */
 
-static void run_free(Run *r) { free(r->title); free(r->root); free(r->before); free(r->project); free(r->expert); free(r->tried); free(r->says); buf_free(&r->log); json_free(r->in); json_free(r->chat); json_free(r->tool); free(r); }
+static void run_free(Run *r) { free(r->title); free(r->root); free(r->own); free(r->before); free(r->project); free(r->expert); free(r->tried); free(r->says); buf_free(&r->log); json_free(r->in); json_free(r->chat); json_free(r->tool); free(r); }
 static Run *run_of_chat(const char *chat) { for (Run *r = runs; r; r = r->next) if (!r->done && !strcmp(r->chat_id, chat)) return r; return NULL; }
 /* Starts a task's place in the list, or NULL if this chat has one already. */
 static Run *run_new(const char *chat) {
@@ -645,7 +737,7 @@ static void *run_thread(void *arg) {
     for (const Json *l = lines ? lines->child : NULL; l; l = l->next) if (!strcmp(json_str(l, "kind", ""), "expert") && !strcmp(json_str(l, "expert", ""), r->expert)) since = (long long)json_num(l, "t", 0);
     json_free(lines);
     Before *files = expert ? expert_before(r->root, r->expert) : NULL;
-    Turn t = { .engine = &cfg.engine, .root = r->root, .data = cfg.data, .project = r->project, .chat_id = r->chat_id, .code = !r->quick, .online = json_true(r->in, "online"), .expert = expert, .since = since, .extra = json_true(r->in, "guide") ? set_guide_start : NULL, .files = json_get(r->in, "files"), .think = think, .auto_edit = json_true(r->in, "auto_edit"),
+    Turn t = { .engine = &cfg.engine, .root = r->root, .kept = r->own, .data = cfg.data, .chat_id = r->chat_id, .code = !r->quick, .online = json_true(r->in, "online"), .expert = expert, .since = since, .extra = json_true(r->in, "guide") ? set_guide_start : NULL, .files = json_get(r->in, "files"), .think = think, .auto_edit = json_true(r->in, "auto_edit"),
                .stop = &r->stop, .user = r, .step = on_step, .event = on_event, .approve = on_approve, .try = on_try };
     int ok = turn_run(&t, json_get(r->chat, "messages"), json_str(r->in, "text", ""), json_get(r->in, "pictures"));
     free(t.page); free(t.made); free(t.best); free(t.lacks);
@@ -723,7 +815,7 @@ static void run_stream(int fd, Run *r, int late) { /* the caller has counted its
 static Run *run_begin(Json *in, int *code, Buf *why) {
     const char *text = json_str(in, "text", ""), *id = json_str(in, "chat", ""), *dir = json_str(in, "expert", ""), *project = json_str(in, "project", "");
     Json *chat = NULL, *expert = NULL;
-    char *root = NULL;
+    char *root = NULL, *own = NULL;
     Run *run = NULL;
     int empty = !text[strspn(text, " \t\r\n")];
     #define NO(status, words) do { *code = status; if (!why->n) buf_str(why, words); goto no; } while (0)
@@ -731,23 +823,29 @@ static Run *run_begin(Json *in, int *code, Buf *why) {
     if (*id && !id_ok(id)) NO(404, "That chat no longer exists.");
     if (!(run = run_new(id))) NO(409, "Fred is still busy in this chat.");
     if (*id && !(chat = chat_load(id))) NO(404, "That chat no longer exists.");
-    if (chat) { project = json_str(chat, "project", ""); dir = json_str(chat, "expert", ""); }
-    if (!(root = project_root(project))) NO(404, "That project no longer exists.");
+    if (chat) { if (*json_str(chat, "project", "")) project = json_str(chat, "project", ""); dir = json_str(chat, "expert", ""); }
+    int quick = !*dir && strcmp(json_str(in, "mode", "chat"), "code") != 0; /* a project is for code. Anything else has its chat and the files in that */
+    own = chat_folder(run->chat_id);
+    if (quick) project = "";
+    if (!(root = quick ? xstrdup(own) : project_root(project))) NO(404, "That project no longer exists.");
     if (*dir && !(expert = expert_load(root, dir))) { if (!chat) NO(404, "That expert is no longer there."); dir = ""; } /* its chat goes on as any other */
     const char *name = strrchr(dir, '/') ? strrchr(dir, '/') + 1 : dir;
     if (expert && !chat && json_get(expert, "needs")->child) { buf_fmt(why, "%s cannot start yet. It needs %s, which is not there.", name, json_get(expert, "needs")->child->str); NO(409, ""); }
     if (expert_busy(project, dir, run)) { buf_fmt(why, "%s is already at work.", name); NO(409, ""); }
     int fresh = !chat;
-    if (fresh) {
+    if (fresh) { chat = json_obj(); json_set_str(chat, "id", run->chat_id); }
+    Json *said = json_get(chat, "messages");
+    if (!said || !said->child) { /* one that was only made to put files in is named by its first message, too */
         Buf t = { 0 };
-        chat = json_obj();
-        json_set_str(chat, "id", run->chat_id);
         text += strspn(text, " \t\r\n");
         buf_fmt(&t, "%s%s%.*s", name, *name && !empty ? ": " : "", (int)strcspn(text, "\n"), text);
         t.s[utf8_cut(t.s, 60)] = 0;
         json_set_str(chat, "title", *t.s ? t.s : "Untitled");
         buf_free(&t);
-        json_set_str(chat, "project", project);
+    }
+    json_set_str(chat, "mode", quick ? "chat" : "code"); /* it opens again the way it was left */
+    if (!quick) { char *p = xstrdup(project); json_set_str(chat, "project", p); free(p); project = json_str(chat, "project", ""); } /* project may be the very string that is replaced */
+    if (fresh) {
         if (*dir) json_set_str(chat, "expert", dir);
         if (*dir && json_true(in, "row")) { /* the same goes for those that follow */
             Json *row = json_obj();
@@ -759,7 +857,8 @@ static Run *run_begin(Json *in, int *code, Buf *why) {
     }
     Json *msgs = json_get(chat, "messages");
     if (!msgs || msgs->type != J_ARR) json_set(chat, "messages", json_arr());
-    if (fresh) chat_save(chat, time(NULL)); /* in the list from the start */
+    if (!msgs || !msgs->child) chat_save(chat, time(NULL)); /* in the list from the start, by its name */
+    make_dirs(own);
     Buf before = { 0 }, shown = { 0 };
     json_write(&before, chat);
     if (empty) buf_fmt(&shown, "Run %s", name); else buf_str(&shown, json_str(in, "text", ""));
@@ -769,8 +868,9 @@ static Run *run_begin(Json *in, int *code, Buf *why) {
     pthread_mutex_lock(&run_lock);
     run->title = xstrdup(json_str(chat, "title", ""));
     run->before = buf_take(&before);
-    run->quick = !*dir && strcmp(json_str(in, "mode", "chat"), "code") != 0;
+    run->quick = quick;
     run->root = root; root = NULL;
+    run->own = own; own = NULL;
     run->in = in; in = NULL;
     run->chat = chat; chat = NULL;
     run_log(run, "chat", o); run_log(run, "user", u);
@@ -783,7 +883,7 @@ static Run *run_begin(Json *in, int *code, Buf *why) {
     #undef NO
 no:
     if (run) { run_done(run); run_leave(run); }
-    json_free(in); json_free(chat); json_free(expert); free(root);
+    json_free(in); json_free(chat); json_free(expert); free(root); free(own);
     return NULL;
 }
 static void handle_send(Req *r) {
@@ -852,12 +952,55 @@ static void handle_chat(Req *r) {
         } else fail(r->fd, 404, "No such chat.");
         json_free(c);
     } else if (!strcmp(r->method, "DELETE") && id_ok(id)) {
-        char *f = chat_file(id);
+        char *f = chat_file(id), *dir = chat_folder(id);
         if (x) fail(r->fd, 409, "Fred is busy in that chat. Stop him first.");
-        else if (unlink(f)) fail(r->fd, 404, "No such chat."); else done(r->fd);
-        free(f);
+        else if (unlink(f)) fail(r->fd, 404, "No such chat."); else { folder_remove(dir); done(r->fd); } /* its files are its own, so they go with it */
+        free(f); free(dir);
     } else fail(r->fd, 400, "Unknown request.");
     free(before); free(id);
+}
+/* A picture he showed whose file is gone: fetched once more from the address he had it from. */
+static void handle_again(Req *r) {
+    Json *in = json_parse(r->body), *c = NULL, *args = NULL;
+    const char *id = json_str(in, "chat", ""), *path = json_str(in, "path", ""), *from = "", *why = NULL;
+    Buf got = { 0 };
+    if (id_ok(id)) c = chat_load(id);
+    const Json *call = NULL;
+    for (const Json *m = c ? json_get(c, "messages")->child : NULL; m && !args; m = m->next) {
+        if (json_get(m, "tool_calls")) call = json_get(m, "tool_calls")->child;
+        const Json *p = json_true(m, "shown") && json_get(m, "images") ? json_get(m, "images")->child : NULL;
+        if (!p || !p->str || strcmp(p->str, path)) continue;
+        const Json *k = call;
+        while (k && strcmp(json_str(k, "id", ""), json_str(m, "tool_call_id", ""))) k = k->next;
+        args = json_parse(json_str(m, "args", json_str(json_get(k, "function"), "arguments", "{}")));
+    }
+    from = json_str(args, "path", "");
+    char *own = chat_folder(id), *full = NULL;
+    if (strncmp(from, "http://", 7) && strncmp(from, "https://", 8)) fail(r->fd, 404, "It did not come from the web.");
+    else if (web_get(from, NULL, 24u << 20, NULL, &got, &why) != 200) fail(r->fd, 400, why ? why : "It is no longer there.");
+    else if (!picture_type(got.s, got.n)) fail(r->fd, 400, "What is there now is not a picture.");
+    else if (!make_dirs(own) || !(full = project_path(own, path, 1)) || !file_write(full, got.s, got.n)) fail(r->fd, 500, "It could not be saved. Is the disk full?");
+    else done(r->fd);
+    free(own); free(full); buf_free(&got); json_free(args); json_free(c); json_free(in);
+}
+/* A chat with nothing said in it yet, so that files have one to go into. */
+static void handle_new_chat(Req *r) {
+    Json *in = json_parse(r->body), *c = json_obj(), *o = json_obj();
+    const char *t = json_str(in, "title", ""), *project = json_str(in, "project", "");
+    char id[17], *title, *root = project_root(project);
+    int code = !strcmp(json_str(in, "mode", "chat"), "code");
+    t += strspn(t, " \t\r\n");
+    title = xstrndup(t, strcspn(t, "\n"));
+    title[utf8_cut(title, 60)] = 0;
+    random_hex(id, 8);
+    json_set_str(c, "id", id); json_set_str(c, "title", *title ? title : "Untitled"); json_set_str(c, "mode", code ? "code" : "chat");
+    if (code && root) json_set_str(c, "project", project);
+    json_set(c, "messages", json_arr());
+    json_set_str(o, "id", id);
+    if (code && !root) fail(r->fd, 404, "No such project.");
+    else if (chat_save(c, time(NULL))) reply_json(r->fd, 200, o);
+    else fail(r->fd, 500, "This chat could not be saved. Is the disk full?");
+    free(title); free(root); json_free(in); json_free(c); json_free(o);
 }
 
 /* The list needs three facts from each chat. They are remembered, because
@@ -892,7 +1035,7 @@ static void get_chats(int fd) {
             facts = json_obj();
             json_set_str(facts, "id", v[i]);
             json_set_str(facts, "title", json_str(c, "title", "Untitled"));
-            json_set_str(facts, "project", json_str(c, "project", ""));
+            if (!strcmp(json_str(c, "mode", ""), "code")) json_set_str(facts, "project", json_str(c, "project", ""));
             facts->num = (double)atoll(json_str(c, "updated", "0"));
             json_free(c);
         }
@@ -920,8 +1063,8 @@ static void get_chats(int fd) {
 /* A chat from another assistant, already read by the browser (ui/import.js). */
 static void handle_import(Req *r) {
     Json *in = json_parse(r->body), *msgs = json_arr(), **tail = &msgs->child, *list = json_get(in, "messages");
-    const char *id = json_str(in, "id", ""), *project = json_str(in, "project", "");
-    char *root = project_root(project), *file = NULL;
+    const char *id = json_str(in, "id", "");
+    char *file = NULL;
     int asked = 0;
     for (const Json *m = list && list->type == J_ARR ? list->child : NULL; m; m = m->next) {
         const char *role = json_str(m, "role", ""), *text = json_str(m, "content", "");
@@ -936,8 +1079,7 @@ static void handle_import(Req *r) {
         asked += user;
         *tail = o; tail = &o->next;
     }
-    if (!root) fail(r->fd, 404, "No such project.");
-    else if (!id_ok(id) || !asked) fail(r->fd, 400, "There is no conversation in that.");
+    if (!id_ok(id) || !asked) fail(r->fd, 400, "There is no conversation in that.");
     else if (!access(file = chat_file(id), F_OK)) fail(r->fd, 409, "That chat is already here.");
     else {
         Json *c = json_obj();
@@ -945,7 +1087,7 @@ static void handle_import(Req *r) {
         char *title = xstrndup(t, utf8_cut(t, 120));
         json_set_str(c, "id", id);
         json_set_str(c, "title", *title ? title : "Untitled");
-        json_set_str(c, "project", project);
+        json_set_str(c, "mode", "chat");
         json_set_str(c, "source", json_str(in, "source", "another assistant"));
         json_set(c, "messages", msgs); msgs = NULL;
         free(title);
@@ -954,7 +1096,7 @@ static void handle_import(Req *r) {
         else fail(r->fd, 500, "This chat could not be saved. Is the disk full?");
         json_free(c);
     }
-    free(file); free(root); json_free(msgs); json_free(in);
+    free(file); json_free(msgs); json_free(in);
 }
 
 /* ---- the architecture page ---- */
@@ -977,6 +1119,11 @@ static void get_map(Req *r) { /* how the project is built, how its experts are d
         json_set(m, "live", live);
         if (!*only) {
             Json *lines = log_read(pn, 400);
+            for (Json **at = &lines->child; *at; ) { /* a project is for code. Before that was so, chats were counted here too */
+                Json *l = *at;
+                if (strcmp(json_str(l, "kind", ""), "chat")) { at = &l->next; continue; }
+                *at = l->next; l->next = NULL; json_free(l);
+            }
             for (Json *l = lines->child; l; l = l->next) {
                 char *f = chat_file(json_str(l, "chat", ""));
                 if (access(f, F_OK)) json_set(l, "gone", json_parse("true")); /* its chat was deleted */
@@ -1262,6 +1409,8 @@ static void route(Req *r) {
     else if (!strcmp(p, "/api/file")) handle_file(r);
     else if (get && !strcmp(p, "/api/visual")) handle_visual(r);
     else if (get && !strcmp(p, "/api/chats")) get_chats(r->fd);
+    else if (post && !strcmp(p, "/api/chats")) handle_new_chat(r);
+    else if (post && !strcmp(p, "/api/again")) handle_again(r);
     else if (!strcmp(p, "/api/chat")) handle_chat(r);
     else if (post && !strcmp(p, "/api/send")) handle_send(r);
     else if (get && !strcmp(p, "/api/map")) get_map(r);
@@ -1400,6 +1549,7 @@ int main(int argc, char **argv) {
     chmod(cfg.data, 0700);
     settings_load();
     github_init(cfg.data);
+    settle_chats();
     if (strcmp(cfg.host, "127.0.0.1") && strcmp(cfg.host, "::1") && strcmp(cfg.host, "localhost")) cfg.token = load_token();
 
     struct addrinfo h = { 0 }, *a = NULL;
