@@ -3,6 +3,7 @@
 /fred-say
 /fred-engine
 /tests/pictures
+/tests/aside
 __pycache__/
 venv/
 /out/

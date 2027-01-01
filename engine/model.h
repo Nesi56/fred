@@ -36,6 +36,10 @@ void chat_free(Chat *c);
 /* All of it but the past, in state_bytes: enough to go back to this moment, because the past only grows. */
 void chat_save(const Chat *c, uint8_t *to);
 void chat_load(Chat *c, const uint8_t *from);
+/* The same for a moment, in memory, and to the last bit: chat_save rounds to 16-bit floats.
+ * chat_back trades the two places, so going back costs nothing, and aside is spent. */
+int chat_aside(const Chat *c, Chat *aside); /* aside starts out empty and keeps its memory. -1 if there is none */
+void chat_back(Chat *c, Chat *aside);
 
 typedef struct {
     const int *token;

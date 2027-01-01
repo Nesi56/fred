@@ -661,20 +661,20 @@ static int guess_ahead(const Tokens *t, int *to, int most) {
 
 /* Put the guesses to the model beside the token just written and ask what follows each, all
  * in one pass. Every guess the model would have chosen anyway is then had for nothing, and the
- * first one it would not have chosen ends the run. What comes out is exactly what would have
- * come out one token at a time: each place is still drawn from the model's own distribution
- * for that place, with one throw of the same dice, in the same order. Only the speed changes.
+ * first one it would not have chosen ends the run. Each place is still drawn from the model's
+ * own distribution for that place, with one throw of the same dice, in the same order. What can
+ * differ from one token at a time is the last digits: several places in one pass are not added
+ * up in quite the same order, so where two words are all but tied the other one may win.
  *
  * The cost of being wrong is that the model has read tokens it should not have, and the layers
  * that keep a running memory cannot be wound back by forgetting a token. So the state is put
- * aside first and brought back, and what really stood is read again. */
-static uint8_t *before_guess;
+ * aside first and brought back, bit for bit, and what really stood is read again. */
+static Chat before_guess;
 static void guessed(Job *j, const int *guess, int k) {
     Room *r = j->room;
     int was = r->t.n;                       /* the token just written is the last one, and is not read yet */
     if (!j->rows) j->rows = xmalloc(sizeof(float) * VOCAB * (GUESS_MOST + 1));
-    if (!before_guess) before_guess = xmalloc(state_bytes);
-    chat_save(&r->c, before_guess);
+    if (chat_aside(&r->c, &before_guess)) { run(j, 1, 1); return; }
     for (int i = 0; i < k; i++) token_add(&r->t, guess[i]);
     if (chat_room(&r->c, r->t.n)) { r->t.n = was; run(j, 1, 1); return; }
     run_to(j, k + 1, 2, j->rows);           /* what follows the written token, and each guess */
@@ -697,7 +697,7 @@ static void guessed(Job *j, const int *guess, int k) {
                * what comes next, so the token after them costs nothing at all */
         memcpy(j->next_word, j->rows + (size_t)k * VOCAB, VOCAB * sizeof *j->rows);
     else {    /* it read guesses that did not stand: put the state back and read what did */
-        chat_load(&r->c, before_guess);
+        chat_back(&r->c, &before_guess);
         run(j, kept + 1, 1);
     }
     /* Guessing is only worth it while the guesses stand. Each one that does not costs a pass

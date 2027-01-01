@@ -53,6 +53,15 @@ class Base(unittest.TestCase):
         with urllib.request.urlopen(r, timeout=900) as f: return json.load(f)
 
 
+class GoingBack(unittest.TestCase):
+    """Without the model."""
+    def test_a_chat_put_aside_comes_back_to_the_last_bit(self):
+        helper = HERE / "tests/aside"
+        if not helper.exists(): self.skipTest("run make test first")
+        r = subprocess.run([str(helper)], capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.stdout.strip(), r.returncode), ("same", 0), r.stderr)
+
+
 @unittest.skipUnless(HAVE, f"the model is not installed ({MODEL})")
 class Engine(Base):
     def test_it_says_what_it_is(self):
@@ -143,14 +152,14 @@ class Engine(Base):
     def test_what_is_guessed_and_then_put_back_leaves_no_mark(self):
         """Guesses the model rejects have to be undone, and thirty of its forty layers keep a
         running memory that cannot be wound back by forgetting a token, so the whole of it is
-        copied aside and brought back. This is the test of that: a prompt repetitive enough
-        that guesses both stand and fail, where the answer must come out exactly as it does
-        with no guessing at all.
+        copied aside and brought back. That the copy is exact is checked in GoingBack, without
+        the model. Here the whole of it is put to work: a prompt repetitive enough that guesses
+        both stand and fail, where the answer comes out as it does with no guessing at all.
 
         It does not test that guessing can never move a word. It can, rarely: reading several
         places in one pass is not bit-for-bit the same arithmetic as reading them one at a
-        time, and where two words are all but tied the winner can change. The engine already
-        does that when it reads a prompt in batches. What must not change is the state."""
+        time, and where two words are all but tied the winner can change. In code that is being
+        quoted back, nothing is anywhere near a tie."""
         code = "\n".join(f"static int f{i}(int a, int b) {{ return a {op} b; }}" for i, op in enumerate("+-*"))
         q = [{"role": "user", "content": "Here is some C:\n\n" + code + "\n\nPrint it back exactly."}]
         self.post("/guess", {"n": 0})
@@ -164,6 +173,7 @@ class Engine(Base):
         self.assertEqual(plain, quick)
 
     def test_it_says_how_often_its_guesses_stand(self):
+        self.addCleanup(self.post, "/guess", {"n": 0})     # the other tests are about the engine without it
         d = self.post("/guess", {"n": 4})
         self.assertEqual(d["guess"], 4)
         self.assertLessEqual(d["stood"], d["guessed"])     # it cannot agree with more than it guessed

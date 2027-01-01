@@ -207,16 +207,22 @@ static inline Past past(const Chat *c, int which, int piece) {
     o.mark_size = (float *)p + which * (PIECE_TOKENS / 4);
     return o;
 }
+static int room_for_mind(Chat *c) {
+    size_t k = (MIND + TAIL + ECHO) * sizeof(float);
+    void *m = mmap(NULL, k, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (m == MAP_FAILED) return -1;
+    madvise(m, k, MADV_HUGEPAGE);
+    c->mind = m; c->tail = c->mind + MIND; c->echo = c->tail + TAIL;
+    return 0;
+}
 int chat_new(Chat *c, int most, int file) {
     memset(c, 0, sizeof *c);
     c->most = most = (most + PIECE_TOKENS - 1) / PIECE_TOKENS * PIECE_TOKENS;
     c->past_file = file;
-    size_t n = (size_t)(most / PIECE_TOKENS) * piece_bytes, k = (MIND + TAIL + ECHO) * sizeof(float);
+    size_t n = (size_t)(most / PIECE_TOKENS) * piece_bytes;
     void *p = file < 0 ? mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0) : mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
-    void *m = mmap(NULL, k, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (p == MAP_FAILED || m == MAP_FAILED) { if (p != MAP_FAILED) munmap(p, n); if (m != MAP_FAILED) munmap(m, k); memset(c, 0, sizeof *c); return -1; }
-    madvise(m, k, MADV_HUGEPAGE);
-    c->past = p; c->mind = m; c->tail = c->mind + MIND; c->echo = c->tail + TAIL;
+    if (p == MAP_FAILED || room_for_mind(c)) { if (p != MAP_FAILED) munmap(p, n); memset(c, 0, sizeof *c); return -1; }
+    c->past = p;
     if (file >= 0) { off_t have = lseek(file, 0, SEEK_END); c->pieces = have > 0 ? (int)((size_t)have / piece_bytes) : 0; }
     c->before[0] = c->before[1] = END_OF_TEXT;
     return 0;
@@ -260,6 +266,26 @@ void chat_load(Chat *c, const uint8_t *from) {
     st.f = c->mind; st.b = (uint8_t *)(uintptr_t)from + REST;
     team_run(state_in, NULL, (int)(MIND >> 16));
     memcpy(c->tail, from + REST + 2 * MIND, 4 * (TAIL + ECHO));
+}
+static struct { float *to; const float *from; } put;
+static void put_aside(void *a, int p, int me) { (void)a; (void)me; memcpy(put.to + ((size_t)p << 16), put.from + ((size_t)p << 16), sizeof(float) << 16); }
+static void same_place(Chat *c, const Chat *as) {
+    c->n = as->n; c->before[0] = as->before[0]; c->before[1] = as->before[1]; c->place = as->place;
+    memcpy(c->group, as->group, sizeof c->group); memcpy(c->turn, as->turn, sizeof c->turn);
+}
+int chat_aside(const Chat *c, Chat *aside) {
+    if (!aside->mind && room_for_mind(aside)) return -1;
+    same_place(aside, c);
+    put.to = aside->mind; put.from = c->mind;
+    team_run(put_aside, NULL, (int)(MIND >> 16));
+    memcpy(aside->tail, c->tail, 4 * (TAIL + ECHO));
+    return 0;
+}
+void chat_back(Chat *c, Chat *aside) {
+    Chat spent = *c;
+    same_place(c, aside);
+    c->mind = aside->mind; c->tail = aside->tail; c->echo = aside->echo;
+    aside->mind = spent.mind; aside->tail = spent.tail; aside->echo = spent.echo;
 }
 
 /* ---- one input, or many, through matrices that share them ---- */
