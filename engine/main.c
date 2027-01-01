@@ -21,6 +21,9 @@
 
 #define BATCH 512            /* tokens read at a time. With little memory a large batch pays: an expert is fetched once for all of them */
 #define SHARED_BATCH 128     /* while another chat waits for its turn */
+#define GUESS_MOST 8         /* the most tokens guessed ahead at once */
+#define GUESS_LONGEST 16     /* the longest run of tokens looked back for */
+#define GUESS_LEAST 4        /* and the shortest worth acting on: a wrong guess costs a pass */
 #define MOST_BODY (512u << 20)
 
 enum { THINKING, SAYING, CALLING };
@@ -36,6 +39,8 @@ typedef struct Job {
     /* the engine's part */
     Room *room;
     float *next_word;        /* how likely each token is to follow */
+    float *rows;             /* [GUESS_MOST + 1][VOCAB] while guessing ahead, or NULL */
+    int cool;                /* tokens to wait before guessing again, after guesses that did not stand */
     double spent, begun, reading, writing, told; /* seconds */
     int save_at[2], prompt, known, wrote, most, think_most, from;
     float heat, sure, least; int among; uint64_t dice;
@@ -53,7 +58,10 @@ static Job *queue;
 static Flag quit;
 static Job *reading_job;     /* for the progress shown between two layers */
 static int reading_n, reading_from;
-static struct { _Atomic long long read, wrote, saved; _Atomic int jobs; double read_per_s, wrote_per_s; } total;
+static struct { _Atomic long long read, wrote, saved, guessed, stood; _Atomic int jobs;
+                double read_per_s, wrote_per_s; } total; /* guessed: tokens put to the model ahead of time; stood: those it agreed with */
+static int guess_n;      /* how many tokens to guess at once. Off unless asked for: see the
+                          * README. It buys about 6% on code and can, rarely, move a word. */
 
 static double seconds(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
 
@@ -252,8 +260,7 @@ static void add_rules(Room *r, Job *j, const char *tools, const Json *system, ui
 /* ---- the next token ---- */
 static uint64_t roll(uint64_t *s) { uint64_t z = *s += 0x9e3779b97f4a7c15ull; z = (z ^ z >> 30) * 0xbf58476d1ce4e5b9ull; z = (z ^ z >> 27) * 0x94d049bb133111ebull; return z ^ z >> 31; }
 #define CHOICES 256
-static int choose(Job *j) {
-    float *o = j->next_word;
+static int choose_from(Job *j, float *o) {
     struct { float p; int t; } c[CHOICES];
     int n = 0, k = j->among > 0 && j->among < CHOICES ? j->among : CHOICES;
     for (int i = END_TEXT; i < VOCAB; i++) if (i != END_TEXT && i != TURN_END && i != THINK_END && i != CALL_END && !(i == CALL_START && j->may_call)) o[i] = -INFINITY;
@@ -275,6 +282,7 @@ static int choose(Job *j) {
     for (int i = 0; i < m; i++) if ((x -= c[i].p) < 0) return c[i].t;
     return c[0].t;
 }
+static int choose(Job *j) { return choose_from(j, j->next_word); }
 
 /* ---- the answer, taken apart while it is written ---- */
 static void call_delta(Job *j, const char *id, const char *name, const char *args, size_t n) {
@@ -597,9 +605,9 @@ static int place_at(const Room *r, int token) { /* the place the model gives thi
 static int (*places)[3];
 static float *picture_rows;
 static int places_for;
-static void run(Job *j, int n, int want) {
+static void run_to(Job *j, int n, int want, float *out) {
     Room *r = j->room;
-    Batch b = { .token = r->t.t + r->c.n, .n = n, .want = want, .out = j->next_word };
+    Batch b = { .token = r->t.t + r->c.n, .n = n, .want = want, .out = out };
     if (r->pics) {
         if (places_for < n) {
             places = xrealloc(places, sizeof *places * (size_t)n);
@@ -625,6 +633,82 @@ static void run(Job *j, int n, int want) {
     }
     model_run(&r->c, &b);
 }
+static void run(Job *j, int n, int want) { run_to(j, n, want, j->next_word); }
+
+/* What comes next, guessed without the model: find the last time these same few tokens went
+ * by and take what followed. It costs a search and nothing else, and on code, on a file being
+ * quoted back, on any phrase the answer repeats, it is right often enough to pay. A guess the
+ * model rejects costs one extra pass, so only a long match is acted on. */
+static int guess_ahead(const Tokens *t, int *to, int most) {
+    if (most > GUESS_MOST) most = GUESS_MOST;
+    for (int m = GUESS_LONGEST; m >= GUESS_LEAST; m--) {
+        if (t->n <= m + 1) continue;
+        const int *tail = t->t + t->n - m, last = tail[m - 1];
+        for (int at = t->n - m - 1; at >= 0; at--) {
+            if (t->t[at + m - 1] != last) continue;     /* one comparison throws nearly all of them out */
+            if (memcmp(t->t + at, tail, (size_t)m * sizeof *tail)) continue;
+            int have = 0;
+            while (have < most && at + m + have < t->n) {
+                int g = t->t[at + m + have];
+                if (g == PICTURE || g == PICTURE_START || g == PICTURE_END) break; /* not a token to guess at */
+                to[have++] = g;
+            }
+            return have;
+        }
+    }
+    return 0;
+}
+
+/* Put the guesses to the model beside the token just written and ask what follows each, all
+ * in one pass. Every guess the model would have chosen anyway is then had for nothing, and the
+ * first one it would not have chosen ends the run. What comes out is exactly what would have
+ * come out one token at a time: each place is still drawn from the model's own distribution
+ * for that place, with one throw of the same dice, in the same order. Only the speed changes.
+ *
+ * The cost of being wrong is that the model has read tokens it should not have, and the layers
+ * that keep a running memory cannot be wound back by forgetting a token. So the state is put
+ * aside first and brought back, and what really stood is read again. */
+static uint8_t *before_guess;
+static void guessed(Job *j, const int *guess, int k) {
+    Room *r = j->room;
+    int was = r->t.n;                       /* the token just written is the last one, and is not read yet */
+    if (!j->rows) j->rows = xmalloc(sizeof(float) * VOCAB * (GUESS_MOST + 1));
+    if (!before_guess) before_guess = xmalloc(state_bytes);
+    chat_save(&r->c, before_guess);
+    for (int i = 0; i < k; i++) token_add(&r->t, guess[i]);
+    if (chat_room(&r->c, r->t.n)) { r->t.n = was; run(j, 1, 1); return; }
+    run_to(j, k + 1, 2, j->rows);           /* what follows the written token, and each guess */
+    total.guessed += k;
+
+    int kept = 0, how = 0;                  /* how: 0 every guess stood, 1 it ended, 2 wrong, 3 long enough */
+    while (kept < k) {
+        int tok = choose_from(j, j->rows + (size_t)kept * VOCAB);
+        if (tok == TURN_END || tok == END_TEXT) { how = 1; break; }
+        int agreed = tok == guess[kept];
+        r->t.t[was + kept] = tok;           /* if it disagreed, what it chose takes the guess's place */
+        kept++;
+        j->wrote++; total.wrote++; total.stood += agreed;
+        write_out(j, tok);
+        if (!agreed) { how = 2; break; }
+        if (j->wrote >= j->most) { how = 3; break; }
+    }
+    r->t.n = was + kept;
+    if (!how) /* every one stood: the model has read them all, and the row after the last is
+               * what comes next, so the token after them costs nothing at all */
+        memcpy(j->next_word, j->rows + (size_t)k * VOCAB, VOCAB * sizeof *j->rows);
+    else {    /* it read guesses that did not stand: put the state back and read what did */
+        chat_load(&r->c, before_guess);
+        run(j, kept + 1, 1);
+    }
+    /* Guessing is only worth it while the guesses stand. Each one that does not costs a pass
+     * and the copying of the state, so a patch of text the guesser cannot read is better left
+     * alone: it backs off, and tries again a few tokens later. */
+    int stood = kept - (how == 2);
+    j->cool = stood * 2 >= k ? 0 : 16;
+    if (how == 1) end(j, j->calls ? "tool_calls" : "stop");
+    else if (how == 3) end(j, j->calls && j->state != CALLING ? "tool_calls" : "length");
+}
+
 static void step(Job *j, int alone) {
     Room *r = j->room;
     double t = seconds();
@@ -650,7 +734,13 @@ static void step(Job *j, int alone) {
     write_out(j, token);
     if (j->wrote >= j->most) { end(j, j->calls && j->state != CALLING ? "tool_calls" : "length"); return; } /* a call that is complete is not cut off */
     if (chat_room(&r->c, r->t.n)) { refuse(j, 507, "The disk is full."); end(j, NULL); return; }
-    run(j, 1, 1);
+    /* Not while it is thinking to a budget: that is counted a token at a time, and guessing
+     * ahead would run past the end of it. */
+    int budget = j->state == THINKING && j->think_most > 0;
+    int guess[GUESS_MOST], k = 0;
+    if (j->cool > 0) j->cool--;
+    else if (guess_n > 0 && !budget) k = guess_ahead(&r->t, guess, guess_n);
+    if (k) guessed(j, guess, k); else run(j, 1, 1);
     j->writing += seconds() - t;
 }
 static void *engine(void *x) {
@@ -797,7 +887,7 @@ static void chat_request(int fd, char *body, int only_measure) {
         if (!dead && poll(&q, 1, 0) > 0 && q.revents & (POLLRDHUP | POLLHUP | POLLERR)) dead = 1;
         if (dead) j->stop = 1;
     }
-    json_free(j->in); json_free(j->all_calls); free(j->next_word);
+    json_free(j->in); json_free(j->all_calls); free(j->next_word); free(j->rows);
     buf_free(&j->out); buf_free(&j->text); buf_free(&j->thought); buf_free(&j->half); buf_free(&j->call);
     pthread_mutex_destroy(&j->lock); pthread_cond_destroy(&j->wake);
     free(j);
@@ -838,6 +928,20 @@ static void *serve(void *x) {
     else if (!strcmp(method, "GET") && !strcmp(path, "/experts")) reply_json(fd, experts_used());
     else if (!strcmp(method, "POST") && !strcmp(path, "/v1/chat/completions")) chat_request(fd, body, 0);
     else if (!strcmp(method, "POST") && !strcmp(path, "/measure")) chat_request(fd, body, 1); /* the same request, to know how long it would take */
+    else if (!strcmp(method, "POST") && !strcmp(path, "/guess")) { /* how many tokens to guess ahead, while it runs */
+        Json *in = json_parse(body ? body : "");
+        int n = (int)json_num(in, "n", -1);
+        if (n < 0 || n > GUESS_MOST) reply(fd, 400, "application/json", "{\"error\":{\"message\":\"n must be between 0 and 8\"}}", 0);
+        else {
+            /* Nothing kept has to go, unlike the openness dial: guessing ahead does not change
+             * what the model says, so what the chats have on disk is still right. */
+            guess_n = n;
+            Json *o = json_obj(); json_set_num(o, "guess", n);
+            json_set_num(o, "guessed", (double)total.guessed); json_set_num(o, "stood", (double)total.stood);
+            reply_json(fd, o);
+        }
+        json_free(in);
+    }
     else if (!strcmp(method, "POST") && !strcmp(path, "/open")) { /* how much of the refusal direction to take out, while it runs */
         Json *in = json_parse(body ? body : "");
         double by = json_num(in, "by", -1);
@@ -915,6 +1019,7 @@ int main(int argc, char **v) {
         else if (!strcmp(a, "--threads")) threads = atoi(b); else if (!strcmp(a, "--chats")) chats = b; else if (!strcmp(a, "--keep")) count = atoi(b); else if (!strcmp(a, "--usage")) usage = b;
         else if (!strcmp(a, "--pictures")) eye = b; else if (!strcmp(a, "--pixels")) set.pixels = atol(b);
         else if (!strcmp(a, "--states")) states_in = b; else if (!strcmp(a, "--states-out")) states_out = b;
+        else if (!strcmp(a, "--guess")) guess_n = atoi(b);
         else if (!strcmp(a, "--memory")) limit = atof(b) * 1e9; else if (!strcmp(a, "--open")) open_ = b; else if (!strcmp(a, "--open-by")) open_by = atof(b); else if (!strcmp(a, "--name")) set.name = (char *)b;
         else { fprintf(stderr, "fred-engine: unknown option %s\n", a); return 2; }
     }

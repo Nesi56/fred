@@ -42,9 +42,10 @@ On 2,048 tokens of C code the loss was 1.2794 against Tarkh's 1.2796, and the tw
 chose the same next word 95.1% of the time, so the answers are the same model, not a
 cheaper copy of it.
 
-Pictures work in Fred's own engine as of this version. What it does not do yet: guessing
-ahead with a small model, and the LoRA files that training produces. For those,
-`FRED_ENGINE=tarkh ./scripts/run-on-pc.sh` still starts the older engine.
+Pictures work in Fred's own engine as of this version, and so does guessing ahead, though
+from the text itself rather than from a small model (see below). What it does not do yet: the
+LoRA files that training produces. For those, `FRED_ENGINE=tarkh ./scripts/run-on-pc.sh`
+still starts the older engine.
 
 ### How Fred looks at a picture
 
@@ -236,7 +237,56 @@ Check the speed on your own Pi with `python3 evals/speed.py`. The active cooler 
 echo performance | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
 ```
 
-`FRED_DRAFT_CONF` in `~/.config/fred/env` sets how sure the drafter must be before it guesses ahead (0.5 unless you set it). It changes the speed, not the answers. Restart the engine after a change and measure again.
+`FRED_DRAFT_CONF` in `~/.config/fred/env` sets how sure the older Tarkh engine's drafter must be before it guesses ahead (0.5 unless you set it); that one uses a small second model, and is not what Fred's own engine does. It changes the speed, not the answers. Restart the engine after a change and measure again.
+
+### Guessing ahead
+
+Fred can guess the next few tokens before the model has written them, put the guesses to it
+all in one pass, and keep the ones it would have chosen anyway. The guesses come from the text
+itself: the last time that same run of tokens went by, whatever followed it is tried again. No
+second model, nothing to download.
+
+Every place is still drawn from the model's own distribution for that place, in the same
+order, with one throw of the same dice, and a guess is kept only where the model would have
+chosen that word anyway. What is put back when a guess fails is exact: a test reads a prompt
+repetitive enough that guesses both stand and fail, and the answer comes out byte for byte
+what it is with no guessing at all.
+
+It can still move a word, though, and rarely does. Reading several places in one pass is not
+bit-for-bit the same arithmetic as reading them one at a time, so where two words are all but
+tied the winner can change: in one of our runs `int len` became `int length`, and the rest of
+the answer went on as before. That is not the guessing being wrong, and the engine already
+does the same thing when it reads a long prompt in batches. But it is why this is off unless
+you ask for it.
+
+What it is worth, on the 12 GB model, runs interleaved so that warming up cannot flatter one
+of them, median of three:
+
+| what it is writing | off | guessing 4 | guessing 8 | guesses that stood |
+|---|---|---|---|---|
+| prose | 16.7/s | 16.6/s | 16.9/s | it never fires |
+| quoting code back | 14.2/s | 15.1/s | 15.5/s | 60 of 72 |
+| a numbered list | 13.2/s | 12.9/s | 12.2/s | 7 of 16 |
+
+About 6% on code, nothing on prose, and a little worse on a list until it gives up and backs
+off. That is a poor showing next to the doubling this trick gives elsewhere, and the reason is
+worth knowing. Thirty of this model's forty layers keep a running memory rather than a note
+per token, so a guess the model rejects cannot be undone by forgetting a token: the memory has
+already moved on. The whole of it, about 32 MB, is copied aside before every guess and copied
+back when one fails, and that eats most of what is saved. The rest is that five tokens in one
+pass cost nearly five single tokens here, because the model fetches a different handful of
+experts for each one. The same batching pays handsomely at 512 tokens, which is why reading a
+prompt is so much faster than writing one.
+
+So it is **off** unless you ask for it: six per cent on code is not worth an answer that can
+move, and on everything else it is worth nothing. `FRED_GUESS=4` in `~/.config/fred/env`
+turns it on, and 8 reaches further. `POST /guess {"n": 4}` moves it while the engine runs and
+says how many guesses have stood, which is how the table above was measured.
+
+It is worth keeping for two reasons beyond the six per cent. The Pi has slower memory than
+the machine this was measured on, which changes the sums, so it is worth trying there. And
+the hard part — putting a running memory back after a guess the model would not have made —
+is now written and tested, which is what a proper drafting model would need.
 
 ### Pictures
 

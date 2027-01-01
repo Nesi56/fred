@@ -42,6 +42,10 @@ class Base(unittest.TestCase):
     def get(cls, path):
         with urllib.request.urlopen(f"http://127.0.0.1:{cls.port}{path}", timeout=30) as f: return json.load(f)
 
+    def post(self, path, body):
+        r = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", json.dumps(body).encode(), {"Content-Type": "application/json"})
+        with urllib.request.urlopen(r, timeout=60) as f: return json.load(f)
+
     def ask(self, messages, **more):
         body = {"model": "fred", "messages": messages, "max_tokens": 40, "temperature": 0, "seed": 1,
                 "chat_template_kwargs": {"enable_thinking": False}, **more}
@@ -126,6 +130,43 @@ class Engine(Base):
         e = self.get("/experts")
         self.assertEqual([e["layers"], e["active"]], [40, 8])
         self.assertEqual(len(e["uses"]), e["layers"] * e["experts"])
+
+    def test_what_is_guessed_and_then_put_back_leaves_no_mark(self):
+        """Guesses the model rejects have to be undone, and thirty of its forty layers keep a
+        running memory that cannot be wound back by forgetting a token, so the whole of it is
+        copied aside and brought back. This is the test of that: a prompt repetitive enough
+        that guesses both stand and fail, where the answer must come out exactly as it does
+        with no guessing at all.
+
+        It does not test that guessing can never move a word. It can, rarely: reading several
+        places in one pass is not bit-for-bit the same arithmetic as reading them one at a
+        time, and where two words are all but tied the winner can change. The engine already
+        does that when it reads a prompt in batches. What must not change is the state."""
+        code = "\n".join(f"static int f{i}(int a, int b) {{ return a {op} b; }}" for i, op in enumerate("+-*"))
+        q = [{"role": "user", "content": "Here is some C:\n\n" + code + "\n\nPrint it back exactly."}]
+        self.post("/guess", {"n": 0})
+        plain = self.ask(q, max_tokens=110)["choices"][0]["message"]["content"]
+        was = self.post("/guess", {"n": 6})
+        quick = self.ask(q, max_tokens=110)["choices"][0]["message"]["content"]
+        now = self.post("/guess", {"n": 0})
+        stood, guessed = now["stood"] - was["stood"], now["guessed"] - was["guessed"]
+        self.assertGreater(stood, 0, "nothing was guessed right, so nothing was really tested")
+        self.assertLess(stood, guessed, "none was put back either, so the undoing went untested")
+        self.assertEqual(plain, quick)
+
+    def test_it_says_how_often_its_guesses_stand(self):
+        d = self.post("/guess", {"n": 4})
+        self.assertEqual(d["guess"], 4)
+        self.assertLessEqual(d["stood"], d["guessed"])     # it cannot agree with more than it guessed
+        before = d["guessed"]
+        self.ask([{"role": "user", "content": "Repeat exactly, three times: the cat sat on the mat."}], max_tokens=60)
+        self.assertGreater(self.post("/guess", {"n": 4})["guessed"], before)  # plain repetition is what it is for
+
+    def test_the_guessing_dial_refuses_nonsense(self):
+        for n in (-1, 9, 1000):
+            with self.subTest(n=n), self.assertRaises(urllib.error.HTTPError) as e:
+                self.post("/guess", {"n": n})
+            self.assertEqual(e.exception.code, 400)
 
     def test_a_prompt_that_is_too_long_is_refused_clearly(self):
         with self.assertRaises(urllib.error.HTTPError) as it:
@@ -232,10 +273,6 @@ if __name__ == "__main__": unittest.main()
 class Opening(Base):
     """The dial that takes the refusal direction out, and the states Heretic is built on."""
     more = ["--open", str(HERE / "models/uncensored.dirs"), "--open-by", "1.5"]
-
-    def post(self, path, body):
-        r = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", json.dumps(body).encode(), {"Content-Type": "application/json"})
-        with urllib.request.urlopen(r, timeout=60) as f: return json.load(f)
 
     def test_the_dial_moves_without_a_restart(self):
         self.assertEqual(self.get("/state")["open"], 1.5)
