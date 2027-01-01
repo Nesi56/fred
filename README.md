@@ -141,6 +141,27 @@ Work on it in Code mode like on any project, offline too. When you are ready:
 
 Changes are saved under your own name. Files that may hold passwords, such as `.env`, are left out unless you tick them yourself. The token is kept in `github-token` in Fred's data folder, readable only by your user account, and is never shown to the model. "Disconnect" deletes it here; you can also revoke it on GitHub.
 
+## Taking programs apart: Binny
+
+[Binny](https://github.com/openbin-ai/binny) is an open-source workbench for reverse engineering. You give it a compiled program or a folder of decompiled code, and it gives a model the tools to find out what the code does: the functions, the text in it, what calls what, and a place to write down what was found. Fred can be that model. With Fred running, start Binny in a second terminal:
+
+```bash
+./scripts/binny.sh
+```
+
+Choose "Open file" on its page, http://127.0.0.1:8899, and ask. For a folder of code, name it when you start: `./scripts/binny.sh ~/some/folder`. The first time, the script downloads Binny (4 MB), checks that it is the version we tried, and puts Fred on its list of models. If you pick another model there, it stays picked.
+
+- **Compiled programs need [Docker](https://docs.docker.com/engine/install/).** Binny takes them apart with Ghidra, which it runs in there. The first program downloads 664 MB and fills 2.5 GB of disk. Android apps take another 248 MB. Folders of code need none of it. Ghidra comes for Intel and AMD processors only, so on the Pi Binny reads folders of code.
+- **Memory:** Ghidra works beside Fred. Together they used up to 13 GB here, so on a 16 GB computer close what you do not need.
+- **The sandbox** is a walled-off place without a network, where Fred can run a small script to check a result. Binny does not come with it. If it is missing, the script prints the one command that makes it.
+- **It takes patience.** On our four-core cloud machine, Fred found the hidden word in a small program three times out of three, in eight or nine steps and three to five minutes. The very first question takes up to two minutes more, because he reads Binny's own instructions once, about 6,000 tokens; after that he reads only what is new.
+- **Check what he tells you.** In one of those three he had the word right and the line after it the wrong way round. Binny shows the code he is talking about beside the chat.
+- **Thinking:** for programs such as Binny that do not say how long he may think, Fred thinks briefly, at most 1,000 tokens before a step. With no limit he was still on the fifth step after nine minutes, and without thinking he gave a wrong answer.
+- **What leaves your computer:** nothing did when we watched it start, open a program and take it apart. The downloads above come from GitHub. Binny also has a service of its own in the cloud; you can ignore its sign-in.
+- **What runs:** Binny reads the program you open and does not start it. Running it in a sandbox is a separate setting, off until you turn it on.
+
+Ctrl+C stops Binny and leaves Fred running. Binny is a program of its own, under the AGPL 3.0, and none of its code is in Fred.
+
 ## Architecture: experts at work
 
 Press Architecture in the list on the left. The page has two sides: how your project is organised, and what goes on inside the model.

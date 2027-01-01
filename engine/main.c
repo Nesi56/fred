@@ -51,7 +51,7 @@ typedef struct Job {
 } Job;
 
 static double open_by_now;
-static struct { char *name; int port, ctx, eye; long pixels; } set = { "Fred", 8080, 1 << 20, 0, 589824 };
+static struct { char *name; int port, ctx, eye, think; long pixels; } set = { "Fred", 8080, 1 << 20, 0, 1000, 589824 };
 static pthread_mutex_t queue_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t queue_wake;
 static Job *queue;
@@ -76,15 +76,20 @@ static void send_json(Job *j, Json *o) {
     }
     json_free(o);
 }
+static Json *used(const Job *j) { /* the tokens of a request, under the names other programs look for */
+    Json *u = json_obj(), *d = json_obj();
+    json_set_num(u, "prompt_tokens", j->prompt); json_set_num(u, "completion_tokens", j->wrote); json_set_num(u, "total_tokens", j->prompt + j->wrote);
+    json_set_num(d, "cached_tokens", j->known); json_set(u, "prompt_tokens_details", d); /* a program with a budget counts only what was new */
+    return u;
+}
 static void send_delta(Job *j, Json *delta, const char *why) {
     Json *o = json_obj(), *a = json_arr(), *c = json_obj();
     json_set_num(c, "index", 0); json_set(c, "delta", delta ? delta : json_obj());
     if (why) json_set_str(c, "finish_reason", why);
     json_push(a, c); json_set(o, "choices", a);
     if (why) {
-        Json *u = json_obj(), *t = json_obj();
-        json_set_num(u, "prompt_tokens", j->prompt); json_set_num(u, "completion_tokens", j->wrote); json_set_num(u, "total_tokens", j->prompt + j->wrote);
-        json_set(o, "usage", u);
+        Json *t = json_obj();
+        json_set(o, "usage", used(j));
         json_set_num(t, "prompt_n", j->prompt - j->known); json_set_num(t, "cache_n", j->known); json_set_num(t, "prompt_ms", j->reading * 1e3);
         json_set_num(t, "prompt_per_second", j->reading > 0 ? (j->prompt - j->known) / j->reading : 0);
         json_set_num(t, "predicted_n", j->wrote); json_set_num(t, "predicted_ms", j->writing * 1e3);
@@ -459,7 +464,7 @@ static const char *add_picture(Room *r, Job *j, const char *url) {
 }
 
 /* What a request is about, as the rooms know it. */
-typedef struct { const char *name; const Json *system, *first; Buf tools; uint64_t rules, *marks; int n, effort; } Wish;
+typedef struct { const char *name; const Json *system, *first; Buf tools; uint64_t rules, *marks; int n, effort, think; } Wish;
 static int understand(Job *j, Wish *w) { /* 0 if there are no messages */
     const Json *in = j->in, *ms = json_get(in, "messages"), *m = ms && ms->type == J_ARR ? ms->child : NULL;
     const char *want = json_str(in, "reasoning_effort", "");
@@ -467,7 +472,11 @@ static int understand(Job *j, Wish *w) { /* 0 if there are no messages */
     if (!m) return 0;
     w->name = json_str(in, "chat", "");
     const Json *k = json_get(json_get(in, "chat_template_kwargs"), "enable_thinking");
-    w->effort = !strcmp(want, "off") || !strcmp(want, "none") || (k && !k->num) ? 0 : !strcmp(want, "low") || !strcmp(want, "minimal") ? 1 : !strcmp(want, "xhigh") ? 3 : 2;
+    /* A program that does not say how long he may think was made for faster machines than this
+     * one. It gets what Fred's own page calls "Briefly": left alone, he can think for minutes. */
+    int unsaid = !*want && !json_get(in, "thinking_budget");
+    w->think = unsaid ? set.think : (int)json_num(in, "thinking_budget", 0);
+    w->effort = !strcmp(want, "off") || !strcmp(want, "none") || (k && !k->num) ? 0 : unsaid || !strcmp(want, "low") || !strcmp(want, "minimal") ? 1 : !strcmp(want, "xhigh") ? 3 : 2;
     if (!strcmp(json_str(m, "role", ""), "system")) { w->system = m; m = m->next; }
     w->first = m;
     j->tools = json_get(in, "tools");
@@ -532,7 +541,7 @@ static int begin(Job *j) { /* 1: it has a room, 0: that chat is still busy, -1: 
     j->state = w.effort ? THINKING : SAYING;
     j->from = r->c.n; j->known = r->c.n; j->prompt = r->t.n;
     j->most = (int)json_num(in, "max_tokens", json_num(in, "max_completion_tokens", 0));
-    j->think_most = (int)json_num(in, "thinking_budget", 0);
+    j->think_most = w.think;
     int ctx = (int)json_num(in, "context", 0);
     if (ctx <= 0 || ctx > rooms_most()) ctx = rooms_most();
     forget(&w);
@@ -567,12 +576,12 @@ static void end(Job *j, const char *why) {
     if (why) {
         if (j->stream) send_delta(j, NULL, why);
         else {
-            Json *o = json_obj(), *a = json_arr(), *c = json_obj(), *m = json_obj(), *t = json_obj();
+            Json *o = json_obj(), *a = json_arr(), *c = json_obj(), *m = json_obj(), *t;
             json_set_str(m, "role", "assistant"); json_set_str(m, "content", j->text.s ? j->text.s : "");
             if (j->thought.n) json_set_str(m, "reasoning_content", j->thought.s);
             if (j->all_calls->child) json_set(m, "tool_calls", json_copy(j->all_calls));
             json_set_num(c, "index", 0); json_set(c, "message", m); json_set_str(c, "finish_reason", why); json_push(a, c); json_set(o, "choices", a);
-            json_set_num(t, "prompt_tokens", j->prompt); json_set_num(t, "completion_tokens", j->wrote); json_set(o, "usage", t);
+            json_set(o, "usage", used(j));
             t = json_obj();
             json_set_num(t, "prompt_n", j->prompt - j->known); json_set_num(t, "cache_n", j->known); json_set_num(t, "prompt_ms", j->reading * 1e3);
             json_set_num(t, "prompt_per_second", j->reading > 0 ? (j->prompt - j->known) / j->reading : 0);
@@ -1020,10 +1029,10 @@ int main(int argc, char **v) {
         else if (!strcmp(a, "--pictures")) eye = b; else if (!strcmp(a, "--pixels")) set.pixels = atol(b);
         else if (!strcmp(a, "--states")) states_in = b; else if (!strcmp(a, "--states-out")) states_out = b;
         else if (!strcmp(a, "--guess")) guess_n = atoi(b);
-        else if (!strcmp(a, "--memory")) limit = atof(b) * 1e9; else if (!strcmp(a, "--open")) open_ = b; else if (!strcmp(a, "--open-by")) open_by = atof(b); else if (!strcmp(a, "--name")) set.name = (char *)b;
+        else if (!strcmp(a, "--memory")) limit = atof(b) * 1e9; else if (!strcmp(a, "--open")) open_ = b; else if (!strcmp(a, "--open-by")) open_by = atof(b); else if (!strcmp(a, "--name")) set.name = (char *)b; else if (!strcmp(a, "--think")) set.think = atoi(b);
         else { fprintf(stderr, "fred-engine: unknown option %s\n", a); return 2; }
     }
-    if (!model || !pairs) { fprintf(stderr, "usage: fred-engine --model FILE --pairs FILE [--port N] [--context TOKENS] [--threads N] [--chats FOLDER] [--keep CHATS] [--usage FILE] [--memory GB] [--name TEXT] [--open FILE] [--open-by HOW_MUCH] [--pictures FILE] [--pixels N] [--states QUESTIONS --states-out FILE]\n"); return 2; }
+    if (!model || !pairs) { fprintf(stderr, "usage: fred-engine --model FILE --pairs FILE [--port N] [--context TOKENS] [--threads N] [--chats FOLDER] [--keep CHATS] [--usage FILE] [--memory GB] [--name TEXT] [--think TOKENS] [--open FILE] [--open-by HOW_MUCH] [--pictures FILE] [--pixels N] [--states QUESTIONS --states-out FILE]\n"); return 2; }
     if (!states_in != !states_out) { fprintf(stderr, "fred-engine: --states needs --states-out as well\n"); return 2; }
     /* Measuring a model that already has the direction taken out measures almost nothing. */
     if (states_in && open_) { fprintf(stderr, "fred-engine: --states is for the model as published; leave --open off\n"); return 2; }

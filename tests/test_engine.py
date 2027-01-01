@@ -64,15 +64,25 @@ class GoingBack(unittest.TestCase):
 
 @unittest.skipUnless(HAVE, f"the model is not installed ({MODEL})")
 class Engine(Base):
+    more = ["--think", "60"]
+
     def test_it_says_what_it_is(self):
         d = self.get("/v1/models")["data"][0]
         self.assertEqual(d["max_ctx"], 8192)
         self.assertTrue(d["id"])
 
     def test_it_thinks_when_it_is_asked_to(self):
-        a = self.ask([{"role": "system", "content": "Reasoning effort is set to high."}, {"role": "user", "content": "Is 91 a prime?"}],
-                     max_tokens=200, chat_template_kwargs={"enable_thinking": True})
+        a = self.ask([{"role": "user", "content": "Is 91 a prime?"}], max_tokens=200, reasoning_effort="high", chat_template_kwargs={})
         self.assertTrue(a["choices"][0]["message"].get("reasoning_content"), a["choices"][0]["message"])
+
+    def test_he_thinks_briefly_for_a_program_that_does_not_say(self):
+        """Other programs are made for faster machines and set no limit. One of them had him
+        think for seven minutes before a single step."""
+        q = [{"role": "user", "content": "Prove that there are infinitely many primes. Check every step of it twice."}]
+        a = self.ask(q, max_tokens=180, chat_template_kwargs={})["choices"][0]                      # here he may think for 60 tokens, and end the line
+        self.assertTrue(a["message"]["reasoning_content"] and a["message"]["content"], a["message"])
+        b = self.ask(q, max_tokens=180, chat_template_kwargs={}, reasoning_effort="high")["choices"][0]  # one that does say gets what it asked for
+        self.assertEqual((b["finish_reason"], b["message"]["content"]), ("length", ""), b["message"])
 
     def test_it_answers_and_counts_the_time(self):
         a = self.ask([{"role": "user", "content": "Finish this and stop: the capital of France is"}], max_tokens=24)
@@ -88,6 +98,7 @@ class Engine(Base):
         again = first + [a["choices"][0]["message"], {"role": "user", "content": "What is my name? One word."}]
         b = self.ask(again)
         self.assertGreater(b["timings"]["cache_n"], 10) # it did not read the first message again
+        self.assertEqual(b["usage"]["prompt_tokens_details"]["cached_tokens"], b["timings"]["cache_n"]) # and says so where other programs look
         self.assertIn("Nesi", b["choices"][0]["message"]["content"])
 
     def test_two_chats_at_once(self):
@@ -109,7 +120,7 @@ class Engine(Base):
                 if not line.startswith(b"data: ") or line[6:].strip() == b"[DONE]": continue
                 d = json.loads(line[6:])
                 if d.get("prompt_progress"): kinds.add("progress")
-                if d.get("usage"): kinds.add("usage")
+                if d.get("usage"): kinds.add("usage"); self.assertIn("cached_tokens", d["usage"]["prompt_tokens_details"])
                 if d.get("timings"): kinds.add("timings")
                 for c in d.get("choices", []): text += c["delta"].get("content", "")
         self.assertEqual(kinds, {"usage", "timings"} | ({"progress"} if "progress" in kinds else set()))

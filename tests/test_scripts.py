@@ -37,6 +37,11 @@ HTTPServer(("127.0.0.1", port), H).serve_forever()
 '''
 
 
+def hear_ctrl_c():
+    """A shell tells what it starts in the background to ignore Ctrl+C. Tests that run there would pass that on."""
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
 def free_port():
     s = socket.socket(); s.bind(("127.0.0.1", 0)); p = s.getsockname()[1]; s.close(); return p
 
@@ -49,7 +54,7 @@ class Shell(unittest.TestCase):
 
     @unittest.skipUnless(subprocess.run(["sh", "-c", "command -v shellcheck"], capture_output=True).returncode == 0, "shellcheck is not installed")
     def test_shellcheck_is_happy(self):
-        out = subprocess.run(["shellcheck", "-x", "-e", "SC1091", *[str(p) for p in SCRIPTS]], capture_output=True, text=True)
+        out = subprocess.run(["shellcheck", "-x", "-e", "SC1091", *[str(p) for p in SCRIPTS]], capture_output=True, text=True, cwd=HERE)
         self.assertEqual(out.returncode, 0, out.stdout)
 
     def test_no_variable_is_used_before_it_is_set(self):
@@ -85,7 +90,7 @@ class Starting(unittest.TestCase):
             env = {**os.environ, "HOME": tmp, "FRED_PORT": str(port), "FRED_ENGINE_PORT": str(engine_port),
                    "FRED_ENGINE_BIN": str(engine), "FRED_CTX": "8192", "FRED_DATA": tmp + "/fred-data",
                    "FRED_CACHE": tmp + "/.cache/fred", "DISPLAY": "", "WAYLAND_DISPLAY": ""}
-            run = subprocess.Popen(["bash", "scripts/run-on-pc.sh"], cwd=HERE, env=env, start_new_session=True,
+            run = subprocess.Popen(["bash", "scripts/run-on-pc.sh"], cwd=HERE, env=env, start_new_session=True, preexec_fn=hear_ctrl_c,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             try:
                 page = None
@@ -128,6 +133,123 @@ class Starting(unittest.TestCase):
         self.assertNotEqual(code, 0)
 
 if __name__ == "__main__": unittest.main()
+
+
+BINNY = r'''#!/usr/bin/env python3
+"""Stands in for Binny: keeps its settings in a file, and takes a new model the way Binny does."""
+import json, os, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+at = sys.argv[sys.argv.index("--serve-addr") + 1].split(":")
+mine = os.path.expanduser("~/binny.json")
+def read():
+    try: return json.load(open(mine))
+    except OSError: return {"providers": [{"id": "other", "kind": "openai", "baseURL": "https://example.com/v1", "models": ["big"]}], "default": "other"}
+def keep(d): json.dump(d, open(mine, "w"))
+d = read(); d["args"] = sys.argv[1:]; keep(d)
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, o):
+        b = json.dumps(o, separators=(",", ":")).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self): self.send({"/api/version": {"version": "stand-in"}, "/api/config": {"providers": read()["providers"]}}.get(self.path, {}))
+    def do_POST(self):
+        x = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); d = read()
+        if self.path == "/api/provider": d["providers"] = [q for q in d["providers"] if q["id"] != x["id"]] + [x]
+        if self.path == "/api/prefs": d["default"] = x["providerId"]
+        keep(d); self.send({"ok": True})
+HTTPServer((at[0], int(at[1])), H).serve_forever()
+'''
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "the script is for Linux")
+class Binny(unittest.TestCase):
+    """Really runs ./scripts/binny.sh, with stand-ins for Binny and for the engine."""
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory(); self.addCleanup(t.cleanup)
+        self.home = Path(t.name)
+        for name, text in (("binny", BINNY), ("engine", STAND_IN)):
+            (self.home / name).write_text(text); (self.home / name).chmod(0o755)
+        self.engine, self.port = free_port(), free_port()
+        self.think(self.engine)
+
+    def think(self, port): self.runs(f"http://127.0.0.1:{port}/v1/models", "engine", "--port", str(port))
+
+    def runs(self, answers, name, *args):
+        p = subprocess.Popen([str(self.home / name), *args], stdout=subprocess.DEVNULL, env=self.env())
+        self.addCleanup(lambda: (p.kill(), p.wait()))
+        for _ in range(100):
+            try: urllib.request.urlopen(answers, timeout=5).read(); return
+            except OSError: time.sleep(0.05)
+        self.fail(f"the stand-in {name} did not start")
+
+    def env(self, **more):
+        return {**os.environ, "HOME": str(self.home), "FRED_ENGINE_PORT": str(self.engine), "BINNY_PORT": str(self.port),
+                "BINNY_BIN": str(self.home / "binny"), "DISPLAY": "", "WAYLAND_DISPLAY": "", **more}
+
+    def once(self, *args, **more):
+        """Starts it, waits until it is ready, presses Ctrl+C. Gives back what Binny kept and what was said."""
+        r = subprocess.Popen(["bash", str(HERE / "scripts/binny.sh"), *args], cwd=self.home, env=self.env(**more), start_new_session=True,
+                             preexec_fn=hear_ctrl_c, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(lambda: r.poll() is None and os.killpg(r.pid, signal.SIGKILL))
+        said = ""
+        for line in r.stdout:
+            said += line
+            if "Press Ctrl+C" in line: os.killpg(r.pid, signal.SIGINT); break
+        said += r.communicate(timeout=60)[0]
+        self.assertIn("Fred is still running", said, said[-2000:])
+        self.assertIn(r.returncode, (0, 130), said[-2000:])
+        return json.loads((self.home / "binny.json").read_text()), said
+
+    def fails(self, *args, **more):
+        r = subprocess.run(["bash", str(HERE / "scripts/binny.sh"), *args], cwd=self.home, env=self.env(**more), capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        return r.stderr
+
+    def fred(self, kept):
+        return [p for p in kept["providers"] if p["id"] == "fred"]
+
+    def test_fred_is_added_beside_what_is_there_and_chosen_once(self):
+        kept, _ = self.once()
+        self.assertEqual([p["baseURL"] for p in self.fred(kept)], [f"http://127.0.0.1:{self.engine}/v1"])
+        self.assertIn("other", [p["id"] for p in kept["providers"]])
+        self.assertEqual(kept["default"], "fred")
+        (self.home / "binny.json").write_text(json.dumps({**kept, "default": "other"}))  # somebody picks another model there
+        kept, said = self.once()
+        self.assertEqual(kept["default"], "other")
+        self.assertNotIn("now thinks with Fred", said)
+
+    def test_it_follows_fred_to_another_port(self):
+        kept, _ = self.once()
+        (self.home / "binny.json").write_text(json.dumps({**kept, "default": "other"}))
+        self.engine = free_port(); self.think(self.engine)
+        kept, _ = self.once()
+        self.assertEqual([p["baseURL"] for p in self.fred(kept)], [f"http://127.0.0.1:{self.engine}/v1"])
+        self.assertEqual(kept["default"], "other")
+
+    def test_a_folder_is_opened_from_where_you_are(self):
+        (self.home / "some code").mkdir()
+        kept, _ = self.once("some code")
+        self.assertEqual(kept["args"][-2:], ["--serve-dir", str((self.home / "some code").resolve())])
+        self.assertIn("is not a folder", self.fails("binny"))
+
+    def test_a_folder_is_not_forgotten_when_binny_runs_already(self):
+        """Binny takes a folder only when it starts, so the script must not open the page and say nothing."""
+        (self.home / "code").mkdir()
+        self.runs(f"http://127.0.0.1:{self.port}/api/version", "binny", "--serve-addr", f"127.0.0.1:{self.port}")
+        self.assertIn("already running", self.fails("code"))
+        r = subprocess.run(["bash", str(HERE / "scripts/binny.sh")], cwd=self.home, env=self.env(), capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.returncode, "already running" in r.stdout), (0, True), r.stdout + r.stderr)
+
+    def test_it_says_when_fred_is_not_running(self):
+        self.assertIn("run-on-pc.sh", self.fails(FRED_ENGINE_PORT=str(free_port())))
+        self.assertFalse((self.home / "binny.json").exists())
+
+    def test_a_download_that_is_not_the_one_checked_is_not_kept(self):
+        for kind in ("linux-amd64", "linux-arm64"): (self.home / f"binny-{kind}.tar.gz").write_bytes(b"something else")
+        said = self.fails(BINNY_BIN="", BINNY_FROM=self.home.as_uri())
+        self.assertIn("is not the Binny that was checked", said)
+        self.assertEqual(list((self.home / ".local/share/fred").iterdir()), [])
 
 
 class Directions(unittest.TestCase):
