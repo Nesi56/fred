@@ -592,12 +592,24 @@ static int command(Turn *t, const char *c, size_t max, Buf *out) { /* its exit c
     return rc;
 }
 
+/* Now and then he does not end a page, and goes on talking inside it. Up to the end of its script it is clear what he
+ * meant, and writing it again would take him a minute. */
+static Json *cut_page(const char *args) {
+    const char *end = NULL;
+    Buf b = { 0 };
+    for (const char *p = args; (p = strstr(p, "/script>")); ) end = p += 8;
+    if (!end) return NULL;
+    buf_add(&b, args, (size_t)(end - args)); buf_str(&b, "\"}");
+    Json *a = json_parse(b.s);
+    buf_free(&b);
+    return a;
+}
 /* Gives the arguments of a call the names they have in the tool. Returns 0, with the reason in `out`, if one is missing. */
 static int name_arguments(Json *f, Buf *out) {
     const char *name = json_str(f, "name", "");
     Json *a = json_parse(json_str(f, "arguments", "{}")), *p = NULL, *own = NULL;
     Json *tools = json_parse("[" READ_TOOLS "," WRITE_TOOLS "," WEB_TOOLS "," HUB_READ "," HUB_WRITE "]");
-    int ok = a && a->type == J_OBJ, changed = 0;
+    int changed = !a && !strcmp(name, "show_visual") && (a = cut_page(json_str(f, "arguments", ""))), ok = a && a->type == J_OBJ;
     if (!ok) buf_str(out, "Error: the arguments were not valid JSON.");
     for (Json *t = ok ? tools->child : NULL; t; t = t->next) if (!strcmp(json_str(json_get(t, "function"), "name", ""), name)) p = json_get(json_get(t, "function"), "parameters");
     if (p) own = json_get(p, "properties");

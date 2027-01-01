@@ -906,6 +906,16 @@ class TestVision(Server):
         self.assertIn(good, (self.home / shown[0]).read_text())
         self.assertEqual(len(go(["No."] * 9, [one, *[change(f"'{a}'", f"'{b}'") for a, b in ("ac", "cd", "de")], "Done."])[0]), 3)
 
+    def test_a_page_he_did_not_end(self):
+        """He went on talking inside the page, so the call could not be read, and he wrote all of it once more."""
+        raw = json.dumps({"title": "Ball", "html": "<script>fred.number('a', 'N', () => 1)</script>\n\nMove it."})[:-2]
+        Engine.script = [[("show_visual", raw)], "Try it."]
+        r = [d for t, d in self.send("show me") if t == "result"][0]
+        self.assertEqual((r["titles"], json.loads(r["arguments"])["title"]), (["Ball"], "Ball"))
+        self.assertTrue((self.home / r["visuals"][0]).read_text().endswith("=> 1)</script>"))
+        Engine.script = [[("show_visual", raw.split("</script>")[0])], "Oh."] # this one has no end to go by
+        self.assertIn("not valid JSON", [d for t, d in self.send("show me") if t == "result"][0]["result"])
+
     def test_he_checks_the_numbers_on_a_visual(self):
         """He cannot see it. The real model mixed up kN and N, and praised a beam that sagged by 0.0 mm."""
         page = lambda f: [("show_visual", {"title": "x", "html": f"<script>fred.number('Sag', 'mm', () => {f})</script>"})]
