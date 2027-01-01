@@ -144,12 +144,15 @@
         <label><input type="radio" name="theme" value="light"><span>Light</span></label>
         <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
       </fieldset>
-      <h3>Text size</h3>
-      <fieldset class="switch" id="textsize"><legend class="hide">Text size</legend>
+      <h3>Text size in the chat</h3>
+      <fieldset class="switch" id="textsize"><legend class="hide">Text size in the chat</legend>
+        <label><input type="radio" name="size" value="smallest"><span>Smallest</span></label>
+        <label><input type="radio" name="size" value="smaller"><span>Smaller</span></label>
         <label><input type="radio" name="size" value="normal" checked><span>Normal</span></label>
-        <label><input type="radio" name="size" value="large"><span>Large</span></label>
         <label><input type="radio" name="size" value="larger"><span>Larger</span></label>
+        <label><input type="radio" name="size" value="largest"><span>Largest</span></label>
       </fieldset>
+      <p class="note" id="size-tip">This is what the chat looks like at that size.</p>
       <h3>Logo</h3>
       <fieldset id="looks"><legend class="hide">Logo</legend></fieldset>
       <div class="row" id="own-look" hidden><label class="check">Inside <input type="color" id="look-inside"></label><label class="check">Lines <input type="color" id="look-lines"></label></div>

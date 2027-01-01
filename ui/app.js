@@ -64,10 +64,18 @@ for (const [id, k] of [["look-inside", "inside"], ["look-lines", "lines"]]) $(id
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", showLook);
 showLook();
 
-/* theme (system / light / dark) and text size, kept in this browser */
-const appear = { theme: store.get("theme", "system"), size: store.get("size", "normal") };
+/* theme (system / light / dark) and the size of the text in the chat, kept in this browser */
+const SIZES = ["smallest", "smaller", "normal", "larger", "largest"];
+const asked = store.get("size", "normal");
+const appear = { theme: store.get("theme", "system"), size: SIZES.includes(asked) ? asked : asked === "large" ? "larger" : "normal" };
 const isDark = () => appear.theme === "dark" || appear.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches;
-function applyAppear() { const h = document.documentElement; h.dataset.theme = appear.theme; h.dataset.size = appear.size; showLook(); }
+/* The things he made live in frames of their own, so the size of the chat's text has to be handed
+   to them; they cannot be reloaded to pick it up, since that would lose whatever the user had set. */
+const chatPx = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--chat")) || 16;
+function sizeFrames(one) {
+  for (const f of one ? [one] : document.querySelectorAll(".visual iframe")) f.contentWindow?.postMessage({ fred: "size", px: chatPx() }, "*");
+}
+function applyAppear() { const h = document.documentElement; h.dataset.theme = appear.theme; h.dataset.size = appear.size; showLook(); sizeFrames(); }
 function showAppear() {
   for (const i of document.getElementsByName("theme")) i.checked = i.value === appear.theme;
   for (const i of document.getElementsByName("size")) i.checked = i.value === appear.size;
@@ -326,7 +334,7 @@ function visual(path, title, project = $("project").value) {
   /* src, not srcdoc: a srcdoc frame is given this page's own rules, which forbid the inline
    * script every one of these is made of. Loaded as a page of its own it brings its own. */
   frame.src = "/api/visual?" + q({ project, path, look: isDark() ? "dark" : "light" });
-  frame.onload = () => setTimeout(() => { frame.dataset.look ??= "light"; }, 2000); /* it is hidden until it says what it looks like */
+  frame.onload = () => { sizeFrames(frame); setTimeout(() => { frame.dataset.look ??= "light"; }, 2000); }; /* it is hidden until it says what it looks like */
   box.append(frame); fig.append(cap, box);
   box.addEventListener("pointerdown", () => { box.dataset.own = "1"; }, { once: true });
   return fig;
