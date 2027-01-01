@@ -70,6 +70,9 @@ static const char JUDGE_PROMPT[] =
     "Does the result pass the check? Look only for what the check asks. "
     "Go through it point by point, in at most six short lines, and name what you find in the result. "
     "Then write the verdict as the last line: \"pass\", or \"fail: \" and the reason in one sentence.";
+/* A file the user put on the message is read further than one Fred reaches for himself. */
+static const char GIVEN[] = "The files the user put on this message:\n\n";
+#define GIVEN_CHARS 24000
 static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is the only way to send changes there. Use it only when the user asks for that.";
 
 #define FN(name, desc, props, req) "{\"type\":\"function\",\"function\":{\"name\":\"" name "\",\"description\":\"" desc "\",\"parameters\":{\"type\":\"object\",\"properties\":{" props "},\"required\":[" req "]}}}"
@@ -894,6 +897,36 @@ static void passages(Turn *t, const char *text, Buf *extra, Json *sources) {
     buf_free(&all); json_free(list);
 }
 /* Files the user mentioned by name go along with the question, as far as they are not in the chat already. */
+/* Files put on this message in the browser. Unlike the project's own files, which are only
+ * brought in when the message names one, these are always read: the user chose them. */
+static void attach_given(Turn *t, Json *u, Buf *extra, Json *sources, Json *images) {
+    int any = 0;
+    for (const Json *g = t->files->child; g; g = g->next) {
+        if (!g->str || !*g->str) continue;
+        char *path = project_path(t->root, g->str, 0);
+        if (!path) { buf_fmt(extra, "%s[%s] is not in the project folder, so it cannot be read.\n", any++ ? "" : GIVEN, g->str); continue; }
+        if (picture_name(g->str)) {
+            int have = 0;
+            for (Json *i = images->child; i; i = i->next) have |= !strcmp(i->str, g->str);
+            const char *why = NULL;
+            char *uri = t->vision && !have ? picture_uri(path, &why) : NULL;
+            if (uri) { json_push(images, json_new_str(g->str)); json_push(sources, json_new_str(g->str)); free(uri); }
+            else if (!have) buf_fmt(extra, "%s[%s] is a picture, but %s.\n", any++ ? "" : GIVEN, g->str, t->vision ? why ? why : "it could not be read" : "this engine cannot see pictures");
+            free(path);
+            continue;
+        }
+        const char *why = NULL;
+        char *body = file_text(path, &why);
+        if (!body) { buf_fmt(extra, "%s[%s] could not be read: %s.\n", any++ ? "" : GIVEN, g->str, why ? why : "unknown format"); free(path); continue; }
+        Buf part = { 0 };
+        char *name = plain_name(t->root, path);
+        int cut = seen_show(t->messages, u, name, body, 1, 0, 0, GIVEN_CHARS, &part);
+        buf_fmt(extra, "%s[%s]\n%s\n%s", any++ ? "\n" : GIVEN, g->str, part.s, cut ? "[the rest is left out; ask to read more of it]\n" : "");
+        json_push(sources, json_new_str(g->str));
+        buf_free(&part); free(name); free(body); free(path);
+    }
+}
+
 static void attach(Turn *t, const char *text, Json *u, Buf *extra, Json *sources, Json *images) {
     int n = 0, used = 0;
     static const char FROM[] = "From the user's files:\n\n";
@@ -1234,7 +1267,8 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         json_set_str(u, "display", *text ? text : extra.s);
         json_set(u, "brief", json_parse("true"));
     } else {
-        if (!t->code && n) attach(t, text, u, &extra, sources, images);
+        if (t->files && t->files->type == J_ARR && t->files->child) attach_given(t, u, &extra, sources, images);
+        else if (!t->code && n) attach(t, text, u, &extra, sources, images);
         else if (t->code && !messages->child) rules(t, &extra, sources);
         if (t->extra) buf_fmt(&extra, "%s%s", extra.n ? "\n\n---\n" : "", t->extra);
         buf_str(&full, text);

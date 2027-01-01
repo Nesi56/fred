@@ -85,6 +85,11 @@ textarea { width: 100%; resize: vertical; padding: 8px 10px; min-height: 58px; m
 #pictures li { display: flex; border: 1.5px solid var(--line); border-radius: 6px; overflow: hidden; }
 #pictures img { height: 56px; max-width: 120px; object-fit: cover; display: block; }
 #pictures button { border: 0; border-left: 1.5px solid var(--line); border-radius: 0; }
+#attached { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; padding: 0; }
+#attached[hidden] { display: none; }
+#attached li { display: flex; align-items: center; border: 1.5px solid var(--line); border-radius: 6px; overflow: hidden; font-size: 14px; }
+#attached span { padding: 0 4px 0 10px; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#attached button { border: 0; border-left: 1.5px solid var(--line); border-radius: 0; }
 .shot { display: block; max-width: min(100%, 420px); max-height: 300px; border: 1px solid var(--mute); border-radius: 4px; margin: 0 0 12px auto; }
 .space { flex: 1; }
 .check { font-size: 14px; display: flex; align-items: center; gap: 5px; }

@@ -134,6 +134,32 @@ class TestChat(Server):
         self.assertTrue(sent.startswith("what time is it?"))                 # what was typed comes first
         saved = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"][0]
         self.assertEqual(saved.get("display", saved["content"]), "what time is it?")  # the chat shows what was typed
+    def test_files_put_on_a_message_are_read(self):
+        """Attaching a file reads it, even when the message never names it: the project's own
+        files are only brought in when the words match, which is no good for "read this"."""
+        z = io.BytesIO()
+        with zipfile.ZipFile(z, "w") as f: f.writestr("word/document.xml", "<w:p><w:t>The quarterly figure is 41 tonnes.</w:t></w:p>")
+        self.req("PUT", "/api/file", z.getvalue(), project="Home", path="sent/abc-report.docx")
+        self.req("PUT", "/api/file", "Nothing to do with it.\n", project="Home", path="sent/other.txt")
+        try:
+            Engine.script = ["41 tonnes."]
+            ev = self.send("what does it say?", files=["sent/abc-report.docx"])
+            sent = Engine.seen[0]["messages"][-1]["content"]
+            self.assertIn("The files the user put on this message", sent)
+            self.assertIn("41 tonnes", sent)                                      # read, though nothing named it
+            self.assertNotIn("Nothing to do with it", sent)                       # only what was put on the message
+            self.assertEqual([d["files"] for t, d in ev if t == "sources"], [["sent/abc-report.docx"]])
+            saved = self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"][0]
+            self.assertEqual(saved.get("display"), "what does it say?")            # the chat shows what was typed
+            Engine.seen = []; Engine.script = ["ok"]
+            self.send("and this?", files=["sent/nope.docx"])                       # one that is not there
+            self.assertIn("could not be read", Engine.seen[0]["messages"][-1]["content"])
+            Engine.seen = []; Engine.script = ["ok"]
+            self.send("and this?", files=["../../etc/passwd"])                     # nothing outside the project
+            said = Engine.seen[0]["messages"][-1]["content"]
+            self.assertIn("not in the project folder", said); self.assertNotIn("root:", said)
+        finally:
+            for f in ("sent/abc-report.docx", "sent/other.txt"): self.req("DELETE", "/api/file", project="Home", path=f)
     def test_documents_reach_the_model(self):
         z = io.BytesIO()
         with zipfile.ZipFile(z, "w") as f: f.writestr("word/document.xml", "<w:p><w:t>The reactor code word is</w:t></w:p><w:p><w:t>marmalade &amp; toast.</w:t></w:p>")

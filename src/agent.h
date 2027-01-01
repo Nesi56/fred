@@ -24,6 +24,7 @@ typedef struct Turn {
     int writes;            /* files written or edited in this turn; set by turn_run */
     long long since;       /* when it last finished: results that have not changed after that are its own, too */
     const char *extra;     /* goes with the message for the model to read, or NULL */
+    const Json *files;     /* files the user put on this message: read whether or not it names them */
     Json *messages;        /* the chat; set by turn_run */
     int think;             /* reason first: 0 no, 1 briefly, 2 at length */
     int skip;              /* this reply only: answer without reasoning */

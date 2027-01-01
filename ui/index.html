@@ -178,6 +178,7 @@
   <form id="composer">
     <ul id="pictures" aria-label="Pictures to send" hidden></ul>
     <p id="picture-tip" class="note" hidden>Crop to the part you mean. Fred can misread small print, so check numbers that matter.</p>
+    <ul id="attached" aria-label="Files on this message" hidden></ul>
     <p id="online-tip" class="note" hidden>Fred can search the web. What he searches for goes to the search site, and sites he opens see your internet address.</p>
     <textarea id="text" rows="2" placeholder="Message Fred" aria-label="Message Fred"></textarea>
     <div class="row">
@@ -190,8 +191,10 @@
       <label class="check">Think first <select id="think"><option value="">No</option><option value="short">Briefly</option><option value="long">At length</option></select></label>
       <label class="check code-only"><input type="checkbox" id="auto-edit"> Edit files without asking</label>
       <button type="button" id="add-picture" hidden>Add picture</button>
+      <button type="button" id="add-attached">Add file</button>
       <button type="button" id="voice-open" class="chat-only">Voice</button>
       <input type="file" id="pick-picture" accept="image/*" multiple hidden>
+      <input type="file" id="pick-attached" multiple hidden>
       <span class="space"></span>
       <button type="button" id="stop" hidden>Stop</button>
       <button id="send" class="main">Send</button>

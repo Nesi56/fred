@@ -272,6 +272,28 @@ async function addPictures(list) {
   }
   showPictures();
 }
+/* ---- files put on the message: a PDF, a document, anything he can read. They go into the
+   project like any other file, and he is told to read them whether or not the message names one ---- */
+let attached = [];
+const MAX_ATTACHED = 5, BIGGEST = 48 << 20;
+function showAttached() {
+  const list = $("attached"); list.replaceChildren(); list.hidden = !attached.length;
+  for (const a of attached) {
+    const li = el("li"), x = el("button", "", "\u00d7");
+    x.type = "button"; x.ariaLabel = `Remove ${a.name}`;
+    x.onclick = () => { attached = attached.filter(o => o !== a); showAttached(); $("text").focus(); };
+    li.append(el("span", "", a.name), x); list.append(li);
+  }
+}
+function addAttached(list) {
+  for (const f of list) {
+    if (attached.length >= MAX_ATTACHED) { problem(`Fred can take ${MAX_ATTACHED} files on one message. Add the rest to the project on the left.`); break; }
+    if (f.size > BIGGEST) { problem(`${f.name} is too big to put on a message. Add it to the project on the left instead.`); continue; }
+    const base = (f.name || "file").replace(/[^\w.-]+/g, "-").replace(/^[-.]+/, "").slice(-60) || "file";
+    attached.push({ blob: f, name: f.name || "file", path: `sent/${Date.now().toString(36)}${attached.length}-${base}` });
+  }
+  showAttached();
+}
 function shot(path, project = $("project").value) {
   const img = el("img", "shot"); img.alt = path;
   img.onload = () => URL.revokeObjectURL(img.src);
@@ -288,12 +310,12 @@ function thoughts(text) { const d = el("details"); d.append(el("summary", "", "F
 let run = "", look = 0; /* the task shown, and a number that changes when something else is shown */
 const drafts = new Map(), unread = new Set();
 function leave() { /* before another chat is shown */
-  drafts.set(chat, { text: $("text").value, pictures }); Arch.close(); closeSettings(); document.body.classList.remove("by-expert");
+  drafts.set(chat, { text: $("text").value, pictures, attached }); Arch.close(); closeSettings(); document.body.classList.remove("by-expert");
   look++; run = ""; speaker.stop(); clearLog(); showButtons();
 }
 function arrive(id) {
   chat = id; unread.delete(id);
-  const d = drafts.get(id); drafts.delete(id); $("text").value = d?.text || ""; pictures = d?.pictures || []; showPictures();
+  const d = drafts.get(id); drafts.delete(id); $("text").value = d?.text || ""; pictures = d?.pictures || []; attached = d?.attached || []; showPictures(); showAttached();
   document.body.classList.remove("side"); $("menu").setAttribute("aria-expanded", false);
 }
 function showButtons() { const b = !!run || busy; $("send").hidden = b; $("stop").hidden = !b; $("stop").disabled = !run; }
@@ -401,8 +423,8 @@ async function watch(response, mine, sent) {
 }
 
 async function send(text, more = {}) {
-  const sent = pictures, project = $("project").value, mine = look, to = chat;
-  pictures = []; showPictures();
+  const sent = pictures, put = attached, project = $("project").value, mine = look, to = chat;
+  pictures = []; attached = []; showPictures(); showAttached();
   if ($("speak").checked) speaker.start(); else speaker.stop();
   busy = true; showButtons();
   for (const b of log.querySelectorAll(".verdict")) b.settle(); /* work goes on, so the last check is over */
@@ -410,14 +432,15 @@ async function send(text, more = {}) {
   add(el("div", "msg user", text)); log.scrollTop = log.scrollHeight;
   try {
     for (const p of sent) await api("/api/file?" + q({ project, path: p.path }), { method: "PUT", body: p.blob });
+    for (const a of put) await api("/api/file?" + q({ project, path: a.path }), { method: "PUT", body: a.blob });
     if (sent.length) loadFiles();
-    const r = await post("/api/send", { chat: to, pictures: sent.map(p => p.path), project, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked, online: $("online").checked, ...more });
+    const r = await post("/api/send", { chat: to, pictures: sent.map(p => p.path), files: put.map(a => a.path), project, mode: document.querySelector("[name=mode]:checked").value, text, think: $("think").value, auto_edit: $("auto-edit").checked, online: $("online").checked, ...more });
     busy = false; loadChats();
     if (mine === look) await watch(r, mine, true); else r.body.cancel().catch(() => { });
   } catch (e) {
     busy = false;
-    if (mine === look) { problem(e.message); if (!$("text").value) $("text").value = text; if (!pictures.length) { pictures = sent; showPictures(); } }
-    else { drafts.set(to, { text, pictures: sent }); problem(`Your message “${text.slice(0, 60)}” was not sent: ${e.message}`); }
+    if (mine === look) { problem(e.message); if (!$("text").value) $("text").value = text; if (!pictures.length) { pictures = sent; showPictures(); } if (!attached.length) { attached = put; showAttached(); } }
+    else { drafts.set(to, { text, pictures: sent, attached: put }); problem(`Your message “${text.slice(0, 60)}” was not sent: ${e.message}`); }
   }
   showButtons(); loadChats(); if (mine === look) $("text").focus();
 }
@@ -718,6 +741,8 @@ $("add-folder").onclick = () => $("pick-folder").click();
 for (const id of ["pick-files", "pick-folder"]) $(id).onchange = async e => { await upload(e.target.files); e.target.value = ""; };
 $("menu").onclick = () => $("menu").setAttribute("aria-expanded", document.body.classList.toggle("side"));
 $("add-picture").onclick = () => $("pick-picture").click();
+$("add-attached").onclick = () => $("pick-attached").click();
+$("pick-attached").onchange = e => { addAttached([...e.target.files]); e.target.value = ""; $("text").focus(); };
 $("pick-picture").onchange = async e => { await addPictures([...e.target.files]); e.target.value = ""; $("text").focus(); };
 $("text").onpaste = e => { const f = [...e.clipboardData.files].filter(x => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); addPictures(f); } };
 $("voice-open").onclick = () => openSettings("voice");
@@ -726,7 +751,7 @@ const demo = () => { speaker.start(); speaker.feed("Hello, I am Fred. I run enti
 $("voice-test").onclick = demo; $("say-hello").onclick = demo;
 for (const r of document.getElementsByName("mode")) r.onchange = () => document.body.classList.toggle("coding", document.querySelector("[name=mode]:checked").value === "code");
 $("stop").onclick = () => { if (!run) return; speaker.stop(); $("stop").disabled = true; post("/api/stop", { run }).catch(() => { }); };
-$("composer").onsubmit = e => { e.preventDefault(); if (Arch.on) return Arch.all(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : ""); if (!t || busy || run) return; $("text").value = ""; send(t); };
+$("composer").onsubmit = e => { e.preventDefault(); if (Arch.on) return Arch.all(); const t = $("text").value.trim() || (pictures.length ? "What is in this picture?" : attached.length ? "Read this and tell me what is in it." : ""); if (!t || busy || run) return; $("text").value = ""; send(t); };
 $("text").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("composer").requestSubmit(); } };
 for (const t of ["dragover", "dragleave", "drop"]) addEventListener(t, e => { e.preventDefault(); if ($("importer").open) { if (t === "drop" && e.dataTransfer.files.length && !$("import-pick").disabled) readExport([...e.dataTransfer.files]); return; } if (document.querySelector("dialog[open]")) return; document.body.classList.toggle("drop", t === "dragover"); if (t !== "drop" || !e.dataTransfer.files.length) return;
   const f = [...e.dataTransfer.files]; if (vision && e.target.closest?.("#composer") && f.every(x => x.type.startsWith("image/"))) addPictures(f); else upload(f); });
