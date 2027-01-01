@@ -84,6 +84,12 @@ static struct { int64_t times[3], from[16], size[16]; Mat key, value; float *key
 static int cap;
 static float *H, *N, *X, *Y, *wide, *raw, *low, *mid, *turned, *inject, *rot, *logit;
 static Many m_wide, m_dim, m_dim2, m_low, m_half, m_mid;
+/* One token goes through the matrices with tables of its own, and so do a few; that reads the weights once for all of
+ * them. For more it is quicker to write the weights out, which takes longer but is also done once. Where that begins was
+ * measured; the tables of the streams are four times as big, and leave the fast memory sooner. */
+#define FEW 8
+static inline int few(int bits, int n) { return n <= (bits == 6 ? 4 : bits == 5 ? 6 : FEW); }
+static inline int few_wide(int bits, int n) { return n <= (bits == 6 ? 2 : 4); }
 static uint8_t *tables;
 static float *scratch[64];
 #define SCRATCH (512 * 64 * 4)
@@ -177,7 +183,7 @@ int model_open(const char *path, const char *pair_path, const char *usage, doubl
     low = room(c * 256); mid = room(c * (PICKED + 1) * 512); turned = room(64 * WIDE); inject = room(c * STREAMS); rot = room(c * 64); logit = room(c * (EXPERTS + 8));
     many_new(&m_wide, most, WIDE, keep); many_new(&m_dim, most, DIM, keep); many_new(&m_dim2, most, DIM, keep); many_new(&m_low, most, 256, keep);
     many_new(&m_half, most, WIDE / 2, keep); many_new(&m_mid, most * (PICKED + 1), 512, keep);
-    tables = keep((PICKED + 2) * ((128 + 16) << 10));
+    tables = keep(FEW * (PICKED + 2) * ((128 + 16) << 10));
     for (int i = 0; i < team_size && i < 64; i++) scratch[i] = room(SCRATCH);
     return store_open(&model_file, usage, limit);
 }
@@ -288,23 +294,34 @@ void chat_back(Chat *c, Chat *aside) {
     aside->mind = spent.mind; aside->tail = spent.tail; aside->echo = spent.echo;
 }
 
-/* ---- one input, or many, through matrices that share them ---- */
-typedef struct { const Mat *m; float *y; int stride; uint8_t *t; Spans sp; } Term;
+/* ---- one input, a few or many, through matrices that share them ---- */
+typedef struct { const Mat *m; float *y; int stride; uint8_t *t; size_t step; Spans sp[FEW]; } Term;
 static struct { const float *x; int step, n, k; Many *q; Term t[4]; int end[4], chunk; } mul;
 
-static void one_tables(void *a, int s, int me) {
+static void one_tables(void *a, int p, int me) { /* of one input, two blocks */
     const Mat *m = mul.t[0].m;
+    int spans = mat_spans(m->cols), s = p % spans, i = p / spans;
+    float *t = turned + (size_t)i * WIDE;
     (void)a; (void)me;
-    mat_turn(mul.x, s * 2, s * 2 + 2 < m->cols / 256 ? s * 2 + 2 : m->cols / 256, m->sign, m->perm, turned);
-    for (int i = 0; i < mul.k; i++) mat_tables(mul.t[i].m, turned, mul.t[i].t, &mul.t[i].sp, s);
+    mat_turn(mul.x + (size_t)i * (size_t)mul.step, s * 2, s * 2 + 2 < m->cols / 256 ? s * 2 + 2 : m->cols / 256, m->sign, m->perm, t);
+    for (int k = 0; k < mul.k; k++) mat_tables(mul.t[k].m, t, mul.t[k].t + mul.t[k].step * (size_t)i, &mul.t[k].sp[i], s);
+}
+static int band_of(int p, int *band) { /* which matrix part p belongs to, and where it begins in it */
+    int i = 0;
+    while (i < mul.k && p >= mul.end[i]) i++;
+    *band = (p - (i ? mul.end[i - 1] : 0)) * mul.chunk;
+    return i;
 }
 static void one_bands(void *a, int p, int me) {
-    int i = 0;
-    (void)a; (void)me;
-    while (p >= mul.end[i]) i++;
+    int g, h, i = band_of(p, &g), j = band_of(p + team_size, &h); /* meanwhile each of the others takes a part */
+    float *y = scratch[me];
+    const uint8_t *then = j < mul.k ? mat_at(mul.t[j].m, h) : NULL;
     Term *t = &mul.t[i];
-    int g = (p - (i ? mul.end[i - 1] : 0)) * mul.chunk, end = g + mul.chunk, all = t->m->rows / BAND;
-    for (; g < end && g < all; g++) mat_band(t->m, t->t, &t->sp, g, t->y + g * BAND);
+    int all = t->m->rows / BAND, end = g + mul.chunk < all ? g + mul.chunk : all, rows = (end - g) * BAND;
+    (void)a;
+    if (mul.n == 1) { mat_bands(t->m, t->t, t->step, t->sp, 1, g, end, then, t->y + g * BAND); return; }
+    mat_bands(t->m, t->t, t->step, t->sp, mul.n, g, end, then, y);
+    for (int j = 0; j < mul.n; j++) memcpy(t->y + (size_t)j * (size_t)t->stride + g * BAND, y + j * rows, (size_t)rows * sizeof(float));
 }
 #define SOME 4 /* tokens prepared in one part */
 static void many_in(void *a, int p, int me) {
@@ -324,40 +341,47 @@ static void many_out(void *a, int p, int me) {
     for (int j = 0; j < mul.n; j++) memcpy(t->y + (size_t)j * (size_t)t->stride + g * BAND, y + j * BAND, BAND * sizeof(float));
 }
 static void multiply(const float *x, int step, int n, Many *q) { /* mul.t[0..mul.k) say with what and where to */
-    int parts = 0, cols = mul.t[0].m->cols;
+    int parts = 0, cols = mul.t[0].m->cols, some = few(mul.t[0].m->bits, n);
     mul.x = x; mul.step = step; mul.n = n; mul.q = q;
-    mul.chunk = n > 1 || cols >= DIM ? 1 : DIM / cols;
+    mul.chunk = !some ? 1 : n > 1 ? 4 : cols > DIM ? 1 : 2 * DIM / cols;
     uint8_t *t = tables;
-    for (int i = 0; i < mul.k; i++) { mul.t[i].t = t; t += mat_table_bytes(mul.t[i].m); parts += (mul.t[i].m->rows / BAND + mul.chunk - 1) / mul.chunk; mul.end[i] = parts; }
-    if (n == 1) { team_run(one_tables, NULL, mat_spans(cols)); team_run(one_bands, NULL, parts); }
+    for (int i = 0; i < mul.k; i++) {
+        mul.t[i].step = mat_table_bytes(mul.t[i].m);
+        mul.t[i].t = t; t += mul.t[i].step * (size_t)n;
+        parts += (mul.t[i].m->rows / BAND + mul.chunk - 1) / mul.chunk; mul.end[i] = parts;
+    }
+    if (some) { team_run(one_tables, NULL, mat_spans(cols) * n); team_run(one_bands, NULL, parts); }
     else { team_run(many_in, NULL, (n + SOME - 1) / SOME); team_run(many_out, NULL, parts); }
 }
 
 /* ---- the four streams ---- */
-static struct { const Mix *m; int n, last; Spans down, up; } mx;
+static struct { const Mix *m; int n, last, some; size_t step, step_up; Spans down[FEW], up[FEW]; } mx;
 
-static void mix_norm(void *a, int p, int me) { /* one stream of the token, or all streams of one token */
-    int one = mx.n == 1, i = one ? 0 : p;
+static void mix_norm(void *a, int p, int me) { /* one stream of a token */
+    int i = p / STREAMS, s = p % STREAMS;
+    float *o = N + (size_t)i * WIDE + s * DIM;
     (void)a; (void)me;
-    for (int s = one ? p : 0; s < (one ? p + 1 : STREAMS); s++) {
-        float *o = N + (size_t)i * WIDE + s * DIM;
-        level(H + (size_t)i * WIDE + s * DIM, (mx.last ? last_norm : mx.m->norm) + s * DIM, DIM, o);
-        if (!mx.last) for (int j = 0; j < STREAMS; j++) scratch[0][(size_t)i * 16 + (size_t)(s * STREAMS + j)] = dot_brain(mx.m->share + j * WIDE + s * DIM, o, DIM);
-    }
+    level(H + (size_t)i * WIDE + s * DIM, (mx.last ? last_norm : mx.m->norm) + s * DIM, DIM, o);
+    if (!mx.last) for (int j = 0; j < STREAMS; j++) scratch[0][(size_t)i * 16 + (size_t)(s * STREAMS + j)] = dot_brain(mx.m->share + j * WIDE + s * DIM, o, DIM);
 }
 static void mix_in(void *a, int p, int me) {
     float t[WIDE] __attribute__((aligned(64)));
+    const Mat *m = &mx.m->down;
     (void)a; (void)me;
-    if (mx.n == 1) { mat_turn(N, p * 2, p * 2 + 2, mx.m->down.sign, mx.m->down.perm, turned); mat_tables(&mx.m->down, turned, tables, &mx.down, p); }
-    else { mat_turn(N + (size_t)p * WIDE, 0, WIDE / 256, mx.m->down.sign, mx.m->down.perm, t); many_fill(&m_wide, p, t); }
+    if (!mx.some) { mat_turn(N + (size_t)p * WIDE, 0, WIDE / 256, m->sign, m->perm, t); many_fill(&m_wide, p, t); return; }
+    int i = p / (WIDE / SPAN), s = p % (WIDE / SPAN);
+    float *w = turned + (size_t)i * WIDE;
+    mat_turn(N + (size_t)i * WIDE, s * 2, s * 2 + 2, m->sign, m->perm, w);
+    mat_tables(m, w, tables + mx.step * (size_t)i, &mx.down[i], s);
 }
+#define COLS 2 /* bands of the output in one part when there are few tokens */
 static void mix_down(void *a, int p, int me) {
     float *y = scratch[me];
     (void)a;
     if (mx.last) { /* the last one is kept exact */
         for (int i = 0; i < mx.n; i++) for (int r = p * BAND; r < (p + 1) * BAND; r++) low[i * 256 + r] = dot_brain(last_down + r * WIDE, N + (size_t)i * WIDE, WIDE) / STREAMS;
     } else {
-        if (mx.n == 1) mat_band(&mx.m->down, tables, &mx.down, p, y); else mat_band_many(&mx.m->down, &m_wide, NULL, mx.n, p, y);
+        if (mx.some) mat_bands(&mx.m->down, tables, mx.step, mx.down, mx.n, p, p + 1, mat_at(&mx.m->up, p * COLS), y); else mat_band_many(&mx.m->down, &m_wide, NULL, mx.n, p, y);
         for (int i = 0; i < mx.n; i++) for (int r = 0; r < BAND; r += 8) save8(low + i * 256 + p * BAND + r, load8(y + i * BAND + r) * (1.f / STREAMS));
     }
     for (int i = 0; i < mx.n; i++) for (int r = 0; r < BAND; r += 8) save8(low + i * 256 + p * BAND + r, silu8(load8(low + i * 256 + p * BAND + r)));
@@ -366,11 +390,10 @@ static void mix_low(void *a, int p, int me) {
     float t[256] __attribute__((aligned(64)));
     (void)a; (void)me;
     mat_turn(low + p * 256, 0, 1, mx.m->up.sign, mx.m->up.perm, t);
-    if (mx.n == 1) mat_tables(&mx.m->up, t, tables, &mx.up, 0); else many_fill(&m_low, p, t);
+    if (mx.some) mat_tables(&mx.m->up, t, tables + mx.step_up * (size_t)p, &mx.up[p], 0); else many_fill(&m_low, p, t);
 }
-#define COLS 2 /* bands of the output in one part when there is one token */
 static void mix_up(void *a, int p, int me) {
-    int k = mx.n == 1 ? COLS : 1, per = DIM / BAND;
+    int k = mx.some ? COLS : 1, per = DIM / BAND;
     float *y = scratch[me], *w = y + (size_t)mx.n * BAND;
     (void)a;
     for (int b = p * k; b < (p + 1) * k; b++) {
@@ -378,8 +401,8 @@ static void mix_up(void *a, int p, int me) {
         for (int s = 0; s < STREAMS; s++) {
             int g = s * per + b;
             if (mx.last) { for (int i = 0; i < mx.n; i++) for (int r = 0; r < BAND; r++) y[i * BAND + r] = dot_brain(last_up + (g * BAND + r) * 256, low + i * 256, 256); }
-            else if (mx.n > 1) mat_band_many(&mx.m->up, &m_low, NULL, mx.n, g, y);
-            else mat_band(&mx.m->up, tables, &mx.up, g, y);
+            else if (!mx.some) mat_band_many(&mx.m->up, &m_low, NULL, mx.n, g, y);
+            else mat_bands(&mx.m->up, tables, mx.step_up, mx.up, mx.n, g, g + 1, mat_at(&mx.m->up, s + 1 < STREAMS ? g + per : (b + 1) % k ? b + 1 : b + 1 + k * (team_size - 1)), y);
             for (int i = 0; i < mx.n; i++) for (int r = 0; r < BAND; r += 8) save8(w + i * BAND + r, load8(w + i * BAND + r) + sigmoid8(load8(y + i * BAND + r)) * load8(N + (size_t)i * WIDE + g * BAND + r));
         }
         for (int i = 0; i < mx.n; i++) for (int r = 0; r < BAND; r += 8) save8(X + (size_t)i * DIM + b * BAND + r, load8(w + i * BAND + r) * (1.f / STREAMS));
@@ -387,16 +410,18 @@ static void mix_up(void *a, int p, int me) {
 }
 static void mix(const Mix *m, int n) { /* H to X, and how much of the result each stream will get */
     mx.m = m; mx.n = n; mx.last = !m;
-    team_run(mix_norm, NULL, n == 1 ? STREAMS : n);
+    mx.some = few_wide(m ? m->down.bits : 0, n);
+    if (m) { mx.step = mat_table_bytes(&m->down); mx.step_up = mat_table_bytes(&m->up); }
+    team_run(mix_norm, NULL, n * STREAMS);
     if (m) for (int i = 0; i < n; i++) for (int j = 0; j < STREAMS; j++) {
         float t = 0;
         for (int s = 0; s < STREAMS; s++) t += scratch[0][(size_t)i * 16 + (size_t)(s * STREAMS + j)];
         inject[i * STREAMS + j] = 2.f / (1.f + expf(-t / STREAMS));
     }
-    if (m) team_run(mix_in, NULL, n == 1 ? WIDE / SPAN : n);
+    if (m) team_run(mix_in, NULL, mx.some ? n * (WIDE / SPAN) : n);
     team_run(mix_down, NULL, 256 / BAND);
     if (m) team_run(mix_low, NULL, n);
-    team_run(mix_up, NULL, n == 1 ? DIM / BAND / COLS : DIM / BAND);
+    team_run(mix_up, NULL, mx.some ? DIM / BAND / COLS : DIM / BAND);
 }
 static void unmix_part(void *a, int p, int me) {
     (void)a; (void)me;
@@ -411,7 +436,7 @@ static void unmix_part(void *a, int p, int me) {
 static void unmix(int n) { team_run(unmix_part, NULL, n); }
 
 /* ---- a running memory of fixed size ---- */
-static struct { const Layer *l; float *mind; int n; } dl;
+static struct { const Layer *l; float *mind, *tail; int n; } dl;
 #define TURNS 64 /* tokens taken through one head at a time */
 
 static void delta_rates(void *a, int p, int me) { /* how fast each head forgets, and how much it learns */
@@ -456,7 +481,10 @@ static void unit(float *x, int n, float by) { for (int t = 0; t < n; t++, x += 1
 static void delta_heads(void *a, int p, int me) { /* two heads that share question and key */
     float *q = scratch[me], *k = q + TURNS * 128, *v = k + TURNS * 128, *o = v + TURNS * 128;
     const float *in = raw + 3 * WIDE;
+    const int mine[3][2] = { { p * 128, 128 }, { 2048 + p * 128, 128 }, { 4096 + p * 256, 256 } }; /* their channels */
     (void)a;
+#define TAILS(to, from) for (int i = 0; i < 3; i++) for (int r = 0; r < 3; r++) memcpy((to) + r * WIDE + mine[i][0], (from) + r * WIDE + mine[i][0], (size_t)mine[i][1] * sizeof(float))
+    TAILS(raw, dl.tail); /* the three tokens before these */
     for (int f = 0; f < dl.n; f += TURNS) {
         int n = dl.n - f < TURNS ? dl.n - f : TURNS;
         const float *x = in + (size_t)f * WIDE;
@@ -473,18 +501,17 @@ static void delta_heads(void *a, int p, int me) { /* two heads that share questi
             }
         }
     }
+    TAILS(dl.tail, raw + (size_t)dl.n * WIDE);
+#undef TAILS
 }
 static void delta(const Layer *l, Chat *c, int which, int n) {
-    float *tail = c->tail + (size_t)which * 3 * WIDE;
-    dl.l = l; dl.n = n; dl.mind = c->mind + (size_t)which * 32 * 128 * 128;
-    memcpy(raw, tail, 3 * WIDE * sizeof(float));
+    dl.l = l; dl.n = n; dl.mind = c->mind + (size_t)which * 32 * 128 * 128; dl.tail = c->tail + (size_t)which * 3 * WIDE;
     team_run(delta_rates, NULL, n * 8);
     mul.k = 2;
     mul.t[0] = (Term){ .m = &l->in[0], .y = raw + 3 * WIDE, .stride = WIDE };
     mul.t[1] = (Term){ .m = &l->in[1], .y = wide, .stride = 4096 };
     multiply(X, DIM, n, &m_dim);
     team_run(delta_heads, NULL, 16);
-    memcpy(tail, raw + (size_t)n * WIDE, 3 * WIDE * sizeof(float));
     mul.k = 1;
     mul.t[0] = (Term){ .m = &l->out, .y = Y, .stride = DIM };
     multiply(N, 4096, n, &m_half);
@@ -668,8 +695,9 @@ typedef struct {
     _Atomic uint32_t ticket;         /* stage in the upper half, next part in the lower: they must be read together */
     _Atomic int left;
     Mat g, u, d;                     /* gate, value, and the way back */
-    uint8_t *t, *tu, *td;
-    Spans s, su, sd;
+    int some;                        /* few enough tokens to work with tables */
+    uint8_t *t, *tu, *td;            /* of its first token; the others follow */
+    Spans s[FEW], su[FEW], sd[FEW];
 } Job;
 static Job jobs[EXPERTS + 1];
 static int n_jobs, moe_n, moe_layer;
@@ -679,24 +707,21 @@ static float *how_much;    /* [cap * 9] */
 static uint16_t *picked;   /* [cap][8] */
 static float *part_of;     /* [cap * 9][DIM]: what each expert gives to each of its tokens */
 static int *part_at;       /* [cap][9]: which of those belong to a token, its best expert first */
-static float *x_turned[2];
+static float *x_turned;    /* [FEW][2][DIM]: for the experts, and for the one that always works */
 
-static void route(void *a, int p, int me) { /* 32 rows of the router; for many tokens all rows of one token */
-    float t[DIM] __attribute__((aligned(64)));
+static void route(void *a, int p, int me) { /* 32 rows of the router for every token, then what the experts need of each token */
     const Mat *m = a, *own = &moe->gate;
     (void)me;
-    if (moe_n == 1) {
-        if (p < 8) for (int e = p * 32; e < (p + 1) * 32; e++) logit[e] = dot_brain(moe->router + e * DIM, X, DIM);
-        else if (p == 8) { mat_turn(X, 0, DIM / 256, own->sign, own->perm, x_turned[1]); logit[EXPERTS] = dot_brain(moe->share, X, DIM); }
-        else mat_turn(X, 0, DIM / 256, m->sign, m->perm, x_turned[0]);
+    if (p < 8) {
+        for (int i = 0; i < moe_n; i++) for (int e = p * 32; e < (p + 1) * 32; e++) logit[(size_t)i * (EXPERTS + 1) + (size_t)e] = dot_brain(moe->router + e * DIM, X + (size_t)i * DIM, DIM);
         return;
     }
-    const float *x = X + (size_t)p * DIM;
-    float *o = logit + (size_t)p * (EXPERTS + 1);
-    for (int e = 0; e < EXPERTS; e++) o[e] = dot_brain(moe->router + e * DIM, x, DIM);
-    o[EXPERTS] = dot_brain(moe->share, x, DIM);
-    mat_turn(x, 0, DIM / 256, own->sign, own->perm, t); many_fill(&m_dim2, p, t);
-    mat_turn(x, 0, DIM / 256, m->sign, m->perm, t); many_fill(&m_dim, p, t);
+    int i = (p - 8) / 2, mine = (p - 8) % 2;
+    float t[DIM] __attribute__((aligned(64))), *w = moe_n <= FEW ? x_turned + (size_t)(i * 2 + mine) * DIM : t;
+    const float *x = X + (size_t)i * DIM;
+    if (mine) logit[(size_t)i * (EXPERTS + 1) + EXPERTS] = dot_brain(moe->share, x, DIM);
+    mat_turn(x, 0, DIM / 256, mine ? own->sign : m->sign, mine ? own->perm : m->perm, w);
+    if (moe_n > 1) many_fill(mine ? &m_dim2 : &m_dim, i, w);
 }
 static void pick(int i) { /* the eight best, and their shares */
     const float *o = logit + (size_t)i * (EXPERTS + 1);
@@ -738,11 +763,11 @@ static void do_part(Job *j, int stage, int p, int me) {
     const int *tok = who_picked + j->first;
     int own = j->e == EXPERTS;
     if (stage == GATES && !own) {
-        if (moe_n == 1) mat_band(&j->g, j->t, &j->s, p, y); else mat_band_many(&j->g, &m_dim, tok, j->n, p, y);
+        if (j->some) mat_bands(&j->g, j->t, mat_table_bytes(&j->g), j->s, j->n, p, p + 1, NULL, y); else mat_band_many(&j->g, &m_dim, tok, j->n, p, y);
         for (int i = 0; i < j->n; i++) for (int r = 0; r < 32; r += 8) save8(m + i * 512 + p * 32 + r, silu8(load8(y + i * BAND + r)) * load8(y + i * BAND + 32 + r));
     } else if (stage == GATES) { /* two matrices of 512 rows: 64 of the one or the other */
         const Mat *w = p & 1 ? &j->u : &j->g;
-        if (moe_n == 1) mat_band(w, p & 1 ? j->tu : j->t, p & 1 ? &j->su : &j->s, p / 2, y); else mat_band_many(w, &m_dim2, NULL, j->n, p / 2, y);
+        if (j->some) mat_bands(w, p & 1 ? j->tu : j->t, mat_table_bytes(w), p & 1 ? j->su : j->s, j->n, p / 2, p / 2 + 1, p + 1 == GATE_PARTS ? j->d.code : mat_at(p & 1 ? &j->g : &j->u, (p + 1) / 2), y); else mat_band_many(w, &m_dim2, NULL, j->n, p / 2, y);
         float *to = p & 1 ? m : wide; /* the gates wait in room that only the attention uses */
         for (int i = 0; i < j->n; i++) memcpy(to + (size_t)i * 512 + p / 2 * BAND, y + i * BAND, BAND * sizeof(float));
     } else if (stage == TURNING) {
@@ -750,12 +775,12 @@ static void do_part(Job *j, int stage, int p, int me) {
         for (int i = p * 16; i < j->n && i < (p + 1) * 16; i++) {
             if (own) for (int r = 0; r < 512; r += 8) save8(m + i * 512 + r, silu8(load8(wide + i * 512 + r)) * load8(m + i * 512 + r));
             mat_turn(m + i * 512, 0, 2, j->d.sign, j->d.perm, t);
-            if (moe_n == 1) mat_tables(&j->d, t, j->td, &j->sd, 0); else many_fill(&m_mid, j->first + i, t);
+            if (j->some) mat_tables(&j->d, t, j->td + mat_table_bytes(&j->d) * (size_t)i, &j->sd[i], 0); else many_fill(&m_mid, j->first + i, t);
         }
     } else {
         const float *w = how_much + j->first;
         for (int g = p * 2; g < p * 2 + 2; g++) {
-            if (moe_n == 1) mat_band(&j->d, j->td, &j->sd, g, y);
+            if (j->some) mat_bands(&j->d, j->td, mat_table_bytes(&j->d), j->sd, j->n, g, g + 1, g + 1 < 2 * ADD_PARTS || j + 1 == jobs + n_jobs ? NULL : j[1].g.code, y);
             else {
                 Many q = m_mid;
                 q.x += (size_t)j->first * 256; q.mul += j->first; q.sum += j->first;
@@ -772,7 +797,11 @@ static int work_on(Job *j, int me) { /* 1 if there was something to do */
             int own = j->e == EXPERTS;
             if (!own && !store_get(moe_layer, j->e, &j->g, &j->d)) return did;
             if (!atomic_compare_exchange_strong(&j->ticket, &t, (uint32_t)STARTING << 16)) continue;
-            if (moe_n == 1) for (int s = 0; s < DIM / SPAN; s++) { mat_tables(&j->g, x_turned[own], j->t, &j->s, s); if (own) mat_tables(&j->u, x_turned[1], j->tu, &j->su, s); }
+            if (j->some) for (int i = 0; i < j->n; i++) for (int s = 0; s < DIM / SPAN; s++) {
+                const float *x = x_turned + (size_t)(who_picked[j->first + i] * 2 + own) * DIM;
+                mat_tables(&j->g, x, j->t + mat_table_bytes(&j->g) * (size_t)i, &j->s[i], s);
+                if (own) mat_tables(&j->u, x, j->tu + mat_table_bytes(&j->u) * (size_t)i, &j->su[i], s);
+            }
             open_stage(j, GATES, GATE_PARTS);
             continue;
         }
@@ -790,8 +819,8 @@ static int work_on(Job *j, int me) { /* 1 if there was something to do */
 static void work(void *a, int p, int me) {
     (void)a; (void)p;
     for (;;) {
-        int busy = 0, did = 0;
-        for (int i = 0; i < n_jobs; i++) if (atomic_load_explicit(&jobs[i].ticket, memory_order_relaxed) >> 16 != FINISHED) { busy = 1; did |= work_on(&jobs[i], me); }
+        int busy = 0, did = 0, i = me * n_jobs / team_size; /* each begins with another expert, and so reads it in one straight line */
+        for (int k = 0; k < n_jobs; k++, i = i + 1 < n_jobs ? i + 1 : 0) if (atomic_load_explicit(&jobs[i].ticket, memory_order_relaxed) >> 16 != FINISHED) { busy = 1; did |= work_on(&jobs[i], me); }
         if (!busy) return;
         if (!did) breathe();
     }
@@ -807,11 +836,11 @@ static void experts(const Layer *l, int layer, int n) {
         how_much = malloc(sizeof(float) * (size_t)cap * (2 * PICKED + 2));
         part_of = room((size_t)cap * (PICKED + 1) * DIM);
         part_at = malloc(sizeof(int) * (size_t)cap * (PICKED + 1));
-        x_turned[0] = room(DIM); x_turned[1] = room(DIM);
+        x_turned = room((size_t)FEW * 2 * DIM);
     }
     Mat order;
     store_order(layer, &order);
-    team_run(route, &order, n == 1 ? 10 : n);
+    team_run(route, &order, 8 + 2 * n);
     for (int i = 0; i < n; i++) { pick(i); for (int j = 0; j < PICKED; j++) uses[picked[i * PICKED + j]]++; }
     store_want(layer, uses);
     /* those that still have to be read come first, so that their places are soon free again */
@@ -819,6 +848,7 @@ static void experts(const Layer *l, int layer, int n) {
     for (int round = 0; round < 2; round++) for (int e = 0; e < EXPERTS; e++) if (uses[e] && store_get(layer, e, &up, &down) == round) {
         Job *j = &jobs[n_jobs++];
         j->e = e; j->n = uses[e]; j->first = start[e] = at; at += uses[e]; uses[e] = 0;
+        j->g = up; /* so that it can be fetched early if it is here */
         atomic_store(&j->ticket, (uint32_t)ABSENT << 16);
     }
     Job *j = &jobs[n_jobs++];
@@ -832,9 +862,15 @@ static void experts(const Layer *l, int layer, int n) {
         who_picked[at + i] = i;
         how_much[at + i] = 1.f / (1.f + expf(-logit[(size_t)i * (EXPERTS + 1) + EXPERTS]));
     }
-    if (n == 1) {
-        uint8_t *t = tables;
-        for (int i = 0; i < n_jobs; i++) { jobs[i].t = t; t += 64 << 10; if (jobs[i].e == EXPERTS) { jobs[i].tu = t; t += 64 << 10; } jobs[i].td = t; t += 16 << 10; }
+    uint8_t *t = tables;
+    for (int i = 0; i < n_jobs; i++) {
+        Job *q = &jobs[i];
+        size_t k = (size_t)q->n;
+        q->some = n <= FEW && few(q->e < EXPERTS ? store_bits(layer, q->e) : l->gate.bits, q->n);
+        if (!q->some) continue;
+        q->t = t; t += k * (64 << 10);
+        if (q->e == EXPERTS) { q->tu = t; t += k * (64 << 10); }
+        q->td = t; t += k * (16 << 10);
     }
     atomic_store(&j->ticket, (uint32_t)ABSENT << 16);
     team_run(work, NULL, team_size);

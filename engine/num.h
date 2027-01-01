@@ -40,7 +40,7 @@ static inline float dot(const float *a, const float *b, int n) {
 }
 static inline float dot_brain(const uint16_t *a, const float *b, int n) {
     F8 s = { 0 }, t = { 0 }, u = { 0 }, v = { 0 };
-    for (int i = 0; i < n; i += 32) { s += brain8(a + i) * load8(b + i); t += brain8(a + i + 8) * load8(b + i + 8); u += brain8(a + i + 16) * load8(b + i + 16); v += brain8(a + i + 24) * load8(b + i + 24); }
+    for (int i = 0; i < n; i += 32) { __builtin_prefetch(a + i + 2048); /* the next row of a big table: the processor itself does not look beyond its page */ s += brain8(a + i) * load8(b + i); t += brain8(a + i + 8) * load8(b + i + 8); u += brain8(a + i + 16) * load8(b + i + 16); v += brain8(a + i + 24) * load8(b + i + 24); }
     return sum8(s + t + u + v);
 }
 static inline float half_to_float(uint16_t h) { /* 16-bit floats, as the scales are stored */
