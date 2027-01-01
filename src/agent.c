@@ -285,6 +285,9 @@ static void picture_content(Buf *b, const Turn *t, const Json *m, int *left) {
  * event is what its text is sent to the browser as. Without a text it is only those messages. */
 typedef struct { const Json *last; const char *text; int tokens; size_t cut; const char *event; } Task;
 
+/* The other chats in this project are his to read when a chat belongs to one. An expert sees only its own job. */
+static int cross_chats(const Turn *t) { return !t->expert && t->data && t->project && *t->project; }
+
 static void build_request(Buf *b, const Turn *t, const Json *messages, int tools, int stuck, const Task *task) {
     const Json *from = view(messages), *end = task ? task->last->next : NULL;
     const char *summary = json_str(from, "summary", ""), *asked = json_str(from, "asked", "");
@@ -302,7 +305,7 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     if (open_here) buf_fmt(b, "{\"role\":\"system\",\"content\":\"Reasoning effort is set to %s.\"},", t->think > 1 ? "high" : "low");
     buf_str(b, "{\"role\":\"system\",\"content\":");
     Buf sys = { 0 };
-    int cross = !t->expert && t->data && t->project && *t->project;
+    int cross = tools && cross_chats(t); /* never ask for a tool that is not being sent */
     buf_fmt(&sys, t->code ? CODE_PROMPT : CHAT_PROMPT, t->online ? "" : ", offline");
     if (t->online) buf_str(&sys, WEB_PROMPT);
     if (t->github && t->code) buf_str(&sys, HUB_PROMPT);
@@ -336,8 +339,9 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     if (open_here) buf_fmt(b, ",{\"role\":\"assistant\",\"content\":\"<think>%s\"}],\"continue_final_message\":true", t->skip || task ? "</think>" : "");
     else buf_str(b, "]");
     const char *const list[] = { t->code || tools > 1 ? READ_TOOLS : NULL, t->code ? WRITE_TOOLS : NULL, t->online ? WEB_TOOLS : NULL, t->github ? HUB_READ : NULL, t->github && t->code ? HUB_WRITE : NULL, cross ? CHAT_TOOLS : NULL };
-    for (int i = 0, n = 0; tools && i < 6; i++) if (list[i]) { buf_str(b, n++ ? "," : ",\"tools\":["); buf_str(b, list[i]); }
-    if (tools) buf_str(b, "]");
+    int sent = 0;
+    for (int i = 0; tools && i < 6; i++) if (list[i]) { buf_str(b, sent++ ? "," : ",\"tools\":["); buf_str(b, list[i]); }
+    if (sent) buf_str(b, "]"); /* only close what was opened: an empty list would be broken JSON */
     buf_str(b, "}");
 }
 
@@ -1256,7 +1260,8 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     if (images->child) json_set(u, "images", images); else json_free(images);
     json_push(messages, u);
     json_free(sources); buf_free(&extra); buf_free(&full);
-    int tools = t->code || n ? 2 : t->online;
+    /* Chat mode with no files still needs tools when he may look at the other chats in the project. */
+    int tools = t->code || n ? 2 : (t->online || cross_chats(t));
 
     for (int step = 0; step < MAX_STEPS; step++) {
         if (!t->step(t->user, used(view(messages), NULL))) { loop_clear(&loop); return 0; }

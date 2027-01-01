@@ -95,7 +95,8 @@ class TestWeb(Online):
     def test_off_unless_asked(self):
         Engine.script = [[("web_search", {"query": "x"}), ("read_page", {"url": self.at + "/page"})], "ok"]
         self.send("look up marmalade at " + self.at + "/page")
-        self.assertEqual(self.names(), set()); self.assertIn("own computer, offline.", Engine.seen[0]["messages"][0]["content"])
+        self.assertEqual(self.names(), {"list_chats", "read_chat"})  # no web tools; the project's own chats are still his to read
+        self.assertIn("own computer, offline.", Engine.seen[0]["messages"][0]["content"])
         self.assertTrue(all("offline" in r for r in self.results())); self.assertEqual(Site.seen, [])
     def test_search_and_read(self):
         Engine.script = [[("web_search", {"query": "marmalade & toast"})], [("read_page", {"url": self.at + "/page"})], "It has 4 grams."]

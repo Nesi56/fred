@@ -221,7 +221,8 @@ const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 function toolTitle(name, a) {
   return { list_files: `Looked in ${/^[.\/]*$/.test(a.folder || "") ? "the project" : a.folder}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${a.path || "a file"}${a.start > 1 ? ` from line ${a.start}` : ""}`,
     write_file: `${a.append ? "Add to" : "Write"} ${a.path || "a file"}`, edit_file: `Edit ${a.path || "a file"}`, run_command: `Run ${a.command || "a command"}`, web_search: `Searched the web for “${a.query}”`, read_page: `Read ${a.url}`,
-    github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}` }[name] || name;
+    github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}`,
+    list_chats: a.query ? `Looked for other chats about “${a.query}”` : "Looked at the other chats in this project", read_chat: "Read another chat in this project" }[name] || name;
 }
 function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.dataset.tool = name; d.append(s); return add(d); }
 function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped|Not run)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }

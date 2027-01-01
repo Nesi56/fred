@@ -198,6 +198,35 @@ class TestAgent(Server):
             self.assertIn("Racing game", q); self.assertNotIn("Grocery list", q)
         finally:
             for cid in ("aaaa0000aaaa0001", "bbbb0000bbbb0002", "cccc0000cccc0003"): (chats / f"{cid}.json").unlink(missing_ok=True)
+    def test_other_chats_reach_him_in_chat_mode_too(self):
+        """He was told to use list_chats but given no tools: in chat mode, offline, with no
+        files in the project, nothing was sent at all and he printed the name and stopped."""
+        empty = Path(self.dir, "d/projects/Bare"); empty.mkdir(parents=True, exist_ok=True)
+        chats = Path(self.dir, "d/chats"); chats.mkdir(exist_ok=True)
+        (chats / "eeee0000eeee0005.json").write_text(json.dumps({"id": "eeee0000eeee0005", "project": "Bare", "title": "Who I am",
+            "updated": "9999999999995", "messages": [{"role": "user", "content": "I am Sam, I build racing games."}]}))
+        try:
+            self.assertEqual(len(list(empty.iterdir())), 0)                                  # no files: this is what made tools 0
+            Engine.script = [[("list_chats", {})], "You are Sam."]
+            self.send("who am i?", project="Bare")                                           # chat mode, offline
+            first = Engine.seen[0]
+            names = {t["function"]["name"] for t in first.get("tools", [])}
+            self.assertIn("list_chats", names); self.assertIn("read_chat", names)
+            self.assertNotIn("read_file", names)                                             # still no file tools in chat mode
+            self.assertIn("Who I am", Engine.seen[1]["messages"][-1]["content"])             # the call really ran
+        finally:
+            (chats / "eeee0000eeee0005.json").unlink(missing_ok=True); shutil.rmtree(empty, ignore_errors=True)
+    def test_he_is_never_told_to_use_a_tool_he_was_not_given(self):
+        """The prompt line and the tool list must agree, or he writes the tool's name as text."""
+        for kw in ({}, {"mode": "code"}, {"online": True}, {"project": "Nope"}):
+            Engine.seen = []; Engine.script = ["ok"]
+            if self.send("hello", **kw)[0] == 404: continue                                  # no such project
+            asked = Engine.seen[0]
+            sent = {t["function"]["name"] for t in asked.get("tools", [])}
+            prompt = asked["messages"][0]["content"]
+            for tool in ("list_chats", "read_chat", "read_file", "web_search"):
+                if tool in prompt: self.assertIn(tool, sent, f"{kw}: the prompt names {tool} but it was not sent")
+            self.assertNotEqual(asked.get("tools"), [], f"{kw}: an empty tool list is broken JSON")
     def test_commands_and_parallel_calls(self):
         Engine.script = [[("write_file", {"path": "src/new.txt", "content": "héllo\n"}), ("run_command", {"command": "cat src/new.txt; pwd; exit 3"})], "done"]
         self.send("go", allow=True, mode="code")
