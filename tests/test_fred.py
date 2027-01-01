@@ -1120,6 +1120,14 @@ class TestDataFolder(unittest.TestCase):
 class TestPage(unittest.TestCase):
     """The page and its script have to agree. A $("id") for an element the page does not have
     returns null, and the next line throws: one stale line took the whole Settings page down."""
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_the_scripts_can_be_read(self):
+        """One name used twice is enough to stop a whole script, and nothing else here would say so."""
+        for f in sorted((ROOT / "ui").glob("*.js")) + [ROOT / "ui/visual.html"]:
+            for js in re.findall(r"<script>(.*?)</script>", f.read_text(), re.S) if f.suffix == ".html" else [f.read_text()]:
+                r = subprocess.run(["node", "--check", "-"], input=js, capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, f"{f.name}: {r.stderr[:600]}")
+
     def test_opening_settings_moves_the_panel_and_not_the_window(self):
         """Focusing an element scrolls it into view, and scrollIntoView walks every scrolling
         parent, so wherever the page can scroll at all, both carry it along."""
