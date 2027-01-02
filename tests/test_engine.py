@@ -103,6 +103,17 @@ class Engine(Base):
         a = self.ask([{"role": "user", "content": "Is 91 a prime?"}], max_tokens=200, reasoning_effort="high", chat_template_kwargs={})
         self.assertTrue(a["choices"][0]["message"].get("reasoning_content"), a["choices"][0]["message"])
 
+    def test_nothing_follows_a_call_that_everything_depends_on(self):
+        """Having read two files at once before, he does so again, unless the first call is to be the last thing in his answer."""
+        tool = {"type": "function", "function": {"name": "read_file", "description": "Reads one file.", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}}
+        call = lambda path: {"id": path, "type": "function", "function": {"name": "read_file", "arguments": json.dumps({"path": path})}}
+        ask = [{"role": "user", "content": "Read a.txt and b.txt."}, {"role": "assistant", "content": "", "tool_calls": [call("a.txt"), call("b.txt")]},
+               {"role": "tool", "tool_call_id": "a.txt", "content": "one"}, {"role": "tool", "tool_call_id": "b.txt", "content": "two"}, {"role": "assistant", "content": "They say one and two."},
+               {"role": "user", "content": "Now c.txt and d.txt."}]
+        for last, want in ((["read_file"], ["c.txt"]), (["show"], ["c.txt", "d.txt"])):
+            a = self.ask(ask, max_tokens=120, tools=[tool], last_call=last)["choices"][0]
+            self.assertEqual((a["finish_reason"], [json.loads(c["function"]["arguments"])["path"] for c in a["message"].get("tool_calls") or []]), ("tool_calls", want), a["message"])
+
     def test_a_thought_does_not_end_before_it_has_begun(self):
         """Asked to think hard, it ended the thought with its first word in 3 of 20 tries, and was
         wrong then. So hot that it picks words almost at random, that would happen here soon."""

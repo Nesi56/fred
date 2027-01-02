@@ -389,6 +389,7 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     buf_fmt(b, "\"max_tokens\":%d,", task ? task->tokens : longest(t, messages));
     int hard = t->mull == 2 ? THINK_VISUAL : t->mull == 4 ? THINK_CHECK : 0, think = hard && !t->think ? 1 : t->think;
     if (t->hush && t->own_engine && tools && !task) buf_str(b, "\"tool_choice\":\"none\","); /* the tools stay in the request, so nothing has to be read again */
+    if (t->own_engine && tools && !task) buf_str(b, "\"last_call\":[\"show_visual\"],"); /* it is tried out first. The small model went on in the same breath, and looked for files that nobody spoke of */
     if (think) buf_str(b, "\"temperature\":1.0,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,"); /* Qwen's advice for reasoning */
     else buf_fmt(b, "\"temperature\":%s,\"chat_template_kwargs\":{\"enable_thinking\":false},", stuck ? "1.0" : t->code ? "0.6,\"repeat_penalty\":1.0" : "0.7,\"repeat_penalty\":1.0"); /* more variety when it repeats itself */
     /* Fred's own engine puts the effort into the chat itself, where it can change without anything being read again. */

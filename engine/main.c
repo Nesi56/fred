@@ -772,6 +772,8 @@ static int worth(int alike, int n) { /* of n guesses, as many as give the most w
  * model lost the thread now and then, and went on with something else altogether. */
 static int next_token(Job *j, float *row) { /* row: how likely each token is to follow */
     if (j->lasts && j->lasts < j->last.n) return j->last.t[j->lasts++];
+    if (j->calls && j->state == SAYING) /* what he does next depends on what comes of this call, so nothing can follow it */
+        for (const Json *x = json_get(j->in, "last_call") ? json_get(j->in, "last_call")->child : NULL; x; x = x->next) if (x->str && !strcmp(x->str, j->call_name)) return TURN_END;
     int token = choose_from(j, row), over = j->state == THINKING && j->think_most > 0 ? j->wrote - j->think_most : -1, n;
     if (j->state == THINKING && (token == CALL_START || token == TURN_END || token == END_TEXT)) { /* the thought ends first */
         token_add(&j->last, THINK_END);

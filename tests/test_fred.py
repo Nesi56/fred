@@ -964,8 +964,9 @@ class TestVision(Server):
         Engine.own = True
         ev, asked = go([one, one, "Try it."])
         self.assertEqual(asked, [("off", 1000), ("high", 600), ("off", 1000)])
-        # a thought that is cut short leads to the page
+        # a thought that is cut short leads to the page, and nothing follows the page: it is tried out first
         self.assertEqual([r.get("thinking_end") for r in Engine.seen], [None, "That is enough thinking. Now I call show_visual, with the whole page in html.", None])
+        self.assertEqual([r["last_call"] for r in Engine.seen], [["show_visual"]] * 3)
         kinds = [t for t, d in ev]
         self.assertEqual((kinds.count("tool"), kinds.count("writing")), (1, 1))
         self.assertEqual([d["text"] for t, d in ev if t in ("text", "said")][:3], ["Here it is.", "", "Here it is."]) # the first is taken back
@@ -980,7 +981,7 @@ class TestVision(Server):
         self.assertEqual([m["content"][:11] for m in chat[1:]], ["Here it is.", "It is in th", "Try it."]) # and that is taken back
         Engine.own = False
         self.assertEqual(len(go([one, "Try it."])[1]), 2) # another engine would have to read everything again
-        self.assertFalse([r for r in Engine.seen if "thinking_end" in r]) # nor does it know this
+        self.assertFalse([k for r in Engine.seen for k in ("thinking_end", "last_call") if k in r]) # nor does it know these
 
     def test_a_visual_is_tried_before_it_is_shown(self):
         """Nothing here can run a page but the browser, so that says whether it works."""

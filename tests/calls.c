@@ -76,6 +76,15 @@ static void picks(void) {
         if (got != PICKS[i].want || then != PICKS[i].then) printf("%s: %d, then %d\ninstead of %d, then %d\n", PICKS[i].where, got, then, PICKS[i].want, PICKS[i].then);
         free(j.last.t);
     }
+    /* Behind a call that everything else depends on the answer ends, whatever he would rather write. */
+    for (int last = 0; last < 2; last++) {
+        Job j = { .state = SAYING, .calls = 1, .may_call = 1, .among = 20, .sure = 1, .call_name = "show", .in = json_parse(last ? "{\"last_call\":[\"read\",\"show\"]}" : "{\"last_call\":[\"read\"]}") };
+        for (int t = 0; t < VOCAB; t++) row[t] = 0;
+        row[CALL_START] = 3;
+        int got = next_token(&j, row);
+        if (got != (last ? TURN_END : CALL_START)) printf("behind a call that is%s the last one: %d\n", last ? "" : " not", got);
+        json_free(j.in);
+    }
     free(row);
 }
 
