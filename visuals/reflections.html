@@ -1,0 +1,29 @@
+<!--
+title: Why fast signals ring
+group: Board design 7
+about: A signal runs along a track as a wave. At the end, where nothing takes it in, it is thrown back, and back again at the driver. The receiver sees it swing. A resistor at the driver that makes up the difference to the track ends it at once.
+controls: Driver (5 Ω to 120 Ω, now 15 Ω); Resistor at the driver (0 Ω to 100 Ω, now 0 Ω); Track (25 Ω to 120 Ω, now 50 Ω); At the far end (an input, nothing else / a resistor to ground, now an input, nothing else); Length (1 cm to 100 cm, now 20 cm); The signal rises in (0.05 ns to 10 ns, now 0.4 ns); That resistor (10 Ω to 500 Ω, now 50 Ω, if there is one to ground)
+asked: signal reflections, reflections on a transmission line, transmission line, transmission line reflections, signal ringing
+also: reflection termination series resistor ringing overshoot transmission line signal integrity impedance mismatch bounce
+-->
+<script>
+const Rs = fred.slider("Driver", 5, 120, 15, "Ω", 1), add = fred.slider("Resistor at the driver", 0, 100, 0, "Ω", 1), Z = fred.slider("Track", 25, 120, 50, "Ω", 1), end = fred.choice("At the far end", ["an input, nothing else", "a resistor to ground"]), RL = end.name.startsWith("a resistor") ? fred.slider("That resistor", 10, 500, 50, "Ω", 1) : { value: 1e6 };
+const len = fred.slider("Length", 1, 100, 20, "cm", 1), rise = fred.slider("The signal rises in", .05, 10, .4, "ns", .05), V = 3.3, T = () => len.value / 15, src = () => Rs.value + add.value; /* 15 cm in a nanosecond on an ordinary board */
+const ql = () => (RL.value - Z.value) / (RL.value + Z.value), qs = () => (src() - Z.value) / (src() + Z.value), up = t => Math.max(0, Math.min(1, t / rise.value)), final = () => V * RL.value / (RL.value + src());
+const volt = (x, t) => { const a = V * Z.value / (Z.value + src()), t1 = T(); let s = 0, q = 1; for (let n = 0; n < 60 && t > 2 * n * t1; n++, q *= ql() * qs()) s += q * (up(t - (2 * n + x) * t1) + ql() * up(t - (2 * n + 2 - x) * t1)); return a * s; };
+const END = () => Math.max(6 * T(), 3 * rise.value) * 2; let now = 0;
+fred.drawing(RL.value < 1e6 ? 296 : 240, (g, w, tall, seconds) => {
+  const h = 240;
+  now = seconds % 12 / 11 * END(); const x0 = 92, x1 = w - 70, y0 = h - 62, k = (h - 96) / 6.8, Y = v => y0 - k * v, X = x => x0 + (x1 - x0) * x; g.lineWidth = 1; for (const v of [0, 3.3]) { g.setLineDash(v ? [5, 5] : []); g.path("mute", [x0, Y(v)], [x1, Y(v)]); } g.setLineDash([]); g.words("3.3 V", x0 - 8, Y(3.3) + 5, "mute", "right"); g.words("0", x0 - 8, Y(0) + 5, "mute", "right");
+  g.lineWidth = 3; const pts = Array.from({ length: 241 }, (_, i) => [X(i / 240), Y(volt(i / 240, now))]); g.area("blue", [[x0, Y(0)], ...pts, [x1, Y(0)]], .18); g.path("blue", pts); g.lineWidth = 2; g.dot(...pts[240], 6, "orange"); g.dot(...pts[0], 6, "blue");
+  const y = h - 26; g.lineWidth = 7; g.path("rgb(184 115 51)", [x0 + 6, y], [x1, y]); g.lineWidth = 2; g.area("soft", [[18, y - 20], [18, y + 20], [54, y]]); g.path("ink", [18, y - 20], [18, y + 20], [54, y], [18, y - 20]); g.path("ink", [54, y], [x0, y]); if (add.value) { g.area("paper", [[61, y - 7], [87, y - 7], [87, y + 7], [61, y + 7]]); g.path("ink", [61, y - 7], [87, y - 7], [87, y + 7], [61, y + 7], [61, y - 7]); } g.area("soft", [[x1 + 12, y - 20], [x1 + 12, y + 20], [x1 + 48, y]]); g.path("ink", [x1 + 12, y - 20], [x1 + 12, y + 20], [x1 + 48, y], [x1 + 12, y - 20]); g.path("ink", [x1, y], [x1 + 12, y]);
+  if (RL.value < 1e6) { const u = x1 - 14; g.dot(u, y, 4, "ink"); g.part("resistor", u, y, u, y + 62, `${RL.value} Ω`); for (const i of [0, 1, 2]) g.path("ink", [u - 12 + 4 * i, y + 62 + 5 * i], [u + 12 - 4 * i, y + 62 + 5 * i]); }
+  g.words(`the voltage along the track, ${fred.show(now, "ns")} after the switch`, x0, 14, "mute");
+});
+fred.graph({ x: "Time, ns", y: "Voltage, V", from: 0, to: END, curve: { "at the driver": t => volt(0, t), "at the far end": t => volt(1, t) }, mark: () => now, height: 220 });
+const peak = () => { let m = 0; for (let i = 0; i <= 1500; i++) m = Math.max(m, volt(1, i / 1500 * 1.0 * (END() + 4 * T()))); return m; };
+fred.number("The far end goes up to", "V", peak);
+fred.number("Too high by", "%", () => Math.max(0, 100 * (peak() / final() - 1)));
+fred.number("Right resistor at the driver", "", () => Z.value > Rs.value ? fred.show(Z.value - Rs.value, "Ω") : "none needed");
+fred.number("One way takes", "ns", T);
+</script>

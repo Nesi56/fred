@@ -1,0 +1,30 @@
+<!--
+title: What a board is made of
+group: Board design 2
+about: Sheets of copper with glass fibre and resin between them, pressed together. Signals run outside, whole sheets inside carry ground and supply. A via is a hole with copper on its wall that joins the layers.
+controls: Layers (2 / 4 / 6, now 4); Pulled apart (0% to 100%, now 60%); The signal goes through the via (to the bottom / to an inner layer, now to the bottom); Turned (-40° to 40°, now 0°)
+asked: pcb layers, board layers, circuit board layers, pcb stackup, board stackup, layers of a printed circuit board
+also: pcb stackup layers prepreg core solder mask via through blind buried ground plane power plane four layer six layer printed circuit board
+-->
+<script>
+const n = fred.choice("Layers", ["2", "4", "6"], "4"), gap = fred.slider("Pulled apart", 0, 100, 60, "%", 1), to = fred.choice("The signal goes through the via", n.value === "2" ? ["to the bottom"] : ["to the bottom", "to an inner layer"]), turn = fred.slider("Turned", -40, 40, 0, "°", 1);
+const STACK = { 2: [["top", "signals", .035], ["core", "", 1.5], ["bottom", "signals", .035]], 4: [["top", "signals", .035], ["prepreg", "", .2], ["inner 1", "ground", .0175], ["core", "", 1.07], ["inner 2", "supply", .0175], ["prepreg", "", .2], ["bottom", "signals", .035]], 6: [["top", "signals", .035], ["prepreg", "", .1], ["inner 1", "ground", .0175], ["core", "", .55], ["inner 2", "signals", .0175], ["prepreg", "", .12], ["inner 3", "supply", .0175], ["core", "", .55], ["inner 4", "ground", .0175], ["prepreg", "", .1], ["bottom", "signals", .035]] }[n.value];
+const copper = STACK.filter(l => l[2] < .05), COLORS = { signals: "red", ground: "green", supply: "orange" }, goal = () => to.name === "to the bottom" ? copper.length - 1 : copper.length === 4 ? 2 : 2;
+fred.drawing(400, (g, w, h, seconds) => {
+  const a = (30 + turn.value) * Math.PI / 180, cx = w * .5, open = gap.value / 100, all = STACK.reduce((s, l) => s + l[2], 0), depth = 50 + open * (h - 216), R = Math.min(150, w * .24), iso = (x, y, z) => { const u = x * Math.cos(a) - y * Math.sin(a), v = x * Math.sin(a) + y * Math.cos(a); return [cx + u * R * 1.25, 104 + z + v * R * .5]; };
+  let sum = 0; const zs = STACK.map(l => { const z = sum / all; sum += l[2]; return z; }), even = copper.map((_, i) => i / (copper.length - 1)); let c = 0; const Z = STACK.map((l, i) => (l[2] < .05 ? even[c++] : null)); const plate = (z, col, clear, x = 1, y = .78) => g.area(col, [iso(-x, -y, z), iso(x, -y, z), iso(x, y, z), iso(-x, y, z)], clear);
+  const zOf = i => even[i] * depth, V = [.1, .05], last = goal(), ring = (z, r, col) => { const p = Array.from({ length: 25 }, (_, i) => iso(V[0] + r * Math.cos(i * Math.PI / 12), V[1] + r * Math.sin(i * Math.PI / 12), z)); g.area(col, p); };
+  for (let i = copper.length - 1; i >= 0; i--) { const z = zOf(i), [name, job] = copper[i], col = COLORS[job], plane = job !== "signals", lw = g.lineWidth;
+    if (i < copper.length - 1) { const z2 = zOf(i + 1), mid = (z + z2) / 2, t = STACK[STACK.indexOf(copper[i]) + 1]; for (let s = 0; s < 5; s++) plate(z2 - (z2 - z) * (.16 + .16 * s), "rgb(150 165 110)", .13); g.words(`${t[0]} ${fred.show(t[2], "mm")}`, 4, mid + 108, "mute"); }
+    const at = [V[0], V[1]], wire = (...p) => g.path(col, p.map(([x, y]) => iso(x, y, z))); g.lineWidth = 4;
+    g.globalAlpha = .16; plate(z, "ink", 1); g.globalAlpha = 1;
+    if (plane) { plate(z, col, .8); ring(z, .1, "paper"); } else { const inner = i > 0 && i < copper.length - 1; g.globalAlpha = .55; wire([-.8, -.5], [-.3, -.5], [-.1, -.3], [.8, -.3]); wire([-.8, .5], [.3, .5], [.5, .3], [.8, .3]); wire([-.8, -.34], [-.4, -.34], [-.2, -.14], [-.2, .3], [-.8, .3]); g.globalAlpha = 1; if (i === 0) wire([-.9, V[1]], at); if (i === last) wire(at, [.9, V[1]]); if (inner && i !== last) ring(z, .07, "soft"); }
+    if (!plane) ring(z, .065, i === 0 || i === last ? col : "mute"); ring(z, .03, "paper"); g.lineWidth = lw; g.words(name, w - 4, z + 100, "ink", "right"); g.words(job, w - 4, z + 116, col, "right");
+    if (i > 0) { const z0 = zOf(i - 1), p = iso(...V, z0), q = iso(...V, z); g.lineWidth = 9; g.globalAlpha = .9; g.path("rgb(184 115 51)", p, q); g.globalAlpha = 1; g.lineWidth = lw; } }
+  const way = [iso(-.9, V[1], 0), iso(...V, 0), iso(...V, zOf(last)), iso(.9, V[1], zOf(last))]; g.flow("ink", seconds * 46, way, 24);
+});
+fred.number("Thickness", "mm", () => STACK.reduce((s, l) => s + l[2], 0) + .04);
+fred.number("Of that, copper", "mm", () => copper.reduce((s, l) => s + l[2], 0));
+fred.number("From a signal to its ground plane", "mm", () => n.value === "2" ? 1.5 : STACK[1][2]);
+fred.number("Good for", "", () => ({ 2: "simple, slow circuits", 4: "most circuits with a fast chip", 6: "many fast signals in little room" })[n.value]);
+</script>

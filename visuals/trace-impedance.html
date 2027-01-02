@@ -1,0 +1,49 @@
+<!--
+title: Impedance of a track
+group: Board design 4
+about: For a fast signal a track is a line with an impedance of its own. It depends on how wide the track is and how far the plane under it. Driver, track and receiver should agree, mostly on 50 Ω. The colors show the electric field.
+controls: Track (outside / inside / a pair, outside, now outside); Board (FR-4 / Rogers 4350 / polyimide (flexible), now FR-4); Width of the track (0.05 mm to 4 mm, now 0.35 mm); Distance to the plane (0.05 mm to 2 mm, now 0.2 mm); Signal rises in (0.05 ns to 20 ns, now 1 ns); Gap between the two (0.05 mm to 2 mm, now 0.2 mm, of a pair); or what is wanted: Impedance (it then sets the width)
+fits: stripline => Track=inside | differential pair => Track=a pair, outside | microstrip => Track=outside
+asked: trace impedance, track impedance, microstrip, stripline, differential pair, controlled impedance
+also: microstrip stripline 50 ohm controlled impedance differential pair usb ethernet transmission line signal integrity permittivity fr4 characteristic impedance calculator
+-->
+<script>
+const kind = fred.choice("Track", ["outside", "inside", "a pair, outside"]), pair = kind.name.startsWith("a pair"), inside = kind.name === "inside", mat = fred.choice("Board", { "FR-4": 4.3, "Rogers 4350": 3.66, "polyimide (flexible)": 3.4 });
+const W = fred.slider("Width of the track", .05, 4, .35, "mm", .01), H = fred.slider(inside ? "From plane to plane" : "Distance to the plane", inside ? .1 : .05, 2, inside ? .5 : .2, "mm", .01), S = pair ? fred.slider("Gap between the two", .05, 2, .2, "mm", .01) : { value: 1 }, R = fred.slider("Signal rises in", .05, 20, 1, "ns", .05), t = .035;
+const air = u => 376.73 / 2 / Math.PI * Math.log((6 + (2 * Math.PI - 6) * Math.exp(-((30.666 / u) ** .7528))) / u + Math.sqrt(1 + 4 / u / u));
+const share = (u, e) => (e + 1) / 2 + (e - 1) / 2 * (1 + 10 / u) ** -((1 + Math.log((u ** 4 + (u / 52) ** 2) / (u ** 4 + .432)) / 49 + Math.log(1 + (u / 18.1) ** 3) / 18.7) * .564 * ((e - .9) / (e + 3)) ** .053);
+const wider = (u, T) => T / Math.PI * Math.log(1 + 4 * Math.E / (T / Math.tanh(Math.sqrt(6.517 * u)) ** 2));
+const line = (w = W.value, h = H.value, e = mat.value) => { /* Hammerstad and Jensen outside, Wheeler inside: both with the thickness of the copper */
+  if (inside) { const b = h - t, n = 2 / (1 + 2 / 3 * t / b), w2 = w + t / Math.PI * (1 - .5 * Math.log((t / (2 * h - t)) ** 2 + (.0796 / (w / t + 1.1)) ** n)), q = 8 / Math.PI * b / w2; return { Z: 30 / Math.sqrt(e) * Math.log(1 + 4 / Math.PI * b / w2 * (q + Math.sqrt(q * q + 6.27))), e }; }
+  const u = w / h, T = t / h, add = wider(u, T), ur = u + add / 2 * (1 + 1 / Math.cosh(Math.sqrt(e - 1))), f = share(ur, e); return { Z: air(ur) / Math.sqrt(f), e: f * (air(u + add) / air(ur)) ** 2 }; };
+const odd = (u, g, e) => { /* one of two flat tracks that are driven against each other: Kirschning and Jansen */
+  const { exp, log } = Math, f = share(u, e), Z = air(u) / Math.sqrt(f), a = .7287 * (f - (e + 1) / 2) * (1 - exp(-.179 * u)), b = .747 * e / (.15 + e), c = b - (b - .207) * exp(-.414 * u), fo = ((e + 1) / 2 + a - f) * exp(-c * g ** (.593 + .694 * exp(-.562 * u))) + f;
+  const q2 = 1 + .7519 * g + .189 * g ** 2.31, q3 = .1975 + (16.6 + (8.4 / g) ** 6) ** -.387 + log(g ** 10 / (1 + (g / 3.4) ** 10)) / 241, q4 = 2 * .8695 * u ** .194 / (q2 * (exp(-g) * u ** q3 + (2 - exp(-g)) * u ** -q3)), q5 = 1.794 + 1.14 * log(1 + .638 / (g + .517 * g ** 2.43));
+  const q6 = .2305 + log(g ** 10 / (1 + (g / 5.8) ** 10)) / 281.3 + log(1 + .598 * g ** 1.154) / 5.1, q9 = log((10 + 190 * g * g) / (1 + 82.3 * g ** 3)) * (exp(-6.5 - .95 * log(g) - (g / .15) ** 5) + 1 / 16.5), q = (q2 * q4 - q5 * exp(log(u) * q6 * u ** -q9)) / q2;
+  return Math.sqrt(fo) / (Z * Math.sqrt(f / fo) / (1 - Z / 376.73 * Math.sqrt(f) * q)); }; /* given as its capacity */
+const two = w => { /* and the thickness of the copper: a little wider on the outside, and side walls that face each other */
+  const h = H.value, u = w / h, g = Math.min(20, S.value / h), add = wider(u, t / h) / 2, walls = 2 * t / S.value / 376.73, c = (e, more) => odd(u + more, Math.max(.05, g - more), e) + walls, e = mat.value, a = c(e, add / 2 * (1 + 1 / Math.cosh(Math.sqrt(e - 1)))), b = c(1, add); return { Z: 2 / Math.sqrt(a * b), e: a / b }; };
+const all = w => pair ? two(w) : line(w), goal = pair ? 90 : 50, width = () => { let a = .01, b = 20; for (let i = 0; i < 50; i++) { const m = (a + b) / 2; if (all(m).Z > goal) a = m; else b = m; } return a; };
+const speed = () => 299.792458 / Math.sqrt(all(W.value).e); let key, field; /* mm in a nanosecond */
+const solve = (nx, ny, m) => { /* the potential around the copper, found by letting every point settle between its neighbours */
+  const k = [nx, ny, m, W.value, H.value, S.value, mat.value, kind.name].join(); if (k === key) return field; key = k; const v = new Float32Array(nx * ny), fix = new Uint8Array(nx * ny), e = new Float32Array(nx * ny).fill(1), hy = H.value / m, put = (x0, x1, y0, y1, p) => { for (let y = Math.max(0, y0); y <= Math.min(ny - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(nx - 1, x1); x++) { v[y * nx + x] = p; fix[y * nx + x] = 1; } };
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) if (inside || y < hy) e[y * nx + x] = mat.value; put(0, nx - 1, 0, 0, 0); if (inside) put(0, nx - 1, ny - 1, ny - 1, 0);
+  const y0 = Math.round(inside ? (ny - 1) / 2 : hy), th = Math.max(0, Math.round(t / m) - 1), c = nx / 2, half = W.value / m / 2; if (pair) { const s = S.value / m / 2; put(Math.round(c - s - 2 * half), Math.round(c - s), y0, y0 + th, 1); put(Math.round(c + s), Math.round(c + s + 2 * half), y0, y0 + th, -1); } else put(Math.round(c - half), Math.round(c + half), y0, y0 + th, 1);
+  for (let round = 0; round < 260; round++) for (let y = 1; y < ny - (inside ? 1 : 0); y++) for (let x = 0; x < nx; x++) { const i = y * nx + x; if (fix[i]) continue; const l = x ? i - 1 : i + 1, r = x < nx - 1 ? i + 1 : i - 1, d = i - nx, u = y < ny - 1 ? i + nx : i - nx, a = e[i] + e[l], b = e[i] + e[r], f = e[i] + e[d], q = e[i] + e[u]; v[i] += 1.86 * ((a * v[l] + b * v[r] + f * v[d] + q * v[u]) / (a + b + f + q) - v[i]); }
+  return field = { v, nx, ny, y0, th }; };
+const pad = new OffscreenCanvas(2, 2);
+fred.drawing(260, (g, w, h) => {
+  const wide = pair ? 2 * W.value + S.value : W.value, high = inside ? H.value : H.value * 4 + t, ny = 72, nx = Math.round(ny * w / (h - 24)), m = Math.max(high / (ny - 1), wide * 1.7 / nx), f = solve(nx, ny, m), k = w / nx, Y = y => h - 14 - y * k, style = getComputedStyle(document.documentElement), rgb = n => { const s = style.getPropertyValue(n).trim(), x = s.length < 6 ? s.slice(1).replace(/./g, "$&$&") : s.slice(1); return [0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16)); }, paper = rgb("--paper"), red = rgb("--red"), blue = rgb("--blue");
+  pad.width = nx; pad.height = ny; const q = pad.getContext("2d"), img = q.createImageData(nx, ny); for (let i = 0; i < nx * ny; i++) { const v = f.v[i], s = Math.abs(v), b = s * .8, c = v < 0 ? blue : red, j = ((ny - 1 - Math.floor(i / nx)) * nx + i % nx) * 4; for (let n = 0; n < 3; n++) img.data[j + n] = paper[n] + (c[n] - paper[n]) * b; img.data[j + 3] = 255; } q.putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = true; g.drawImage(pad, 0, h - 14 - ny * k, w, ny * k); g.globalAlpha = .28; g.area("rgb(150 165 110)", [[0, Y(0)], [w, Y(0)], [w, inside ? Y(ny) : Y(H.value / m)], [0, inside ? Y(ny) : Y(H.value / m)]]); g.globalAlpha = 1;
+  g.lineWidth = 1; g.globalAlpha = .5; for (let l = -9; l < 10; l++) if (l) for (let y = 0; y < ny - 1; y++) for (let x = 0; x < nx - 1; x++) { /* lines of equal voltage, cell by cell */
+    const i = y * nx + x, c = [f.v[i], f.v[i + 1], f.v[i + nx + 1], f.v[i + nx]], o = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]], p = []; for (let n = 0; n < 4; n++) { const a = c[n] - l / 10, b = c[(n + 1) % 4] - l / 10; if (a < 0 !== b < 0) { const q = a / (a - b), m = o[(n + 1) % 4]; p.push([(o[n][0] + q * (m[0] - o[n][0]) + .5) * k, Y(o[n][1] + q * (m[1] - o[n][1]) + .5)]); } } if (p.length > 1) g.path("ink", p[0], p[1]); } g.globalAlpha = 1; g.lineWidth = 2;
+  const cop = "rgb(184 115 51)", box = (a, b, y0, y1) => g.area(cop, [[a, Y(y0)], [b, Y(y0)], [b, Y(y1)], [a, Y(y1)]]); box(0, w, -3, 0); if (inside) box(0, w, ny - 1, ny + 2); const c = w / 2, hw = W.value / m * k / 2, s = S.value / m * k / 2, y1 = f.y0 + Math.max(.8, t / m); if (pair) { box(c - s - 2 * hw, c - s, f.y0, y1); box(c + s, c + s + 2 * hw, f.y0, y1); } else box(c - hw, c + hw, f.y0, y1);
+  g.words("ground plane", 8, h - 18, "ink", "left", true); if (!inside) g.words("air", 8, 18, "mute"); g.words(mat.name, w - 8, inside ? 30 : Y(H.value / m) + 18, "ink", "right", true);
+});
+fred.graph({ x: "Width of the track, mm", y: "Impedance, Ω", from: .05, to: () => Math.max(1, W.value * 1.6), curve: w => all(w).Z, mark: () => W.value, height: 200 });
+fred.number(pair ? "Impedance of the pair" : "Impedance", "Ω", () => all(W.value).Z, [W, H]);
+fred.number(`For ${goal} Ω take`, "mm", width);
+fred.number("The signal runs at", "% of light", () => 100 * speed() / 299.792458);
+fred.number("Counts as a line when longer than", "mm", () => speed() * R.value / 6);
+</script>

@@ -1,0 +1,329 @@
+<!--
+title: Board layout
+group: Board design 1
+about: The parts of a circuit on a board, and the copper that joins them. Drag a part, or tap it to turn it, and the tracks find their way again by themselves. Red is the copper on top, blue at the bottom. A dot marks pin 1, a bar the K of a diode. It can be saved for KiCad.
+hint: It has eight circuits: Circuit=blinker with a 555, 3.3 V supply, adjustable supply with an LM317, motor switch, relay switch, light sensor with an LM393, microcontroller, or audio amplifier with an LM386. If one of them is what the user wants, take it. It lays out any other as well, and places the parts by itself: describe it in start, such as Parts=U1 DIP8 ATtiny85, R1 0805 330, D1 LED5 red, C1 DISC 100nF, J1 HDR2 5V; Nets=VCC J1.1 U1.VCC C1.1, GND J1.2 U1.GND C1.2 D1.K, PB0 U1.PB0 R1.1, LED R1.2 D1.A. First each part with its shape and value, then each net: one point where pins meet, given once, with all of them. So a chip, a resistor and an LED in a row take three nets, as here. Pins go by number, or by name for common chips, transistors and diodes. Shapes: 0402 0603 0805 1206 AXIAL RADIAL DISC LED5 DIP8 to DIP40, SOIC8, QFP32, SOT23, SOT223, TO92, TO220, RELAY (COM COIL1 NO NC COIL2), HDR2 (any number of pins), HDR2X3, TERM2, XTAL, BUTTON, POT. What the page says of the pins is right: compare it with what you meant.
+controls: Circuit (blinker with a 555 / 3.3 V supply / adjustable supply with an LM317 / motor switch / relay switch / light sensor with an LM393 / microcontroller / audio amplifier with an LM386, now blinker with a 555); Copper (both sides, ground below / both sides / top only, now both sides, ground below); Look (copper / finished, now copper); Signal tracks (0.15 mm to 1 mm, now 0.25 mm); Supply tracks (0.15 mm to 3 mm, now 0.6 mm); Gap between copper (0.1 mm to 1 mm, now 0.2 mm)
+fits: lm386 => Circuit=audio amplifier with an LM386 | audio amplifier => Circuit=audio amplifier with an LM386 | relay => Circuit=relay switch | 555 => Circuit=blinker with a 555 | blinker => Circuit=blinker with a 555 | blinking led => Circuit=blinker with a 555 | motor switch => Circuit=motor switch | switch motor => Circuit=motor switch | pump => Circuit=motor switch | switch fan => Circuit=motor switch | switch solenoid => Circuit=motor switch | ams1117 => Circuit=3.3 V supply | 3.3 supply => Circuit=3.3 V supply | 3.3 regulator => Circuit=3.3 V supply | atmega328 => Circuit=microcontroller | lm317 => Circuit=adjustable supply with an LM317 | adjustable supply => Circuit=adjustable supply with an LM317 | light sensor => Circuit=light sensor with an LM393 | ldr => Circuit=light sensor with an LM393
+asked: pcb, circuit board, printed circuit board, pcb layout, pcb design, circuit board design, circuit board layout, board design, lay out a board, laying out a circuit board
+also: pcb design layout schematic autorouter routing placement kicad gerber netlist traces vias ground plane circuit board own circuit 555 timer blinker lm386 audio amplifier esp32 arduino atmega relay lm317 light sensor ldr lm393 pinout
+-->
+<script>
+/* ---- The circuits: parts with their shape and value, then what is joined to what. ----
+ * Fred gives one of his own the same way, as the start values Parts and Nets. */
+const CIRCUITS = {
+  "blinker with a 555": ["U1 DIP8 NE555, R1 AXIAL 10k, R2 AXIAL 47k, R3 AXIAL 470, C1 RADIAL 10µF, C2 DISC 10nF, C3 DISC 100nF, D1 LED5 LED, J1 HDR2 5V",
+    "VCC J1.1 U1.8 U1.4 R1.1 C3.1, GND J1.2 U1.1 C1.2 C2.2 D1.1 C3.2, DIS U1.7 R1.2 R2.1, RAMP U1.2 U1.6 R2.2 C1.1, CTRL U1.5 C2.1, OUT U1.3 R3.1, LED R3.2 D1.2", "It blinks 1.4 times a second: C1 fills through R1 and R2 and empties through R2. Larger ones blink slower. R3 holds the LED's current down."],
+  "3.3 V supply": ["U1 SOT223 AMS1117-3.3, C1 0805 10µF, C2 0805 22µF, C3 0603 100nF, R1 0603 330, D1 0805 LED, J1 HDR2 5V, J2 HDR2 3.3V",
+    "VIN J1.1 U1.3 C1.1, GND J1.2 U1.1 C1.2 C2.2 C3.2 D1.1 J2.2, +3V3 U1.2 U1.4 C2.1 C3.1 R1.1 J2.1, LED R1.2 D1.2", "U1 takes 5 V down to 3.3 V, and the capacitors keep both steady. D1 shows that it is on."],
+  "adjustable supply with an LM317": ["U1 TO220 LM317, RV1 POT 5k, R1 AXIAL 240, C1 DISC 100nF, C2 RADIAL 10µF, C3 RADIAL 10µF, D1 AXIAL 1N4148, J1 TERM2 in, J2 TERM2 out",
+    "VIN J1.1 U1.IN C1.1 D1.K, GND J1.2 RV1.1 C1.2 C2.2 C3.2 J2.2, ADJ U1.ADJ R1.2 RV1.2 RV1.3 C3.1, VOUT U1.OUT R1.1 C2.1 D1.A J2.1", "U1 keeps 1.25 V between OUT and ADJ, so VOUT is 1.25 V × (1 + RV1 / R1): RV1 at 720 Ω gives 5 V. VIN has to be 3 V higher. C2 and C3 keep it steady, and D1 saves U1 when VIN is cut short. U1 turns the rest into heat: 12 V down to 5 V at 0.5 A is 3.5 W, and needs a heat sink."],
+  "motor switch": ["Q1 TO220 IRLZ44, D1 AXIAL 1N5819, R1 0805 100, R2 0805 100k, C1 RADIAL 100µF, J1 TERM2 12V, J2 TERM2 motor, J3 HDR2 signal",
+    "VMOT J1.1 D1.K J2.1 C1.+, GND J1.2 Q1.S R2.2 J3.2 C1.-, DRAIN Q1.D D1.A J2.2, GATE Q1.G R1.2 R2.1, IN J3.1 R1.1", "5 V at J3 opens Q1, and the motor runs. D1 takes the current of its coil when Q1 shuts. R2 keeps Q1 shut while nothing is connected."],
+  "relay switch": ["K1 RELAY 5V, Q1 TO92 PN2222, D1 AXIAL 1N4148, D2 LED5 LED, R1 AXIAL 470, R2 AXIAL 10k, R3 AXIAL 1k, J1 HDR3 control, J2 TERM3 contacts",
+    "VCC J1.1 K1.COIL1 D1.K R3.1, GND J1.2 Q1.E R2.2, IN J1.3 R1.1, BASE R1.2 Q1.B R2.1, COIL Q1.C K1.COIL2 D1.A D2.K, LED R3.2 D2.A, NO K1.NO J2.1, COM K1.COM J2.2, NC K1.NC J2.3", "3.3 or 5 V at IN opens Q1, and the coil pulls the contact of K1 from NC to NO. D1 takes the current of the coil when Q1 shuts, R2 keeps Q1 shut while nothing is connected, and D2 shows that K1 is on. For low voltages at J2: mains needs 6 to 8 mm between its copper and all else, which this page does not see to."],
+  "light sensor with an LM393": ["U1 DIP8 LM393, LDR1 RADIAL LDR, RV1 POT 10k, R1 AXIAL 10k, R2 AXIAL 1k, R3 AXIAL 1M, D1 LED5 LED, C1 DISC 100nF, J1 HDR2 5V",
+    "VCC J1.1 U1.V+ LDR1.1 RV1.3 R2.1 C1.1, GND J1.2 U1.V- R1.2 RV1.1 C1.2 U1.IN2+, SENSE LDR1.2 R1.1 U1.IN1+ R3.1, THRESHOLD RV1.2 U1.IN1- U1.IN2-, LED R2.2 D1.A, OUT D1.K U1.OUT1 R3.2", "D1 lights when it gets dark: LDR1 then lets less through, SENSE falls below the voltage set with RV1, and OUT pulls D1 to ground. U1 can only pull down, so the LED hangs on the supply. R3 keeps it from flickering at dusk. Swap LDR1 and R1, and it lights when it is bright."],
+  "microcontroller": ["U1 QFP32 ATmega328, Y1 XTAL 16MHz, C1 0603 22pF, C2 0603 22pF, C3 0603 100nF, C4 0603 100nF, C5 0603 100nF, R1 0603 10k, R2 0603 1k, D1 0805 LED, SW1 BUTTON reset, J1 HDR2X3 ISP, J2 HDR8 D0-D7, J3 HDR8 A0-A5",
+    "VCC U1.4 U1.6 U1.18 C3.1 C4.1 R1.1 J1.2 J3.8, GND U1.3 U1.5 U1.21 C1.2 C2.2 C3.2 C4.2 C5.2 SW1.2 J1.6 J3.7 D1.1, AREF U1.20 C5.1, XT1 U1.7 Y1.1 C1.1, XT2 U1.8 Y1.2 C2.1, RESET U1.29 R1.2 SW1.1 J1.5, MOSI U1.15 J1.4, MISO U1.16 J1.1, SCK U1.17 J1.3 R2.1, LED R2.2 D1.2, D0 U1.30 J2.1, D1 U1.31 J2.2, D2 U1.32 J2.3, D3 U1.1 J2.4, D4 U1.2 J2.5, D5 U1.9 J2.6, D6 U1.10 J2.7, D7 U1.11 J2.8, A0 U1.23 J3.1, A1 U1.24 J3.2, A2 U1.25 J3.3, A3 U1.26 J3.4, A4 U1.27 J3.5, A5 U1.28 J3.6", "U1 is the chip of an Arduino Uno, with its 16 MHz crystal, a reset button, the plug to program it, and an LED at D13."],
+  "audio amplifier with an LM386": ["U1 DIP8 LM386, RV1 POT 10k, C1 RADIAL 10µF, C2 RADIAL 220µF, C3 DISC 47nF, C4 RADIAL 100µF, C5 DISC 100nF, C6 RADIAL 10µF, R1 AXIAL 10, J1 HDR2 9V, J2 HDR2 in, J3 TERM2 speaker",
+    "VCC J1.1 U1.VS C4.1 C5.1, GND J1.2 U1.GND U1.IN- RV1.1 J2.2 C3.2 C4.2 C5.2 C6.2 J3.2, IN J2.1 RV1.3, VOLUME RV1.2 U1.IN+, GAIN1 U1.GAIN1 C1.1, GAIN8 U1.GAIN8 C1.2, BYPASS U1.BYPASS C6.1, OUT U1.OUT C2.1 R1.1, DAMP R1.2 C3.1, SPEAKER C2.2 J3.1", "It makes the sound 200 times as large, because of C1 between pins 1 and 8: without C1 it is 20 times. RV1 is the volume, C2 keeps the steady 4.5 V off the speaker, R1 and C3 keep it from whistling, and C6 keeps hum out."],
+};
+if (fred.given("Parts") && fred.given("Nets")) CIRCUITS["yours"] = [fred.given("Parts"), fred.given("Nets")];
+
+/* Common parts: the shape they mostly come in, and their pins from number 1 on, each compared with KiCad's own library.
+ * Fred is told of those that a question names. */
+const PINS = {
+  "555 NE555 LM555 TLC555 NA555": "DIP8 GND TRIG OUT RESET CTRL THR DIS VCC",
+  "LM386": "DIP8 GAIN1 IN- IN+ GND OUT VS BYPASS GAIN8",
+  "LM358 LM2904 LM393 TL062 TL072 TL082 NE5532 MCP6002 OPA2134": "DIP8 OUT1 IN1- IN1+ V- IN2+ IN2- OUT2 V+",
+  "741 LM741 TL071 TL081 LF356": "DIP8 NULL1 IN- IN+ V- NULL5 OUT V+ NC",
+  "LM324 LM2902 TL064 TL074 TL084 MCP6004": "DIP14 OUT1 IN1- IN1+ V+ IN2+ IN2- OUT2 OUT3 IN3- IN3+ V- IN4+ IN4- OUT4",
+  "7805 7806 7808 7809 7812 7815 L7805 L7812 LM7805 LM7806 LM7808 LM7809 LM7812 LM7815": "TO220 IN GND OUT",
+  "7905 7912 LM7905 LM7912": "TO220 GND IN OUT",
+  "LM317": "TO220 ADJ OUT IN",
+  "AMS1117 LM1117 LD1117 AP1117": "SOT223 GND OUT IN OUT",
+  "ATTINY13 ATTINY25 ATTINY45 ATTINY85": "DIP8 RESET PB3 PB4 GND PB0 PB1 PB2 VCC",
+  "ATMEGA8 ATMEGA48 ATMEGA88 ATMEGA168 ATMEGA328": "DIP28 RESET D0 D1 D2 D3 D4 VCC GND XTAL1 XTAL2 D5 D6 D7 D8 D9 D10 D11 D12 D13 AVCC AREF GND A0 A1 A2 A3 A4 A5",
+  "ATMEGA8 ATMEGA48 ATMEGA88 ATMEGA168 ATMEGA328 ": "QFP32 D3 D4 GND VCC GND VCC XTAL1 XTAL2 D5 D6 D7 D8 D9 D10 D11 D12 D13 AVCC A6 AREF GND A7 A0 A1 A2 A3 A4 A5 RESET D0 D1 D2",
+  "74HC595 74HCT595 74LS595": "DIP16 QB QC QD QE QF QG QH GND QH' SRCLR SRCLK RCLK OE SER QA VCC",
+  "74HC00 74HC08 74HC32 74HC86 74LS00 74LS08 74LS32 74LS86": "DIP14 A1 B1 Y1 A2 B2 Y2 GND Y3 A3 B3 Y4 A4 B4 VCC",
+  "74HC04 74HC14 74LS04 74LS14": "DIP14 A1 Y1 A2 Y2 A3 Y3 GND Y4 A4 Y5 A5 Y6 A6 VCC",
+  "4017 CD4017": "DIP16 Q5 Q1 Q0 Q2 Q6 Q7 Q3 GND Q8 Q4 Q9 CO CE CLK RESET VCC",
+  "L293 L293D": "DIP16 EN12 IN1 OUT1 GND GND OUT2 IN2 VS EN34 IN3 OUT3 GND GND OUT4 IN4 VCC",
+  "ULN2003": "DIP16 IN1 IN2 IN3 IN4 IN5 IN6 IN7 GND COM OUT7 OUT6 OUT5 OUT4 OUT3 OUT2 OUT1",
+  "MCP3008": "DIP16 CH0 CH1 CH2 CH3 CH4 CH5 CH6 CH7 DGND CS DIN DOUT CLK AGND VREF VDD",
+  "24LC32 24LC64 24LC256": "DIP8 A0 A1 A2 GND SDA SCL WP VCC",
+  "PC817 EL817 LTV817": "DIP4 A K E C",
+  "4N25 4N35": "DIP6 A K NC E C B",
+  "LM339": "DIP14 OUT2 OUT1 V+ IN1- IN1+ IN2- IN2+ IN3- IN3+ IN4- IN4+ V- OUT4 OUT3",
+  "LM311": "DIP8 GND IN+ IN- V- BAL STRB OUT V+",
+  "TL431": "TO92 REF A K",
+  "DS18B20": "TO92 GND DQ VDD",
+  "LM35": "TO92 VS OUT GND",
+  "2N3904 2N3906 PN2222": "TO92 E B C",
+  "BC337 BC327 BC547 BC548 BC549 BC557 BC558": "TO92 C B E",
+  "MMBT3904 MMBT3906 BC817 BC807 BC847 BC857": "SOT23 B E C",
+  "2N7000": "TO92 S G D",
+  "BS170": "TO92 D G S",
+  "2N7002 BSS138 AO3400 AO3401 IRLML6402 IRLML2060": "SOT23 G S D",
+  "IRLZ44 IRLZ34 IRF540 IRF9540 IRF3205 IRLB8721": "TO220 G D S",
+  "TIP41 TIP42 TIP120 TIP122 TIP125 TIP127": "TO220 B C E",
+};
+const SAME = [["VCC", "VDD", "VS", "V+"], ["GND", "VSS", "V-", "VEE", "0V"], ["IN", "VIN", "VI"], ["OUT", "VOUT", "VO", "Q"], ["IN+", "+IN", "+"], ["IN-", "-IN", "-"], ["RESET", "RST", "MCLR"], ["THR", "THRES", "THRESH", "THRESHOLD"], ["TRIG", "TR", "TRIGGER"], ["DIS", "DISCH", "DISCHARGE"], ["CTRL", "CV", "CONT", "CONTROL"], ["GAIN1", "GAIN"], ["DQ", "DATA"], ["K", "C", "KATHODE", "CATHODE"], ["A", "ANODE"], ["COM", "COMMON"], ["COIL1", "COIL+", "COILA", "A1", "COIL"], ["COIL2", "COIL-", "COILB", "A2"], ["WIPER", "W"], ["END1", "A"], ["END2", "B"]];
+const pinsOf = (id, kind, value, n) => { /* the shape and the names, or nothing */
+  const v = value.toUpperCase().replace(/^(SN|MC|UA|HEF|HCF)(?=\d)/, "").split(" "); for (const [names, pins] of Object.entries(PINS)) { const l = pins.split(" "); if ((!n || l.length === n + 1) && v.some(w => names.trim().split(" ").some(m => w.startsWith(m) && !/\d/.test(w[m.length] ?? "")))) return l; }
+  if (kind === "RELAY") return ["", "COM", "COIL1", "NO", "NC", "COIL2"]; if (kind === "POT") return ["", "END1", "WIPER", "END2"]; if (/^(D|LED|ZD)/i.test(id) && n === 2) return ["", "K", "A"]; if (kind === "RADIAL" && /^C\d/.test(id)) return ["", "+", "-"];
+};
+
+const circuit = fred.choice("Circuit", CIRCUITS, CIRCUITS.yours ? "yours" : 0), sides = fred.choice("Copper", ["both sides, ground below", "both sides", "top only"]), look = fred.choice("Look", ["copper", "finished"]);
+const thin = fred.slider("Signal tracks", .15, 1, .25, "mm", .05), thick = fred.slider("Supply tracks", .15, 3, .6, "mm", .05), gap = fred.slider("Gap between copper", .1, 1, .2, "mm", .05);
+const VIA = .3, DRILL = .15, EDGE = 2.5, STEP = .25, UNIT = .635; /* half a via and half its hole, room to the edge, the grid of the tracks, that of the parts */
+
+/* ---- The shapes: [number, x, y, width, height, hole], in mm, as the usual footprints have them ---- */
+const line = (n, step, f) => Array.from({ length: n }, (_, i) => f((i - (n - 1) / 2) * step, i)), pair = (d, w, h, hole = 0) => [[1, -d, 0, w, h, hole], [2, d, 0, w, h, hole]];
+const shape = kind => {
+  const [, k, a, b] = /^([A-Z]+(?=\d|$)|)(\d*)(?:X(\d+))?$/.exec(kind) ?? [], n = +a;
+  if (!k && a) { const s = { "0402": [.48, .56, .62, 1, .5], "0603": [.825, .8, .95, 1.6, .8], "0805": [.93, 1, 1.4, 2, 1.25], "1206": [1.46, 1.12, 1.75, 3.2, 1.6] }[a]; return s && { pads: pair(s[0], s[1], s[2]), body: [s[3], s[4]] }; }
+  if (k === "AXIAL") return { pads: pair(5.08, 1.6, 1.6, .8), body: [6.3, 2.5], legs: true };
+  if (k === "RADIAL") return { pads: pair(1.27, 1.6, 1.6, .8), body: [6.3, 6.3], round: true };
+  if (k === "DISC") return { pads: pair(2.54, 1.6, 1.6, .8), body: [6.6, 2.5] };
+  if (k === "LED" && n) return { pads: pair(1.27, 1.7, 1.7, .9), body: [5.8, 5.8], round: true };
+  if (k === "XTAL") return { pads: pair(2.44, 1.5, 1.5, .8), body: [11, 4.6] };
+  if (k === "BUTTON" || k === "SW") return { pads: [[1, -3.25, -2.25, 2, 2, 1.1], [1, 3.25, -2.25, 2, 2, 1.1], [2, -3.25, 2.25, 2, 2, 1.1], [2, 3.25, 2.25, 2, 2, 1.1]], body: [6, 6] };
+  if (k === "TO" && n === 220) return { pads: line(3, 2.54, (x, i) => [i + 1, x, 0, 1.9, 2, 1.1]), body: [10.2, 4.6], tab: true };
+  if (k === "TO" && n === 92) return { pads: line(3, 2.54, (x, i) => [i + 1, x, 0, 1.5, 1.5, .8]), body: [5, 4], edge: Array.from({ length: 19 }, (_, i) => .75 + (i - 18) * .2578).map(t => [2.5 * Math.cos(t), 2.5 * Math.sin(t) + .2]) }; /* seen from above, with its flat side down the pins go from left to right */
+  if (k === "RELAY") return { pads: [[1, -8.5, 0, 3, 3, 1.3], [2, -6.55, 6.05, 2.5, 2.5, 1], [3, 5.65, 6.05, 3, 3, 1.3], [4, 5.7, -6, 3, 3, 1.3], [5, -6.55, -5.95, 2.5, 2.5, 1]], body: [19.6, 15.4] }; /* the blue cube, such as an SRD-05VDC */
+  if (k === "POT") return { pads: line(3, 2.54, (x, i) => [i + 1, x, 0, 1.5, 1.5, .8]), body: [9.5, 4.8] };
+  if (k === "SOT" && n === 23) return { pads: [[1, -.94, -.95, 1.3, .6, 0], [2, -.94, .95, 1.3, .6, 0], [3, .94, 0, 1.3, .6, 0]], body: [1.3, 2.9] };
+  if (k === "SOT" && n === 223) return { pads: [...line(3, 2.3, (y, i) => [i + 1, -3.15, y, 2, 1.5, 0]), [4, 3.15, 0, 2, 3.8, 0]], body: [3.5, 6.5] };
+  if (k === "HDR" && n && !b) return { pads: line(n, 2.54, (y, i) => [i + 1, 0, y, 1.7, 1.7, 1]), body: [2.5, 2.54 * n] };
+  if (k === "HDR" && n === 2) return { pads: line(+b, 2.54, (y, i) => [0, 1].map(j => [2 * i + j + 1, j * 2.54 - 1.27, y, 1.7, 1.7, 1])).flat(), body: [5, 2.54 * b] };
+  if (k === "TERM" && n) return { pads: line(n, 5.08, (y, i) => [i + 1, 0, y, 2.6, 2.6, 1.3]), body: [9, 5.08 * n] };
+  const rows = (d, step, w, h, hole) => line(n / 2, step, (y, i) => [[i + 1, -d, y, w, h, hole], [n - i, d, y, w, h, hole]]).flat();
+  if (k === "DIP" && n > 3 && !(n % 2)) { const d = n > 22 ? 7.62 : 3.81; return { pads: rows(d, 2.54, 1.6, 1.6, .8), body: [2 * d - 1.6, 1.27 * n], chip: true }; }
+  if (/^(SOIC|SOP|SO)$/.test(k) && n > 3 && !(n % 2)) return { pads: rows(2.475, 1.27, 1.95, .6, 0), body: [3.9, .635 * n + .1], chip: true };
+  if (/^[TL]?QFP$/.test(k) && n > 15 && !(n % 4)) { const m = n / 4, step = n > 44 ? .5 : .8, d = (m - 1) * step / 2 + 1.4, l = step * .68;
+    return { pads: line(m, step, (v, i) => [[i + 1, -d, v, 1.5, l, 0], [m + i + 1, v, d, l, 1.5, 0], [2 * m + i + 1, d, -v, 1.5, l, 0], [3 * m + i + 1, -v, -d, l, 1.5, 0]]).flat(), body: [2 * d - 1.7, 2 * d - 1.7], chip: true }; }
+};
+
+/* ---- Reading the circuit ---- */
+const GROUND = /^([A-Z]?GND|VSS|0V|GROUND)/i, SUPPLY = /^(VCC|VDD|VBAT|VBUS|VUSB|VMOT|VM|VS|BATT?|PWR|POWER|\+.*|V?\d+V\d*|V(33|12|24))(?![A-Z-])/i, wrong = [], odd = [], parts = [], nets = [], words = s => s.trim().split(/[\s:]+/).filter(Boolean);
+{
+  const [list, joined] = circuit.value, pins = [], same = []; /* a word without a dot begins a net, also where the comma was forgotten, and one that is given in two pieces is one. At the end, as in "LED D1.A VCC", it says what the net is joined to */
+  for (const l of joined.split(",").map(words)) { let to, was; for (const w of l) if (!to || !/[.\-]./.test(w)) { was = to; to = pins.find(a => a[0].toUpperCase() === w.toUpperCase()); if (!to) pins.push(to = [w]); } else to.push(w); if (was && was !== to && !/[.\-]./.test(l.at(-1))) same.push([was, to]); }
+  for (const [a, b] of same) if (a !== b && pins.includes(a)) { b.push(...a.slice(1)); pins.splice(pins.indexOf(a), 1); for (const s of same) for (const i of [0, 1]) if (s[i] === a) s[i] = b; }
+  const cut = s => (/^([^.\-]+)[.\-](.+)$/.exec(s) ?? [0, s, ""]).slice(1).map(t => t.toUpperCase().replace("−", "-")), most = id => Math.max(2, ...pins.flatMap(a => a.slice(1)).map(cut).filter(a => a[0] === id.toUpperCase()).map(a => +a[1] || 0));
+  for (const [id, ...more] of list.split(",").map(words).filter(a => a.length)) {
+    const kind = more.find(k => shape(k.toUpperCase())) ?? pinsOf(id, "", more.join(" "))?.[0] ?? { R: "0805", C: "0805", L: "1206", D: "0805", Q: "SOT23", Y: "XTAL", X: "XTAL", S: "BUTTON" }[id[0]] ?? (id[0] === "U" ? "DIP" + [8, 14, 16, 18, 20, 24, 28, 40].find(n => n >= most(id)) : "HDR" + most(id));
+    const p = { id, kind: kind.toUpperCase(), value: more.filter(k => k !== kind).join(" "), ...shape(kind.toUpperCase()) ?? shape("HDR2"), x: 0, y: 0, r: 0 }; p.names = pinsOf(id, p.kind, p.value, new Set(p.pads.map(q => q[0])).size)?.slice(1); parts.push(p);
+    if (!p.names && p.kind === "SOT23" && /^[QT]/i.test(id)) p.names = ["B E C", "G S D"].map(l => l.split(" ")).find(l => pins.flatMap(a => a.slice(1)).map(cut).some(([a, no]) => a === id.toUpperCase() && l.includes(no) && !/^\d+$/.test(no))); /* all that come in it have them so */
+  }
+  for (const [name, ...list] of pins) {
+    const net = { name, pins: [], power: GROUND.test(name) || SUPPLY.test(name) || /^(VIN|VOUT|VREG|VRAW|V?NEG|VEE|V?-|DRAIN|MOT|COIL|SPEAKER|SPK|LOAD|(COM|NO|NC)$)/i.test(name), ground: GROUND.test(name) }; /* power: a thick track */
+    for (const s of list) { const [id, no] = cut(s), p = parts.findIndex(p => p.id.toUpperCase() === id), called = p < 0 ? [] : parts[p].names ?? [], as = called.includes(no) ? [no] : (SAME.find(l => l.includes(no)) ?? []).filter(n => called.includes(n)), some = p < 0 ? [] : parts[p].pads.map((q, i) => [q[0], i]).filter(([n]) => n === +no || as.includes(called[n - 1]));
+      if (!some.length) wrong.push(s); for (const [, i] of some) net.pins.push([p, i]); }
+    if (net.pins.length) nets.push(net);
+  }
+  for (let i = 0; i < nets.length; i++) for (let j = i + 1; j < nets.length; j++) { /* a pin that two of them name makes them one */
+    const [a, b] = [nets[i], nets[j]], same = ([p, k]) => a.pins.some(([q, l]) => p === q && k === l), both = b.pins.find(same); if (!both) continue;
+    const p = parts[both[0]], no = p.pads[both[1]][0], why = `${a.name} and ${b.name} are one, since ${p.id}.${p.names?.[no - 1] || no} is on both`; if (a.ground !== b.ground && SUPPLY.test((a.ground ? b : a).name)) odd.push(`${why}: a short circuit`);
+    nets[i] = { ...[a, b].sort((x, y) => y.ground - x.ground || y.power - x.power)[0], pins: [...a.pins, ...b.pins.filter(q => !same(q))], why }; nets.splice(j, 1); j = i;
+  }
+  const plug = n => n.pins.some(([p]) => /^(J|P|BT|CN|CON)\d/i.test(parts[p].id)), main = nets.find(n => n.ground && plug(n)); /* a LEDGND that comes from nowhere is meant to be GND */
+  for (const n of [...nets]) if (main && n !== main && /^[A-Z_]*GND$/i.test(n.name) && !plug(n)) { main.pins.push(...n.pins); nets.splice(nets.indexOf(n), 1); }
+}
+/* ---- Can it work? What nothing feeds, what is the wrong way round, what would burn out: only what is surely wrong ---- */
+{
+  const sort = parts.map(p => p.kind === "RELAY" ? "K" : /relay/i.test(p.value) ? "" : ["B C E", "D G S"].includes([...p.names ?? []].sort().join(" ")) ? "Q" : /^LED/i.test(p.id) || (/^D/i.test(p.id) && /LED|red|green|blue|yellow|white|orange/i.test(`${p.kind} ${p.value}`)) ? "LED" : /^(D|ZD|CR)\d*$/i.test(p.id) ? "D" : /^(R(?!LY|EL|EG)|VR|POT|LDR|NTC)/i.test(p.id) ? "R" : /^C(?!N|ON|R)/i.test(p.id) ? "C" : /^L(?!S|M|CD)/i.test(p.id) ? "L" : /^(SW|S|FB?)\d*$/i.test(p.id) ? "S" : /^[XY]\d*$/i.test(p.id) ? "X" : /^(U|IC)/i.test(p.id) ? "U" : ""); /* the last: plugs, batteries, motors and the like, which may bring or take current */
+  const at = (i, no) => nets.findIndex(t => t.pins.some(([a, b]) => a === i && parts[i].pads[b][0] === no)), by = (i, ...l) => parts[i].names.flatMap((n, k) => l.includes(n) ? [at(i, k + 1)] : []), numbers = p => [...new Set(p.pads.map(q => q[0]))];
+  const ends = parts.map((p, i) => ["R", "L", "S", "D", "LED", "C", "X"].includes(sort[i]) ? numbers(p).map(no => at(i, no)) : sort[i] === "Q" ? by(i, "C", "B", "E", "D", "S") : sort[i] === "K" ? by(i, "COIL1", "COIL2") : []);
+  const has = (n, k) => nets[n].pins.some(([a]) => sort[a] === k), drives = n => nets[n].pins.some(([a, b]) => sort[a] === "U" && /^(OUT\d*|Q[A-H\d]|Y\d|D\d+|PB\d)$/.test(parts[a].names?.[parts[a].pads[b][0] - 1])), earth = n => nets[n].ground, supply = n => SUPPLY.test(nets[n].name), below = nets.some(n => /^(-|V-|VEE|V?NEG)/i.test(n.name)) || parts.some(p => /^(LM|L)?79\d\d|7660/i.test(p.value));
+  const plus = n => !earth(n) && (supply(n) || has(n, "") || has(n, "U")), minus = n => earth(n) || (!supply(n) && (has(n, "") || has(n, "U")));
+  const one = parts.map((p, i) => /^(D|LED)$/.test(sort[i]) && p.names?.length === 2 && !/zener|^(1N47|1N5[23]|BZ)|\dV\d?$/i.test(p.value)); /* lets current through one way only, from A to K */
+  const main = ends.map((l, i) => sort[i] === "Q" ? by(i, "C", "E", "D", "S") : l), reach = (from, goal, wall, skip, up, ways = ends) => { const seen = [from]; for (const n of seen) { if (goal(n)) return true; if (!wall(n)) ways.forEach((l, i) => { if (!skip(i) && !/^[CX]$/.test(sort[i]) && l.includes(n)) for (const m of !one[i] ? l : l[+!up] === n ? [l[+!!up]] : []) if (m >= 0 && !seen.includes(m)) seen.push(m); }); } return false; }; /* along the current, or up against it */
+  const switches = parts.flatMap((p, i) => { if (sort[i] !== "Q") return []; const up = /3906|BC327|BC55[78]|BC807|BC857|AO3401|6402|9540|TIP42|TIP12[57]/i.test(p.value), [c] = by(i, "C", "D"), [e] = by(i, "E", "S"), [b] = by(i, "B", "G"), mos = p.names.includes("G"), name = [mos ? "D" : "C", mos ? "S" : "E"].map(x => `${p.id}.${x}`); return [{ i, p, up, b, mos, top: up ? e : c, low: up ? c : e, load: c, T: name[+up], L: name[+!up] }]; });
+  parts.forEach((p, i) => {
+    const me = j => j === i, s = sort[i], [x, y] = ends[i], pair = s && !"QUK".includes(s) && numbers(p).length === 2;
+    if (pair && (x < 0 || y < 0)) { odd.push(`one end of ${p.id} is joined to nothing`); return; }
+    if (pair && x === y) { odd.push(`both ends of ${p.id} are on ${nets[x].name}${nets[x].why ? `: ${nets[x].why}` : ""}`); return; }
+    if (s === "K") { const [com, no, nc] = ["COM", "NO", "NC"].map(c => by(i, c)[0]); if (x < 0 || y < 0) odd.push(`${p.id}.${x < 0 ? "COIL1" : "COIL2"} is joined to nothing`); else if (x === y) odd.push(`both ends of the coil of ${p.id} are on ${nets[x].name}`); if (com < 0 || (no < 0 && nc < 0)) odd.push(`the contact of ${p.id} switches nothing: COM and NO or NC have to be joined to what it switches`); }
+    if (s === "LED" && p.names && pair) { const bare = j => me(j) || ["R", "L"].includes(sort[j]);
+      if ((earth(y) && !below) || supply(x)) odd.push(`${p.id} is the wrong way round: A belongs toward the supply and K toward ground`);
+      else if (!reach(y, plus, earth, me, true)) odd.push(`nothing feeds ${p.id}: no way leads from the supply to its A`); else if (!reach(x, minus, supply, me)) odd.push(`no way leads from K of ${p.id} to ground`);
+      else if (reach(y, n => n !== x && (supply(n) || drives(n)), n => n === x || earth(n), bare, true, main) && reach(x, n => n !== y && (earth(n) || drives(n)), n => n === y || supply(n), bare, false, main)) odd.push(`${p.id} has no resistor to hold its current down`); }
+    if (s === "D" && p.names && pair && ((supply(y) && (earth(x) || switches.some(q => !q.up && q.top === x && q.low >= 0 && earth(q.low)))) || (earth(x) && switches.some(q => q.up && q.low === y)))) odd.push(`${p.id} is the wrong way round: current runs straight through it`);
+    if (s === "C" && p.names && pair && ((supply(y) && !supply(x)) || (earth(x) && !below))) odd.push(`${p.id} is the wrong way round: its + belongs toward the supply`);
+    if (s === "U" && p.names) { const pin = l => p.names.forEach((n, k) => { if (!l.includes(n)) return; const m = at(i, k + 1); if (l[0] === "GND") { if (m < 0 || supply(m)) odd.push(`${p.id}.${n} is not on ground`); } else if (m < 0) odd.push(`${p.id}.${n} is joined to nothing`); else if (earth(m)) odd.push(`${p.id}.${n} is on ground`); });
+      if (!p.names.includes("DQ")) pin(["VCC", "VDD", "VS", "AVCC", "V+"]); pin(["GND", "VSS", "DGND", "AGND"]); if (p.names.includes("IN") && p.names.includes("OUT")) { pin(["IN", "OUT"]); const [a] = by(i, "IN"), [o] = by(i, "OUT"); if (a >= 0 && a === o) odd.push(`IN and OUT of ${p.id} are both on ${nets[a].name}`); }
+      if (/^(LM)?([23]93|[23]39|290[13]|[23]11)|^ULN2[08]0\d/i.test(p.value)) p.names.forEach((n, k) => { const m = at(i, k + 1), other = n => supply(n) || has(n, "") || nets[n].pins.some(([a]) => a !== i && sort[a] === "U"); if (/^OUT\d*$/.test(n) && m >= 0 && !reach(m, other, earth, me, true)) odd.push(`${p.id}.${n} can only pull toward ground, and nothing comes to it from the supply: an LED goes from the supply through its resistor to it, with K at ${p.id}.${n}`); }); } /* an open collector */
+    if (p.kind === "POT") { const [a, w, b] = [1, 2, 3].map(no => at(i, no)), free = a < 0 ? 1 : 3; if (w >= 0 && (a < 0) !== (b < 0) && nets[w].pins.every(([q]) => q === i || sort[q] === "U")) odd.push(`${p.id}.${free} is open, so ${p.id}.2 always has the voltage of ${p.id}.${4 - free}: to set a voltage the one end goes to the supply, the other to ground`); }
+  });
+  for (const { i, p, up, b, mos, top, low, load, T, L } of switches) {
+    const me = j => j === i; for (const [n, t] of [[top, T], [low, L], [b, `${p.id}.${mos ? "G" : "B"}`]]) if (n < 0) odd.push(`${t} is joined to nothing`);
+    if (top >= 0 && earth(top)) odd.push(`${T} is on ground, and belongs toward the supply`); else if (top >= 0 && !reach(top, plus, earth, me, true)) odd.push(`nothing feeds ${T}: no way leads from the supply to it`);
+    if (low >= 0 && !supply(low) && !reach(low, minus, supply, me)) odd.push(`no way leads from ${L} to ground`); if (!mos && b >= 0 && supply(b)) odd.push(`${p.id}.B is right on the supply, and needs a resistor`);
+    const coil = load >= 0 && nets[load].pins.filter(([a, c]) => sort[a] === "K" ? /COIL/.test(parts[a].names[parts[a].pads[c][0] - 1]) : !sort[a]).map(([a]) => parts[a]).find(q => /^(K|M|RLY|RELAY|SOL)\d|motor|relay|solenoid|coil|valve|pump/i.test(`${q.id} ${q.kind} ${q.value}`)); if (coil && !has(load, "D") && switches.filter(q => q.load === load).length < 2) odd.push(`${coil.id} needs a diode across it: what its coil does when ${p.id} shuts would destroy ${p.id}`);
+  }
+  for (const n of nets) if (n.pins.length === 1) { const [a, b] = n.pins[0], p = parts[a]; odd.push(`${n.name} goes nowhere: only ${p.id}.${p.names?.[p.pads[b][0] - 1] || p.pads[b][0]} is on it`); }
+  const feed = nets.map((_, n) => n).filter(supply), back = nets.map((_, n) => n).filter(earth); if (feed.length && !sort.includes("")) odd.push("no plug or battery brings the supply in"); else if (feed.some(n => has(n, "")) && back.length && !back.some(n => has(n, ""))) odd.push(`${nets[back[0]].name} is on no plug, so the current finds no way back`);
+}
+const spin = ([n, x, y, w, h, hole], r) => { for (let i = 0; i < r; i++) [x, y, w, h] = [-y, x, h, w]; return [n, x, y, w, h, hole]; }; /* quarter turns, to the right */
+const marks = p => { /* what has to be known to solder it: [x, y, x1, y1] a line, [x, y] a dot. A bar is at K, a + at plus, a dot at pin 1 */
+  const [[, x, y, w, h, hole]] = p.pads, [a, b] = p.body.map(v => v / 2), s = Math.sign(x) || 1, l = p.tab ? [[-a, 1.3 - b, a, 1.3 - b]] : [];
+  if (p.names?.[0] === "K") { const u = !hole ? Math.abs(x) - w / 2 - .15 : Math.abs(x) > a ? .72 * a : Math.abs(x) + w / 2 + .25, v = p.round ? Math.sqrt(a * a - u * u) : b; return [[s * u, -v, s * u, v]]; }
+  if (p.names?.[0] === "+") { const u = s * (Math.abs(x) + w / 2 + .55); return [[u - .35, 0, u + .35, 0], [u, -.35, u, .35]]; }
+  if (p.chip) return [[x - s * (w / 2 + .5), y]]; if (/^(R|C|L|D|Y|X|SW|S|F)\d/i.test(p.id) || p.pads.length < 2 || /^(SOT|XTAL|BUTTON)/.test(p.kind)) return l;
+  if (p.edge) return [[x, y + h / 2 + .4]]; const d = w === h ? (w / 2 + .4) / 1.2 : w / 2 + .4; return [...l, [s * Math.min(a - .3, Math.abs(x) + d), (Math.sign(y) || 1) * Math.min(b - .3, Math.abs(y) + d)]];
+};
+for (const p of parts) { const b = [...p.body], m = marks(p), turned = (l, r) => { const o = []; for (let i = 0; i < l.length; i += 2) { let [x, y] = [l[i], l[i + 1]]; for (let j = 0; j < r; j++) [x, y] = [-y, x]; o.push(x, y); } return o; }, edge = p.edge ?? [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [x * b[0] / 2, y * b[1] / 2]); p.turns = [0, 1, 2, 3].map(r => { const pads = p.pads.map(q => spin(q, r)), body = r % 2 ? [b[1], b[0]] : b; return { pads, body, marks: m.map(l => turned(l, r)), edge: edge.map(l => turned(l, r)), half: [0, 1].map(i => Math.max(body[i] / 2, ...pads.map(q => Math.abs(q[1 + i]) + q[3 + i] / 2))) }; }); }
+
+/* ---- Placing: shake the parts and let them settle, short ways and no two on one spot ---- */
+let seed = 7; const chance = () => { seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 1831565813 | 0; let t = Math.imul(seed ^ seed >>> 13, 3266489917); return ((t ^ t >>> 16) >>> 0) / 4294967296; };
+const cost = () => {
+  let c = 0, X0 = 1e9, X1 = -1e9, Y0 = 1e9, Y1 = -1e9;
+  for (const p of parts) { const [a, b] = p.turns[p.r].half; X0 = Math.min(X0, p.x - a); X1 = Math.max(X1, p.x + a); Y0 = Math.min(Y0, p.y - b); Y1 = Math.max(Y1, p.y + b); }
+  for (const n of nets) { if (n.pins.length < 2) continue; let a = 1e9, b = -1e9, d = 1e9, e = -1e9; for (const [i, j] of n.pins) { const p = parts[i], q = p.turns[p.r].pads[j], x = p.x + q[1], y = p.y + q[2]; a = Math.min(a, x); b = Math.max(b, x); d = Math.min(d, y); e = Math.max(e, y); } c += (b - a + e - d) * (n.ground ? .4 : 1); }
+  for (let i = 0; i < parts.length; i++) for (let j = 0; j < i; j++) { const p = parts[i], q = parts[j], [a, b] = p.turns[p.r].half, [d, e] = q.turns[q.r].half, u = a + d + 1.4 - Math.abs(p.x - q.x), v = b + e + 1.4 - Math.abs(p.y - q.y); if (u > 0 && v > 0) c += 25 + 14 * Math.min(u, v); }
+  for (const p of parts) if (/^(J|P)\d/.test(p.id)) { const [a, b] = p.turns[p.r].half; c += 5 * Math.min(p.x - a - X0, X1 - p.x - a, p.y - b - Y0, Y1 - p.y - b); } /* plugs belong at the edge */
+  return c + .7 * (X1 - X0 + Y1 - Y0) + .016 * (X1 - X0) * (Y1 - Y0);
+};
+const settle = () => {
+  const snap = v => Math.round(v / UNIT) * UNIT, area = parts.reduce((s, p) => s + 4 * (p.turns[0].half[0] + 1) * (p.turns[0].half[1] + 1), 0), side = Math.sqrt(area) * .8; let best = Infinity, kept;
+  for (let round = 0; round < 3; round++) {
+    for (const p of parts) { p.x = snap((chance() - .5) * side); p.y = snap((chance() - .5) * side); p.r = Math.floor(chance() * 4); }
+    let c = cost(); const steps = Math.min(26000, 2600 * parts.length);
+    for (let s = 0; s < steps; s++) {
+      const t = 30 * .0012 ** (s / steps), i = Math.floor(chance() * parts.length), p = parts[i], q = parts[Math.floor(chance() * parts.length)], was = [p.x, p.y, p.r, q.x, q.y], what = chance(), far = 1 + side * .5 * (1 - s / steps);
+      if (what < .16) p.r = (p.r + 1 + Math.floor(chance() * 3)) % 4; else if (what < .3) [p.x, p.y, q.x, q.y] = [q.x, q.y, p.x, p.y]; else { p.x = snap(p.x + (chance() - .5) * 2 * far); p.y = snap(p.y + (chance() - .5) * 2 * far); }
+      const d = cost(); if (d <= c || chance() < Math.exp((c - d) / t)) c = d; else { [q.x, q.y] = [was[3], was[4]]; [p.x, p.y, p.r] = was; }
+    }
+    if (c < best) { best = c; kept = parts.map(p => [p.x, p.y, p.r]); }
+  }
+  parts.forEach((p, i) => { [p.x, p.y, p.r] = kept[i]; });
+};
+settle();
+
+/* ---- Joining: each connection looks for the cheapest way through the copper that is there, on a fine grid, on both
+ * sides. When one finds none, all begin again with that one first. ---- */
+const two = () => sides.name !== "top only", plane = () => sides.name.includes("ground"); let box, job, best, pads;
+const outline = () => { const a = [1e9, 1e9, -1e9, -1e9]; for (const p of parts) { const [u, v] = p.turns[p.r].half; a[0] = Math.min(a[0], p.x - u); a[1] = Math.min(a[1], p.y - v); a[2] = Math.max(a[2], p.x + u); a[3] = Math.max(a[3], p.y + v); } const q = v => Math.round(v * 2) / 2; return { x: q(a[0] - EDGE), y: q(a[1] - EDGE), w: q(a[2] - a[0] + 2 * EDGE), h: q(a[3] - a[1] + 2 * EDGE) }; };
+const near = (x, y, s) => { /* how far a point is from a pad, a track or a via */
+  if (s.hw !== undefined) return Math.hypot(Math.max(0, Math.abs(x - s.x) - s.hw), Math.max(0, Math.abs(y - s.y) - s.hh));
+  const u = s.x1 - s.x, v = s.y1 - s.y, l = u * u + v * v, t = l ? Math.max(0, Math.min(1, ((x - s.x) * u + (y - s.y) * v) / l)) : 0; return Math.max(0, Math.hypot(x - s.x - t * u, y - s.y - t * v) - s.r);
+};
+const begin = first => {
+  const nx = Math.round(box.w / STEP) + 1, ny = Math.round(box.h / STEP) + 1, S = nx * ny, j = { nx, ny, S, maps: [new Int16Array(2 * S), new Int16Array(2 * S), new Int16Array(S)], copper: [], done: 0, lost: [], i: 0, first };
+  j.half = [thin.value / 2, Math.max(thin.value, thick.value) / 2, VIA];
+  for (let m = 0; m < 2; m++) { const e = Math.ceil((j.half[m] + .3) / STEP); for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) if (x < e || y < e || x >= nx - e || y >= ny - e) { j.maps[m][y * nx + x] = j.maps[m][S + y * nx + x] = -1; j.maps[2][y * nx + x] = -1; } }
+  for (const p of pads) lay(j, p);
+  j.isles = nets.map((n, k) => pads.filter(p => p.net === k + 1).map(p => { const i = Math.round((p.y - box.y) / STEP) * nx + Math.round((p.x - box.x) / STEP); return { pads: [p], nodes: p.layer < 0 ? two() ? [i, S + i] : [i] : [i] }; }));
+  j.tasks = nets.flatMap((n, k) => {
+    const l = pads.filter(p => p.net === k + 1); if (n.ground && plane()) return l.filter(p => p.layer === 0).map(a => ({ net: k + 1, a, down: true, far: 1 }));
+    const on = l.slice(0, 1), out = []; while (on.length && on.length < l.length) { let b = [Infinity]; for (const a of on) for (const c of l) if (!on.includes(c)) { const d = Math.hypot(a.x - c.x, a.y - c.y); if (d < b[0]) b = [d, a, c]; } on.push(b[2]); out.push({ net: k + 1, a: b[1], b: b[2], far: b[0] }); } return out; });
+  j.tasks.sort((a, b) => a.far - b.far); if (first) { const name = t => `${t.net} ${t.a.key} ${t.b?.key}`, at = t => { const i = first.indexOf(name(t)); return i < 0 ? 1e6 : i; }; j.tasks = j.tasks.map((t, i) => [at(t), i, t]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(t => t[2]); }
+  return j;
+};
+const lay = (j, s) => { /* copper, and round it the strip where nothing foreign may run */
+  j.copper.push(s); const edge = s.hw !== undefined ? 0 : s.r, X0 = Math.min(s.x - (s.hw ?? 0), s.x1 ?? s.x), X1 = Math.max(s.x + (s.hw ?? 0), s.x1 ?? s.x), Y0 = Math.min(s.y - (s.hh ?? 0), s.y1 ?? s.y), Y1 = Math.max(s.y + (s.hh ?? 0), s.y1 ?? s.y);
+  for (let m = 0; m < 3; m++) { const R = gap.value + j.half[m] + .03, a = v => Math.round(v / STEP), x0 = Math.max(0, a(X0 - edge - R - box.x) - 1), x1 = Math.min(j.nx - 1, a(X1 + edge + R - box.x) + 1), y0 = Math.max(0, a(Y0 - edge - R - box.y) - 1), y1 = Math.min(j.ny - 1, a(Y1 + edge + R - box.y) + 1);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (near(box.x + x * STEP, box.y + y * STEP, s) < R) for (const l of m === 2 ? [0] : s.layer < 0 ? [0, 1] : [s.layer]) { const i = l * j.S + y * j.nx + x, was = j.maps[m][i]; j.maps[m][i] = was === 0 || was === s.net ? s.net || -1 : -1; } }
+};
+const WAYS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]], BEND = [0, 3, 14, 50, 50]; let store;
+const search = (j, t) => {
+  const { nx, S, maps: [fine, wide, holes] } = j, n = t.net, power = nets[n - 1].power, isle = p => j.isles[n - 1].find(i => i.pads.includes(p)), A = isle(t.a), B = t.b && isle(t.b); if (A === B) return true;
+  if (store?.S !== S) store = { S, cost: new Int32Array(2 * S), from: new Int32Array(2 * S), dir: new Int8Array(2 * S), seen: new Int32Array(2 * S), goal: new Int32Array(2 * S), turn: 0 }; const { cost, from, dir, seen, goal } = store, turn = ++store.turn;
+  let X0 = 1e9, X1 = -1, Y0 = 1e9, Y1 = -1; if (B) for (const i of B.nodes) { goal[i] = turn; const k = i % S, x = k % nx, y = (k - x) / nx; X0 = Math.min(X0, x); X1 = Math.max(X1, x); Y0 = Math.min(Y0, y); Y1 = Math.max(Y1, y); }
+  const left = (x, y) => { if (!B) return 0; const a = Math.max(0, X0 - x, x - X1), b = Math.max(0, Y0 - y, y - Y1); return 10 * Math.max(a, b) + 4 * Math.min(a, b); }, K = [], V = [];
+  const push = (k, v) => { let i = K.length; K.push(k); V.push(v); while (i) { const p = i - 1 >> 1; if (K[p] <= k) break; K[i] = K[p]; V[i] = V[p]; i = p; } K[i] = k; V[i] = v; }, pop = () => { const v = V[0], k = K.pop(), u = V.pop(), l = K.length; if (l) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= l) break; if (c + 1 < l && K[c + 1] < K[c]) c++; if (K[c] >= k) break; K[i] = K[c]; V[i] = V[c]; i = c; } K[i] = k; V[i] = u; } return v; };
+  for (const i of A.nodes) { seen[i] = turn; cost[i] = 0; from[i] = -1; dir[i] = -1; const k = i % S, x = k % nx; push(left(x, (k - x) / nx), i); }
+  const ok = (m, i) => m[i] === 0 || m[i] === n; let end = -1, closed = new Uint8Array(2 * S);
+  while (K.length) {
+    const i = pop(); if (closed[i]) continue; closed[i] = 1; const l = i >= S ? 1 : 0, k = i - l * S, x = k % nx, y = (k - x) / nx, c = cost[i];
+    if (B ? goal[i] === turn : ok(holes, k)) { end = i; break; }
+    for (let d = 0; d < 8; d++) { const u = x + WAYS[d][0], v = y + WAYS[d][1]; if (u < 0 || v < 0 || u >= nx || v >= j.ny) continue; const to = l * S + v * nx + u; if (closed[to]) continue; const broad = power && ok(wide, to) && ok(wide, i); if (!broad && !ok(fine, to)) continue;
+      const b = dir[i] < 0 ? 0 : BEND[Math.min(Math.abs(d - dir[i]), 8 - Math.abs(d - dir[i]))], e = c + (d % 2 ? 14 : 10) * (power && !broad ? 3 : 1) * (l && plane() ? 3 : 1) + b; if (seen[to] === turn && cost[to] <= e) continue; seen[to] = turn; cost[to] = e; from[to] = i; dir[to] = d; push(e + left(u, v), to); }
+    if (two() && B && ok(holes, k)) { const to = (1 - l) * S + k, e = c + 260; if (!closed[to] && ok(fine, to) && !(seen[to] === turn && cost[to] <= e)) { seen[to] = turn; cost[to] = e; from[to] = i; dir[to] = -1; push(e + left(x, y), to); } }
+  }
+  if (end < 0) return false;
+  const way = []; for (let i = end; i >= 0; i = from[i]) way.unshift(i); const P = i => { const k = i % S, q = k % nx; return [box.x + q * STEP, box.y + (k - q) / nx * STEP]; }, isle_ = A; /* now the way becomes copper: one piece for each straight run */
+  const hole = i => { const [x, y] = P(i); lay(j, { net: n, layer: -1, x, y, x1: x, y1: y, r: VIA, via: true }); };
+  for (let s = 0; s < way.length - 1;) { if (way[s] % S === way[s + 1] % S) { hole(way[s]); s++; continue; } const step = way[s + 1] - way[s], broad = q => power && ok(wide, way[q]) && ok(wide, way[q + 1]), b = broad(s); let e = s + 1; while (e < way.length - 1 && way[e + 1] - way[e] === step && broad(e) === b) e++; const [x, y] = P(way[s]), [x1, y1] = P(way[e]); (j.fresh ??= []).push({ net: n, layer: way[s] >= S ? 1 : 0, x, y, x1, y1, r: j.half[b ? 1 : 0] }); s = e; }
+  for (const s of j.fresh ?? []) lay(j, s); j.fresh = null; if (!B) hole(end);
+  isle_.nodes.push(...way); if (B) { isle_.nodes.push(...B.nodes); isle_.pads.push(...B.pads); j.isles[n - 1].splice(j.isles[n - 1].indexOf(B), 1); }
+  return true;
+};
+const better = (a, b) => !b || a.lost.length < b.lost.length || (a.lost.length === b.lost.length && a.long < b.long);
+const work = ms => { /* a little of it each time the picture is drawn */
+  const stop = performance.now() + ms; while (job && performance.now() < stop) {
+    if (job.i < job.tasks.length) { const t = job.tasks[job.i++]; if (search(job, t)) job.done++; else job.lost.push(t); continue; }
+    job.long = job.copper.reduce((s, c) => s + (c.hw === undefined ? Math.hypot(c.x1 - c.x, c.y1 - c.y) : 0), 0); job.tries = (job.tries_ ?? 0) + 1; if (better(job, best)) best = job;
+    if (!job.lost.length || job.tries > 11) { job = null; check(best); break; }
+    const name = t => `${t.net} ${t.a.key} ${t.b?.key}`, first = [...job.lost.map(name), ...(job.first ?? []).filter(s => !job.lost.some(t => name(t) === s))], n = begin(first); n.tries_ = job.tries; job = n;
+  }
+};
+const check = j => { /* every two pieces of copper that do not belong together, measured exactly */
+  const pts = s => s.hw !== undefined ? [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [s.x + a * s.hw, s.y + b * s.hh]) : [[s.x, s.y], [s.x1, s.y1]], cross = (a, b) => { if (a.hw !== undefined || b.hw !== undefined) return false; const o = (p, q, r, s, u, v) => Math.sign((r - p) * (v - q) - (s - q) * (u - p)); return o(a.x, a.y, a.x1, a.y1, b.x, b.y) * o(a.x, a.y, a.x1, a.y1, b.x1, b.y1) < 0 && o(b.x, b.y, b.x1, b.y1, a.x, a.y) * o(b.x, b.y, b.x1, b.y1, a.x1, a.y1) < 0; };
+  j.least = j.own = Infinity; /* own: the pins of one chip, which no rule can move apart */ const c = j.copper; for (let a = 0; a < c.length; a++) for (let b = 0; b < a; b++) { const p = c[a], q = c[b]; if (p.net === q.net && p.net || (p.layer >= 0 && q.layer >= 0 && p.layer !== q.layer)) continue; let d = cross(p, q) ? 0 : Infinity; for (const [x, y] of pts(p)) d = Math.min(d, near(x, y, q) - (p.hw === undefined ? p.r : 0)); for (const [x, y] of pts(q)) d = Math.min(d, near(x, y, p) - (q.hw === undefined ? q.r : 0)); if (p.pad && q.pad && p.part === q.part) j.own = Math.min(j.own, d); else j.least = Math.min(j.least, d); }
+  j.pieces = 1; if (plane()) { const g = nets.findIndex(n => n.ground) + 1, ends = c.filter(s => s.net === g && s.layer < 0).map(s => Math.round((s.y - box.y) / STEP) * j.nx + Math.round((s.x - box.x) / STEP)), m = j.maps[0], mark = new Int32Array(j.S); let n = 0; const free = i => m[j.S + i] === 0 || m[j.S + i] === g; /* the ground below: does it still hang together? */
+    for (const e of ends) { if (mark[e]) continue; n++; const todo = [e]; mark[e] = n; while (todo.length) { const i = todo.pop(), x = i % j.nx; for (const k of [x ? i - 1 : -1, x < j.nx - 1 ? i + 1 : -1, i - j.nx, i + j.nx]) if (k >= 0 && k < j.S && !mark[k] && free(k)) { mark[k] = n; todo.push(k); } } } j.pieces = Math.max(1, n); }
+};
+let key = "";
+const start = () => { box = outline(); pads = parts.flatMap((p, a) => p.turns[p.r].pads.map((q, i) => { const k = nets.findIndex(n => n.pins.some(([u, v]) => u === a && v === i)) + 1, c = { net: k, layer: q[5] ? -1 : 0, x: p.x + q[1], y: p.y + q[2], hole: q[5], part: a, key: `${a}.${i}`, no: q[0] }; return q[5] && q[3] === q[4] ? { ...c, x1: c.x, y1: c.y, r: q[3] / 2, pad: true } : { ...c, hw: q[3] / 2, hh: q[4] / 2, pad: true }; })); best = null; job = begin(); };
+fred.button("Place the parts anew", () => { seed = seed * 31 + 11 | 0; settle(); key = ""; });
+
+/* ---- The picture ---- */
+let k = 8, ox = 0, oy = 0, held = -1;
+const canvas = fred.drawing(440, (g, w, h) => {
+  const now = [parts.map(p => [p.x, p.y, p.r]).join(), sides.name, thin.value, thick.value, gap.value].join("|"); if (now !== key) { key = now; start(); } work(job?.i || best ? 14 : 30); const j = best && !job ? best : job ?? best;
+  const made = look.name === "finished", C = made ? { top: "rgb(46 138 84)", low: "rgb(22 84 50)", pad: "rgb(222 184 92)", silk: "rgb(240 240 232)", board: "rgb(28 104 62)", hole: "rgb(20 22 20)" } : { top: "red", low: "blue", pad: "orange", silk: "ink", board: "soft", hole: "paper" };
+  k = Math.min((w - 16) / box.w, (h - 30) / box.h, 15); ox = (w - k * box.w) / 2; oy = (h - 16 - k * box.h) / 2; const X = v => ox + k * (v - box.x), Y = v => oy + k * (v - box.y);
+  g.beginPath(); g.roundRect(ox, oy, k * box.w, k * box.h, 1.6 * k); g.fillStyle = C.board[0] === "r" ? C.board : `var(--${C.board})`; g.fill(); g.strokeStyle = "var(--mute)"; g.stroke();
+  const draw = (s, c, more = 0) => { if (s.hw !== undefined) g.area(c, [[X(s.x - s.hw - more), Y(s.y - s.hh - more)], [X(s.x + s.hw + more), Y(s.y - s.hh - more)], [X(s.x + s.hw + more), Y(s.y + s.hh + more)], [X(s.x - s.hw - more), Y(s.y + s.hh + more)]]); else if (s.x === s.x1 && s.y === s.y1) g.dot(X(s.x), Y(s.y), k * (s.r + more), c); else { g.lineWidth = 2 * k * (s.r + more); g.path(c, [X(s.x), Y(s.y)], [X(s.x1), Y(s.y1)]); g.lineWidth = 2; } };
+  const copper = j.copper, ground = nets.findIndex(n => n.ground) + 1;
+  if (plane() && ground) { /* the sheet of ground, cut out round everything that is not ground */
+    const inset = .4 * k, fill = c => { g.beginPath(); g.roundRect(ox + inset, oy + inset, k * box.w - 2 * inset, k * box.h - 2 * inset, 1.2 * k); g.fillStyle = c[0] === "r" && c[1] === "g" ? c : `var(--${c})`; g.fill(); }; g.globalAlpha = made ? .5 : .28; fill(C.low); g.globalAlpha = 1; for (const s of copper) if (s.net !== ground && s.layer) draw(s, C.board, gap.value); }
+  g.globalAlpha = made ? 1 : .8; for (const s of copper) if (s.layer === 1) draw(s, C.low); for (const s of copper) if (s.layer === 0 && !s.pad) draw(s, C.top); g.globalAlpha = 1;
+  parts.forEach((p, i) => { const t = p.turns[p.r], [a, b] = t.body; g.lineWidth = 1.4; if (p.legs) g.path(C.silk, [X(p.x + t.pads[0][1]), Y(p.y + t.pads[0][2])], [X(p.x + t.pads[1][1]), Y(p.y + t.pads[1][2])]); if (p.round) { g.globalAlpha = .12; g.dot(X(p.x), Y(p.y), k * a / 2, C.silk); g.globalAlpha = 1; g.ring(X(p.x), Y(p.y), k * a / 2, C.silk); } else { const q = t.edge.map(([x, y]) => [X(p.x + x), Y(p.y + y)]); g.area(C.silk, q, i === held ? .25 : .09); g.path(C.silk, [...q, q[0]]); } });
+  for (const s of copper) if (s.pad) draw(s, s.layer === 0 && !made ? C.top : C.pad); else if (s.via) draw(s, made ? C.pad : "green"); for (const s of copper) if (s.hole || s.via) g.dot(X(s.x), Y(s.y), k * (s.hole ? s.hole / 2 : DRILL), C.hole);
+  const size = Math.max(10, Math.min(13, k * 1.5)), side = (p, wide, tall) => { const b = p.turns[p.r].half[1], hit = s => parts.filter(q => q !== p && Math.abs(q.x - p.x) < q.turns[q.r].half[0] + wide / 2 && Math.abs(q.y - p.y - s * (b + tall / 2)) < q.turns[q.r].half[1] + tall / 2).length; return hit(1) < hit(-1); }; /* the name goes below if something is in its way above */
+  parts.forEach(p => { const t = p.turns[p.r], [, b] = t.half; for (const [x, y, x1, y1] of t.marks) if (x1 === undefined) g.dot(X(p.x + x), Y(p.y + y), 2.2, C.silk); else g.path(C.silk, [X(p.x + x), Y(p.y + y)], [X(p.x + x1), Y(p.y + y1)]); g.font = `600 ${size}px system-ui, sans-serif`; const wide = k * t.body[0] - (p.chip && p.pads[0][5] === 0 ? 4 : 2) > g.measureText(p.id).width && p.chip && k * t.body[1] > 16; if (wide) { g.words(p.id, X(p.x), Y(p.y) + (p.value && k * t.body[1] > 34 ? -1 : 5), C.silk, "center", false); if (p.value && k * t.body[1] > 34 && g.measureText(p.value).width < k * t.body[0]) { g.font = `${size - 1}px system-ui, sans-serif`; g.words(p.value, X(p.x), Y(p.y) + 14, C.silk, "center"); } } else if (side(p, g.measureText(p.id).width / k, (size + 3) / k)) g.words(p.id, X(p.x), Y(p.y + b) + size + 2, C.silk, "center"); else g.words(p.id, X(p.x), Y(p.y - b) - 4, C.silk, "center"); });
+  g.lineWidth = 1.2; g.setLineDash([5, 4]); const open = job ? job.tasks.slice(job.i).concat(job.lost) : best.lost; for (const t of open) if (t.b) g.path("green", [X(t.a.x), Y(t.a.y)], [X(t.b.x), Y(t.b.y)]); else g.ring(X(t.a.x), Y(t.a.y), 11, "green"); g.setLineDash([]); g.lineWidth = 2; g.font = "14px system-ui, sans-serif";
+  g.words(job ? "looking for the way …" : w > 480 ? "drag a part, tap it to turn it  ·  dot: pin 1, bar: K" : "drag a part, tap it to turn it", w / 2, h - 3, "mute", "center"); if (job) fred.again();
+});
+fred.grab(canvas, () => parts.map(p => { const [a, b] = p.turns[p.r].half; return [ox + k * (p.x - box.x), oy + k * (p.y - box.y), k * a, k * b]; }), (i, x, y) => { const p = parts[i], s = v => Math.round(v / UNIT) * UNIT; held = i; p.x = s(box.x + (x - ox) / k); p.y = s(box.y + (y - oy) / k); }, i => { parts[i].r = (parts[i].r + 1) % 4; });
+
+const all = () => best ?? job, count = f => all().copper.filter(f);
+fred.number("Joined", "", () => { const j = all(), n = j.tasks.length; return job ? `${job.done} of ${n}` : j.lost.length ? `${n - j.lost.length} of ${n}, no room for the rest` : `all ${n}`; });
+fred.number("Board", "", () => `${fred.show(box.w)} × ${fred.show(box.h)} mm`);
+fred.number("Track in all", "mm", () => count(s => !s.pad && !s.via).reduce((s, c) => s + Math.hypot(c.x1 - c.x, c.y1 - c.y), 0));
+fred.number("Vias", "", () => count(s => s.via).length);
+fred.number("Smallest gap", "", () => job || !(best.least < Infinity) ? "–" : `${fred.show(best.least, "mm")}${best.least < Math.min(gap.value, best.own) - .005 ? ": too little" : ""}`);
+if (sides.name.includes("ground")) fred.number("Ground sheet", "", () => job ? "–" : best.pieces > 1 ? `cut into ${best.pieces} pieces` : "in one piece");
+const netOf = (i, no) => nets.find(n => n.pins.some(([a, b]) => a === i && parts[i].pads[b][0] === no))?.name;
+const listed = parts.map((p, i) => { const l = [...new Set(p.pads.map(q => q[0]))]; if (p.names?.[0] === "K") l.reverse(); return `${p.id} ${p.value || p.kind}${l.length === 2 ? `, ${l.map(no => netOf(i, no) ?? "nothing").join(" to ")}` : !p.names && l.length < 9 ? `: ${l.map(no => `${no} ${netOf(i, no) ?? "open"}`).join(", ")}` : ""}`; }).join(" · ");
+const called = s => s.split(/[.\-]/)[0].toUpperCase();
+for (const id of new Set(wrong.map(called))) { const all = [...new Set(wrong.filter(s => called(s) === id))], p = parts.find(p => p.id.toUpperCase() === id), s = all.join(", "); fred.amiss(!p ? `${s}: there is no ${id} among the parts` : p.names ? `there is no ${s}: the pins of ${p.id}, ${p.value || p.kind}, are ${p.names.map((n, i) => `${i + 1} ${n}`).join(", ")}` : all.every(s => /\d$/.test(s)) ? `there is no ${s}: ${p.id} is a ${p.kind} with ${new Set(p.pads.map(q => q[0])).size} pins` : `${s}: the pins of ${p.id}, ${p.value || p.kind}, are not known here by name. Give them by number, or take one that is known here, such as PN2222 in TO92, MMBT3904 in SOT23 or IRLZ44 in TO220`); }
+for (const s of [...new Set(odd)].slice(0, 6)) fred.amiss(s);
+if (wrong.length + odd.length) fred.amiss(`as it is now: ${listed}`);
+if (wrong.length) fred.number("Not on the board", "", () => wrong.join(", "));
+fred.number("Circuit check", "", () => odd.length ? [...new Set(odd)].slice(0, 5).join("; ") : "nothing wrong found");
+if (circuit.value[2]) fred.number("How it works", "", () => circuit.value[2]);
+fred.number("Parts", "", () => listed);
+parts.forEach((p, i) => { if (!p.names && /^(Q|T|U|IC)\d/i.test(p.id) && p.pads.length > 2) fred.number(`Pins of ${p.id}${p.value ? ", " + p.value.split(" ")[0] : ""}`, "", () => "not known here: compare them with its data sheet"); if (!p.names || p.names.length < 3) return; const to = no => netOf(i, no) ?? "open", l = p.names.map((n, k) => [k + 1, n, to(k + 1)]), open = l.filter(a => a[2] === "open").map(a => `${a[0]} ${a[1]}`).join(", "); /* what each pin is, and what it goes to */
+  fred.number(`Pins of ${p.id}, ${p.kind === "RELAY" ? "relay " : ""}${p.value.split(" ")[0]}`, "", () => l.length > 16 ? open ? "open: " + open : "all joined" : l.map(([no, n, t]) => `${no} ${n}${t === n ? "" : ` → ${t}`}`).join(", ")); });
+
+/* ---- For KiCad: the same board, as its own file (from version 6 on) ---- */
+fred.file("Save for KiCad", () => `${circuit.name === "yours" ? "board" : circuit.name.replace(/[^\w.]+/g, "-")}.kicad_pcb`, () => {
+  const j = all(), q = s => JSON.stringify(String(s)), n = v => +(+v).toFixed(4), at = (x, y) => `${n(x - box.x + 50)} ${n(y - box.y + 50)}`, LAYER = ['"F.Cu"', '"B.Cu"'], font = "(effects (font (size 1 1) (thickness 0.15)))", o = [];
+  o.push(`(kicad_pcb (version 20211014) (generator fred)`, `  (general (thickness 1.6))`, `  (paper "A4")`, `  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (34 "B.Paste" user) (35 "F.Paste" user) (36 "B.SilkS" user) (37 "F.SilkS" user) (38 "B.Mask" user) (39 "F.Mask" user) (44 "Edge.Cuts" user) (46 "B.CrtYd" user) (47 "F.CrtYd" user) (48 "B.Fab" user) (49 "F.Fab" user))`, `  (setup (pad_to_mask_clearance 0))`, `  (net 0 "")`, ...nets.map((x, i) => `  (net ${i + 1} ${q(x.name)})`));
+  parts.forEach((p, a) => { const t = p.turns[p.r], [u, v] = t.body; o.push(`  (footprint ${q("fred:" + p.kind)} (layer "F.Cu") (at ${at(p.x, p.y)})`, `    (fp_text reference ${q(p.id)} (at 0 ${n(-t.half[1] - 1)}) (layer "F.SilkS") ${font})`, `    (fp_text value ${q(p.value || p.kind)} (at 0 ${n(t.half[1] + 1)}) (layer "F.Fab") ${font})`);
+    if (p.round) o.push(`    (fp_circle (center 0 0) (end ${n(u / 2)} 0) (layer "F.Fab") (width 0.12) (fill none))`); else t.edge.forEach(([x, y], i) => { const [x1, y1] = t.edge[(i + 1) % t.edge.length]; o.push(`    (fp_line (start ${n(x)} ${n(y)}) (end ${n(x1)} ${n(y1)}) (layer "F.Fab") (width 0.12))`); });
+    for (const [x, y, x1, y1] of t.marks) o.push(x1 === undefined ? `    (fp_circle (center ${n(x)} ${n(y)}) (end ${n(x + .1)} ${n(y)}) (layer "F.SilkS") (width 0.2) (fill solid))` : `    (fp_line (start ${n(x)} ${n(y)}) (end ${n(x1)} ${n(y1)}) (layer "F.SilkS") (width 0.15))`);
+    for (const s of pads.filter(s => s.part === a)) o.push(`    (pad "${s.no}" ${s.hole ? "thru_hole" : "smd"} ${s.hw === undefined ? "circle" : "rect"} (at ${n(s.x - p.x)} ${n(s.y - p.y)}) (size ${n(2 * (s.hw ?? s.r))} ${n(2 * (s.hh ?? s.r))}) ${s.hole ? `(drill ${s.hole}) (layers *.Cu *.Mask)` : `(layers "F.Cu" "F.Paste" "F.Mask")`}${s.net ? ` (net ${s.net} ${q(nets[s.net - 1].name)})` : ""})`); o.push("  )"); });
+  const E = [[0, 0], [box.w, 0], [box.w, box.h], [0, box.h]]; E.forEach(([x, y], i) => o.push(`  (gr_line (start ${at(box.x + x, box.y + y)}) (end ${at(box.x + E[(i + 1) % 4][0], box.y + E[(i + 1) % 4][1])}) (layer "Edge.Cuts") (width 0.1))`));
+  for (const s of j.copper) if (s.via) o.push(`  (via (at ${at(s.x, s.y)}) (size ${2 * VIA}) (drill ${2 * DRILL}) (layers "F.Cu" "B.Cu") (net ${s.net}))`); else if (!s.pad) o.push(`  (segment (start ${at(s.x, s.y)}) (end ${at(s.x1, s.y1)}) (width ${n(2 * s.r)}) (layer ${LAYER[s.layer]}) (net ${s.net}))`);
+  const g = nets.findIndex(x => x.ground); if (plane() && g >= 0) o.push(`  (zone (net ${g + 1}) (net_name ${q(nets[g].name)}) (layer "B.Cu") (hatch edge 0.5) (connect_pads (clearance ${gap.value})) (min_thickness 0.2) (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.4)) (polygon (pts ${E.map(([x, y]) => `(xy ${at(box.x + Math.min(box.w - .4, Math.max(.4, x)), box.y + Math.min(box.h - .4, Math.max(.4, y)))})`).join(" ")})))`);
+  return o.join("\n") + "\n)\n";
+});
+</script>

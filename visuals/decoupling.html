@@ -1,0 +1,27 @@
+<!--
+title: Decoupling capacitors
+group: Board design 6
+about: A chip takes its current in bursts, faster than the supply can follow. A capacitor beside it helps out, but every millimetre of track to it is a small coil, and above a certain frequency the coil wins. Close counts more than large.
+controls: Capacitor (1 nF to 100 µF, now 100 nF); How many of them (1 to 20, now 2); Way to the chip (0.5 mm to 30 mm, now 3 mm); Size (0402 / 0603 / 0805 / 1206, now 0603); The chip suddenly takes (0.05 A to 10 A, now 0.5 A); Its voltage may dip by (10 mV to 300 mV, now 100 mV)
+asked: decoupling, decoupling capacitor, bypass capacitor
+also: bypass capacitor decoupling esl esr impedance power integrity pdn 100nf placement inductance target impedance resonance supply
+-->
+<script>
+const C = fred.slider("Capacitor", 1e-9, 1e-4, 1e-7, "~F"), n = fred.slider("How many of them", 1, 20, 2, "", 1), d = fred.slider("Way to the chip", .5, 30, 3, "mm", .5), size = fred.choice("Size", ["0402", "0603", "0805", "1206"], "0603"), dI = fred.slider("The chip suddenly takes", .05, 10, .5, "A", .05), dV = fred.slider("Its voltage may dip by", 10, 300, 100, "mV", 5);
+const OWN = [["0402", .35], ["0603", .5], ["0805", .65], ["1206", 1]], own = () => OWN.find(([s]) => s === size.name)[1], L = () => (own() + .6 + .7 * d.value) * 1e-9, ESR = () => Math.min(.5, .02 * (1e-7 / C.value) ** .35), allowed = () => dV.value / 1000 / dI.value; /* the coil in it, in its pads and vias, and in the track there and back */
+const inv = ([a, b]) => { const s = a * a + b * b; return [a / s, -b / s]; }, add = (...z) => z.reduce((p, q) => [p[0] + q[0], p[1] + q[1]]), W = f => 2 * Math.PI * f;
+const cap = f => [ESR() / n.value, (W(f) * L() - 1 / (W(f) * C.value)) / n.value], bulk = f => [.015, W(f) * 4e-9 - 1 / (W(f) * 4.7e-5)], reg = f => [.005, W(f) * 6e-8], all = f => inv(add(inv(cap(f)), inv(bulk(f)), inv(reg(f)))), size_ = z => Math.hypot(...z); /* besides them: 47 µF further off, and a regulator that is slow */
+const best = () => 1 / (2 * Math.PI * Math.sqrt(L() * C.value)), upTo = () => { if (size_(all(1e3)) > allowed()) return 0; for (let f = 1e3; f < 1e9; f *= 1.02) if (size_(all(f)) > allowed()) return f; return 1e9; };
+fred.drawing(210, (g, w, h, seconds) => {
+  const k = Math.min(9, (w - 330) / 30), y = h / 2 - 6, x1 = 150, x0 = x1 + 34 + d.value * k, D = 30, pin = (x, s) => g.area("mute", [[x - 9, y + s * 26 - 5], [x + 9, y + s * 26 - 5], [x + 9, y + s * 26 + 5], [x - 9, y + s * 26 + 5]]);
+  g.area("soft", [[34, 20], [x1 - 8, 20], [x1 - 8, h - 32], [34, h - 32]]); g.path("ink", [34, 20], [x1 - 8, 20], [x1 - 8, h - 32], [34, h - 32], [34, 20]); g.words("chip", 88, y + 5, "ink", "center"); pin(x1, -1); pin(x1, 1);
+  const loop = [[x1, y - 26], [x0, y - 26], [x0, y + 26], [x1, y + 26]]; g.area("red", [...loop, [x1 - 30, y + 26], [x1 - 30, y - 26]], .18); g.lineWidth = 5; g.path("orange", [x1 + 8, y - 26], [x0, y - 26]); g.path("orange", [x1 + 8, y + 26], [x0, y + 26]); g.lineWidth = 2;
+  for (let i = 0; i < Math.min(4, n.value); i++) { const x = x0 + i * 30; if (i) { g.lineWidth = 5; g.path("orange", [x - 30, y - 26], [x, y - 26]); g.path("orange", [x - 30, y + 26], [x, y + 26]); g.lineWidth = 2; } const b = 8 + own() * 5; g.area("rgb(196 160 110)", [[x - b, y - 24], [x + b, y - 24], [x + b, y + 24], [x - b, y + 24]]); for (const s of [-1, 1]) g.area("mute", [[x - b, y + s * 24 - (s > 0 ? 10 : 0)], [x + b, y + s * 24 - (s > 0 ? 10 : 0)], [x + b, y + s * 24 + (s > 0 ? 0 : 10)], [x - b, y + s * 24 + (s > 0 ? 0 : 10)]]); } if (n.value > 4) g.words(`and ${n.value - 4} more`, x0 + 120, y + 5, "mute");
+  g.flow("ink", seconds * 60, [[x0, y + 20], [x0, y - 26], [x1 - 24, y - 26], [x1 - 24, y + 26], [x0, y + 26], [x0, y + 20]], 24); g.words("supply", x1, y - 42, "mute", "center", true); g.words("ground", x1, y + 48, "mute", "center", true); g.words(fred.show(d.value, "mm"), (x1 + x0) / 2, y + 5, "red", "center", true); g.words("The red loop is the coil. The smaller, the better.", 34, h - 6, "mute");
+});
+fred.graph({ x: "Frequency, ~Hz", y: "Impedance, ~Ω", from: 1e4, to: 1e9, log: "xy", curve: { "all together": f => size_(all(f)), "these capacitors": f => size_(cap(f)), "allowed": () => allowed() }, height: 260 });
+fred.number("Allowed at most", "~Ω", allowed);
+fred.number("They work best at", "~Hz", best);
+fred.number("Coil in the way of one", "~H", L);
+fred.number("The supply is steady", "", () => { const f = upTo(); return !f ? "at no frequency" : f >= 1e9 ? "at every frequency" : `up to ${fred.show(f, "~Hz")}`; });
+</script>
