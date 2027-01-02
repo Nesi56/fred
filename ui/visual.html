@@ -33,12 +33,21 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
 .fred { display: grid; gap: 14px; }
 .fred canvas { display: block; width: 100%; }
 .fred .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 28px; }
-.fred .sliders label { display: grid; grid-template-columns: 1fr auto; margin: 0; font-size: .94em; }
+.fred .sliders label { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; margin: 0; font-size: .94em; }
 .fred .sliders input { grid-column: 1 / -1; width: 100%; margin: 2px 0 0; }
 .fred :is(.buttons, .numbers) { display: flex; flex-wrap: wrap; gap: 8px 10px; }
 .fred .numbers { gap: 8px 34px; }
+.fred fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 0; border: 0; margin: 0; padding: 0; }
+.fred legend { float: left; padding: 0; margin-right: 10px; font-size: .94em; }
+.fred fieldset button { border-radius: 0; margin: 0 -1.5px 0 0; font-size: .94em; }
+.fred fieldset button:first-of-type { border-radius: 6px 0 0 6px; }
+.fred fieldset button:last-of-type { border-radius: 0 6px 6px 0; margin: 0; }
+.fred fieldset button:only-of-type { border-radius: 6px; }
+.fred button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
 .fred .numbers span { display: block; color: var(--mute); font-size: .87em; }
 .fred .numbers output { font-weight: 600; font-size: 1.13em; }
+.fred .numbers .long { flex-basis: 100%; }
+.fred .numbers .long output { font-weight: 400; font-size: 1em; }
 .fred > div:empty { display: none; }
 .fred [hidden] { display: none !important; }
 </style>
@@ -47,7 +56,8 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   const root = document.documentElement, mine = document.currentScript, asked = /[?&]look=(light|dark)/.exec(location.search);
   /* A page with very dark or very light colors of its own (the server looks for them) was
      written for white paper, as nearly all are. The chat turns it over when the theme is dark. */
-  root.dataset.look = document.querySelector("meta[name=fred]") ? "light" : asked ? asked[1] : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  const kind = document.querySelector("meta[name=fred]")?.content; /* fixed: as above. ready: one that comes with Fred */
+  root.dataset.look = kind === "fixed" ? "light" : asked ? asked[1] : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   /* Unless it brings its own paper, and that is dark. This runs before the page's own scripts draw. */
   new MutationObserver((_, seen) => {
     if (!document.body) return;
@@ -103,10 +113,16 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   const el = (tag, name, text) => { const e = document.createElement(tag); if (name) e.className = name; if (text) e.textContent = text; return e; };
   const own = (e, what) => Object.defineProperties(e, Object.fromEntries(Object.entries(what).map(([k, v]) => [k, { configurable: true, ...v }])));
   const now = v => typeof v === "function" ? v() : v;
+  const TENS = [[1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"], [1e-12, "p"]];
+  const power = v => { const [m, e] = v.toExponential(2).split("e"); return `${+m === 1 ? "" : +m === -1 ? "-" : `${+m} × `}10${[...String(+e)].map(c => "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"["-0123456789".indexOf(c)]).join("")}`; }; /* 4.5 × 10¹² */
   const show = (v, unit, figures = 3) => {
+    if (typeof v === "number" && unit?.[0] === "~") { /* "~F": with the prefix engineers write, 100 nF */
+      const [k, p] = !v ? [1, ""] : TENS.find(([k]) => Math.abs(v) >= k * .9995) ?? TENS[7];
+      return Number.isFinite(v) ? show(+(v / k).toPrecision(12), "", figures) + (unit[1] ? " " : "") + p + unit.slice(1) : "–";
+    }
     const put = s => unit ? s + (/^[°%]$/.test(unit) ? "" : " ") + unit : s;
     if (typeof v !== "number") return v?.trim?.() && Number.isFinite(+v) ? put(v) : String(v ?? ""); /* he may have rounded it himself */
-    const size = Math.abs(v), s = !Number.isFinite(v) ? "–" : size && (size < 1e-4 || size >= 1e9) ? v.toExponential(2)
+    const size = Math.abs(v), s = !Number.isFinite(v) ? "–" : size && (size < 1e-4 || size >= 1e9) ? power(v)
       : v.toLocaleString("en", size >= 100 && figures < 4 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: figures });
     return put(s);
   };
@@ -116,7 +132,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   };
   const ticks = (a, b, n) => { const s = round((b - a) / n, [1, 2, 5, 10], true), l = []; for (let i = Math.ceil(a / s - 1e-6); i * s <= b + s * 1e-6; i++) l.push(+(i * s).toPrecision(12)); return l; };
 
-  let zone, due, clock = 0, last = 0, turn = 0, pause, drawn = [], worked = [];
+  let zone, due, clock = 0, last = 0, turn = 0, pause, drags, drawn = [], worked = [];
   const lost = new Set(); /* results that are not a number */
 
   /* His script runs once. What it works out at the top from a slider, such as const I = b * h ** 3 / 12, would stay as it
@@ -130,7 +146,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     script ??= [...document.scripts].filter(e => e !== mine && !e.src && (!e.type || /javascript$/i.test(e.type))).map(e => e.text).join("\n;\n");
     if (!script || twice.test(script)) return;
     const was = [drawn, worked], e = el("script", "", `(() => {\n${script}\n})();`);
-    drawn = []; worked = []; used.clear(); stage = "script"; nth = 0; rerunning = true;
+    drawn = []; worked = []; flaws.length = 0; used.clear(); stage = "script"; nth = 0; rerunning = true;
     document.body.append(e); e.remove(); /* runs it there and then */
     if (!rerunning) { [drawn, worked] = was; return; } /* it broke off */
     rerunning = false;
@@ -157,6 +173,22 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     return e;
   };
 
+  /* What he set beforehand for one of the ready ones: "Mass=10; Around=Mars". Half the name is enough. */
+  const plain = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const wishes = document.querySelector("meta[name=start]")?.content ?? "", asked_for = [...(wishes.includes("=") ? wishes : wishes.replaceAll(":", "=")).matchAll(/([^=;,]+)=(.*?)(?=[;,][^=;,]*=|;|$)/gs)].map(([, k, v]) => [plain(k), v.trim(), k.trim()]), heard = new Set();
+  let results; /* what the page works out: "Output=3.3" is not for the slider called "Load on the output" */
+  const preset = (label, result) => {
+    results ??= new Set([...document.scripts].flatMap(e => e === mine ? [] : [...e.text.matchAll(/\bnumber\(\s*["'`]([^"'`]+)/g)].map(m => plain(m[1]))));
+    const l = plain(label), rest = asked_for.filter(([k]) => k && (result || !results.has(k))), a = asked_for.find(([k]) => k === l) ?? rest.find(([k]) => l.startsWith(k) || (!result && k.startsWith(l))) ?? (result ? undefined : rest.find(([k]) => l.includes(k)));
+    heard.add(a); return a?.[1]; };
+  const amount = (s, unit) => { /* "1,500", and where the unit goes with all sizes also "4.7k", "4.7 kΩ" or "100 nF" */
+    const [, v, more = ""] = /^\s*(-?[\d.,]+(?:e[-+]?\d+)?)\s*(.*)$/i.exec(s ?? "") ?? [], n = parseFloat(v?.replaceAll(",", "")), u = unit.slice(1), rest = more.trim().replace(/ohms?$/i, "Ω");
+    if (unit[0] !== "~" || rest === u) return n; /* "3 m" are metres */
+    const k = { K: "k", u: "µ", "μ": "µ" }[rest[0]] ?? rest[0]; /* two signs look like that µ */
+    return n * (TENS.find(([, p]) => p && p === k)?.[0] ?? 1); };
+
+  const given_ = label => preset(label); /* what he wrote for something that is no control, such as the parts of a board */
+
   const slider = (label, ...given) => { /* from, to, start, unit, step; he puts the unit elsewhere now and then */
     const text = v => typeof v === "string" && (!v || isNaN(v)), unit = given.find(text) ?? "";
     let [from, to, start, step] = given.filter((v, i) => !text(v) && (v != null || i !== 3)).map(v => +now(v)); /* the end may be another slider, or worked out from one */
@@ -169,12 +201,13 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     step = Math.max(step, range / 2000);
     if (from > 0 && to / from >= 1000) for (let ten = 10 ** Math.floor(Math.log10(from)); ten < to; ten *= 10) for (const k of E12) at.add(+(k * ten).toPrecision(12)); /* too wide for even steps */
     else for (let i = Math.ceil(from / step); i * step < to; i++) at.add(+(i * step).toPrecision(12));
-    const p = part("slider", label), was = p.get?.() ?? start;
-    Object.assign(p, { from, to, unit, marks: [...at].filter(v => v >= from && v <= to).sort((a, b) => a - b) });
+    const p = part("slider", label), wish = p.wish ??= amount(preset(label), unit), was = p.get?.() ?? (Number.isNaN(wish) ? start : wish);
+    p.named ??= !Number.isNaN(wish); at.add(wish); /* 20 kΩ is on no scale of twelve */
+    Object.assign(p, { from, to, unit, count: whole && !unit, marks: [...at].filter(v => v >= from && v <= to).sort((a, b) => a - b) });
     if (!p.box) {
       const out = el("output"), i = p.input = el("input"), raw = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
       const moved = () => { p.say(); stale ||= early.has(p); again(); };
-      p.get = () => p.marks[raw.get.call(i)];
+      p.get = () => p.over ?? p.marks[raw.get.call(i)];
       p.set = v => { raw.set.call(i, p.marks.reduce((b, m, k) => Math.abs(m - v) < Math.abs(p.marks[b] - v) ? k : b, 0)); p.say(); };
       p.say = () => { out.textContent = show(p.get(), p.unit, 12); i.setAttribute("aria-valuetext", out.textContent); };
       p.box = el("label"); p.box.htmlFor = i.id = `fred-${parts.size}`; /* or the label would be the output's */
@@ -190,17 +223,68 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     return p.input;
   };
   const button = (label, f, p = part("button", label)) => { const b = p.box ??= place("buttons", el("button", "", label)); b.onclick = () => { f?.(); again(); }; return b; };
-  const number = (label, unit, f) => {
+  const choice = (label, options, start) => { /* one of several; options are words, or words with what each stands for */
+    const p = part("choice", label), names = Array.isArray(options) ? options.map(String) : Object.keys(options), worth = n => Array.isArray(options) ? options[names.indexOf(n)] : options[n];
+    const said = preset(label) ?? "", wish = plain(said), close = s => String(s).toLowerCase().replace(/[−–]/g, "-").replace(/\s+/g, ""), nth_ = typeof start === "number" && !names.includes(String(start)) ? names[start] : String(start ?? names[0]);
+    p.v ??= (wish && (names.find(n => close(n) === close(said)) ?? names.find(n => plain(n) === wish) ?? names.find(n => plain(n).includes(wish)))) || nth_;
+    if (!names.includes(p.v)) p.v = names[0];
+    p.box ??= place("buttons", el("fieldset"));
+    if (p.names !== names.join("\n")) {
+      p.names = names.join("\n");
+      p.box.replaceChildren(el("legend", "", label), ...names.map(n => { const b = el("button", "", n); b.type = "button"; b.onclick = () => { p.v = n; p.mark(); stale ||= early.has(p); again(); }; return b; }));
+      p.mark = () => { for (const b of p.box.querySelectorAll("button")) b.setAttribute("aria-pressed", b.textContent === p.v); };
+      p.mark();
+    }
+    const got = f => () => { if (document.currentScript) early.add(p); return f(); };
+    return Object.defineProperties({ toString() { return String(this.value); } }, { value: { get: got(() => worth(p.v)) }, name: { get: got(() => p.v) } });
+  };
+  /* Things in a drawing that can be dragged. where: a function that gives their places, [[x, y], ...], or [x, y, half its width, half its height]
+   * for something large; moved(i, x, y) is told where one of them goes, tapped(i) that it was only touched. */
+  const grab = (c, where, moved, tapped) => {
+    const at = e => { const r = c.getBoundingClientRect(), k = Math.max(r.width, 480) / r.width; return [(e.clientX - r.left) * k, (e.clientY - r.top) * k]; };
+    const near = ([x, y], far) => where().reduce((best, [a, b, u = 0, v = 0], i) => { const d = Math.hypot(Math.max(0, Math.abs(a - x) - u), Math.max(0, Math.abs(b - y) - v)); return d < best[1] ? [i, d] : best; }, [-1, far])[0];
+    let held = -1, off = [0, 0], from;
+    c.style.touchAction = "none"; drags = true;
+    c.onpointerdown = e => { const p = at(e); held = near(p, e.pointerType === "touch" ? 44 : 30); from = p; if (held < 0) return; const [x, y] = where()[held]; off = [x - p[0], y - p[1]]; c.setPointerCapture(e.pointerId); c.style.cursor = "grabbing"; };
+    c.onpointermove = e => { const p = at(e); if (held < 0) { c.style.cursor = near(p, 30) < 0 ? "" : "grab"; return; } if (from && Math.hypot(p[0] - from[0], p[1] - from[1]) < 4) return; from = null; moved(held, p[0] + off[0], p[1] + off[1]); again(); };
+    c.onpointerup = () => { if (held >= 0 && from) { tapped?.(held); again(); } held = -1; c.style.cursor = ""; };
+    c.onpointercancel = () => { held = -1; c.style.cursor = ""; };
+    return c;
+  };
+  /* "Output=3.3", for a result that names the slider it hangs on: that one goes to where the result comes out so. It may
+   * name several. The first that can do it is taken, and one that was given a value of its own stays where it is. */
+  const missed = [], flaws = [], hangs = by => [by ?? []].flat().map(i => [...parts.values()].find(p => p.input === i)).filter(Boolean);
+  const reach = (label, unit, f, by) => {
+    const goal = amount(preset(label, true), unit), all = hangs(by), free = all.filter(s => !s.named);
+    if (Number.isNaN(goal) || !all.length) return;
+    for (const s of free.length ? free : all) { const v = where_(s, goal, f); if (v === undefined) continue; s.wish = v; s.marks = [...new Set([...s.marks, v])].sort((a, b) => a - b); s.input.setAttribute("max", s.marks.length - 1); s.set(v); stale ||= early.has(s); again(); return; }
+    const other = free.length ? all.filter(s => s.named).map(s => [s, where_(s, goal, f)]).find(([, v]) => v !== undefined) : undefined;
+    missed.push(`${label} ${show(goal, unit)} with these values${other ? `, but it does with ${other[0].box.querySelector("span").textContent}=${show(other[1], other[0].unit, 12)}` : ""}`);
+  };
+  const where_ = (s, goal, f) => {
+    const N = 80, wide = s.from > 0 && s.to / s.from >= 1000, at = k => wide ? s.from * (s.to / s.from) ** k : s.from + (s.to - s.from) * k, off = (k, g) => { s.over = at(k); return now(f) - g; };
+    let found;
+    for (const g of goal ? [goal, -goal] : [0]) for (let i = 0, a = off(0, g); i < N && found === undefined; i++) { /* a gain of 10 may be one of -10 */
+      const b = off((i + 1) / N, g);
+      if (a * b <= 0) { let from = i / N, to = from + 1 / N; for (let n = 0; n < 40; n++) { const m = (from + to) / 2; if (a && off(m, g) * a > 0) from = m; else to = m; } found = at(to); }
+      a = b;
+    }
+    if (s.count && found !== undefined) found = Math.round(found);
+    else if (found !== undefined) for (let n = 2; n < 12; n++) { const v = s.over = +found.toPrecision(n); if (Math.abs(Math.abs(now(f)) - Math.abs(goal)) <= Math.abs(goal) * .002) { found = v; break; } } /* 1.94 kΩ will do */
+    s.over = undefined;
+    return found;
+  };
+  const number = (label, unit, f, by) => {
     unit ??= "";
     if (typeof unit !== "string" || (unit.trim() && !isNaN(unit) && f !== undefined)) [unit, f] = [f ?? "", unit]; /* a unit is never a number */
     const p = part("number", label);
-    p.unit = unit;
+    p.unit = unit; p.by = by;
     if (!p.box) {
       const out = p.out = el("output");
-      own(out, { value: { get: () => p.v, set: v => { p.v = v?.tagName ? v.value : v; out.textContent = show(p.v, p.unit); } }, set: { value: v => { out.value = v; } } });
+      own(out, { value: { get: () => p.v, set: v => { p.v = v?.tagName ? v.value : v; out.textContent = show(p.v, p.unit); p.box?.classList.toggle("long", out.textContent.length > 44); } }, set: { value: v => { out.value = v; } } });
       p.box = el("div"); p.box.append(el("span", "", label), out); place("numbers", p.box);
     }
-    if (f !== undefined) worked.push(() => { p.out.value = now(f); if (Number.isNaN(p.v)) lost.add(label); });
+    if (f !== undefined) worked.push(() => { if (by && !p.met) { p.met = true; reach(label, unit, f, by); } p.out.value = now(f); if (Number.isNaN(p.v)) lost.add(label); });
     return p.out;
   };
 
@@ -209,17 +293,55 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     const step = t => { clock += Math.min(Math.max(t - last, 0), 100) / 1000; last = t; turn = requestAnimationFrame(step); paint(); };
     if (on) turn = requestAnimationFrame(step);
   };
+  /* More than a canvas brings along: arrows, words and the signs of a circuit. The colors go by their short names here. */
+  const ink = c => /^(ink|mute|soft|line|paper|green|blue|red|orange|violet)$/.test(c) ? `var(--${c})` : c;
+  const WAYS = {
+    path(c, ...at) { if (at.length === 1) at = at[0]; this.strokeStyle = ink(c); this.beginPath(); let on = false; for (const [x, y] of at) { if (!Number.isFinite(x + y)) { on = false; continue; } on ? this.lineTo(x, y) : this.moveTo(x, y); on = true; } this.stroke(); },
+    area(c, at, clear = 1) { this.save(); this.globalAlpha *= clear; this.fillStyle = ink(c); this.beginPath(); at.forEach(([x, y], i) => i ? this.lineTo(x, y) : this.moveTo(x, y)); this.fill(); this.restore(); },
+    dot(x, y, r = 4, c = "ink") { this.fillStyle = ink(c); this.beginPath(); this.arc(x, y, r, 0, 7); this.fill(); },
+    ring(x, y, r, c = "ink") { this.strokeStyle = ink(c); this.beginPath(); this.arc(x, y, r, 0, 7); this.stroke(); },
+    words(s, x, y, c = "ink", side = "left", edge = false) { /* edge: a line of paper around them, over a busy drawing */
+      this.textAlign = side;
+      if (edge) { this.save(); this.strokeStyle = "var(--paper)"; this.lineWidth = 5; pen.strokeText.call(this, s, ...this.inside(s, x, y)); this.restore(); }
+      this.fillStyle = ink(c); this.fillText(s, x, y);
+    },
+    arrow(x1, y1, x2, y2, c = "ink", s = "") {
+      const d = Math.hypot(x2 - x1, y2 - y1), a = Math.atan2(y2 - y1, x2 - x1), n = Math.min(10, d * .6);
+      if (!(d > 1.5)) return;
+      this.path(c, [x1, y1], [x2 - n * .7 * Math.cos(a), y2 - n * .7 * Math.sin(a)]);
+      this.area(c, [[x2, y2], [x2 - n * Math.cos(a - .42), y2 - n * Math.sin(a - .42)], [x2 - n * Math.cos(a + .42), y2 - n * Math.sin(a + .42)]]);
+      if (s) this.words(s, x2 + 9 * Math.cos(a), y2 + 9 * Math.sin(a) + 5 + (Math.abs(Math.cos(a)) < .5 ? 5 * Math.sin(a) : 0), c, Math.cos(a) > .3 ? "left" : Math.cos(a) < -.3 ? "right" : "center");
+    },
+    flow(c, far, at, gap = 26) { /* charges on their way along a wire: far is how far they have come */
+      let left = ((far % gap) + gap) % gap;
+      for (let i = 1; i < at.length; i++) { const [a, b] = at[i - 1], [x, y] = at[i], d = Math.hypot(x - a, y - b); for (; left < d; left += gap) this.dot(a + (x - a) * left / d, b + (y - b) * left / d, 3.2, c); left -= d; }
+    },
+    part(kind, x1, y1, x2, y2, s = "", c = "ink") { /* a part in the middle of a wire, its name beside it */
+      const d = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / d, uy = (y2 - y1) / d, mx = (x1 + x2) / 2, my = (y1 + y2) / 2, at = (u, v) => [mx + ux * u - uy * v, my + uy * u + ux * v];
+      const size = { resistor: 24, coil: 24, capacitor: 5, battery: 5, diode: 11, led: 11, lamp: 13, source: 16, switch: 16, open: 16 }[kind] ?? 0, l = (...p) => this.path(c, p.map(([u, v]) => at(u, v)));
+      l([-d / 2, 0], [-size, 0]); l([size, 0], [d / 2, 0]);
+      if (kind === "resistor") l([-24, 0], ...[0, 1, 2, 3, 4, 5].map(i => [-20 + i * 8, i % 2 ? 8 : -8]), [24, 0]);
+      else if (kind === "coil") for (let i = 0; i < 4; i++) { this.strokeStyle = ink(c); this.beginPath(); const a = Math.atan2(uy, ux); this.arc(...at(-18 + i * 12, 0), 6, a + Math.PI, a); this.stroke(); }
+      else if (kind === "capacitor") { l([-5, -13], [-5, 13]); l([5, -13], [5, 13]); }
+      else if (kind === "battery") { l([-5, -15], [-5, 15]); this.save(); this.lineWidth *= 2; l([5, -7], [5, 7]); this.restore(); this.words("+", at(-15, 13)[0], at(-15, 13)[1] + 5, c, "center"); }
+      else if (kind === "diode" || kind === "led") { this.area(c, [at(-11, -10), at(-11, 10), at(11, 0)]); l([11, -11], [11, 11]); if (kind === "led") for (const e of [-5, 4]) { const [a, b] = at(e, -13), [f, g] = at(e + 8, -24); this.save(); this.lineWidth = 1.4; this.arrow(a, b, f, g, c); this.restore(); } }
+      else if (kind === "lamp" || kind === "source") { this.ring(mx, my, size, c); if (kind === "lamp") { l([-9, -9], [9, 9]); l([-9, 9], [9, -9]); } else this.path(c, Array.from({ length: 17 }, (_, i) => [mx - 9 + i * 18 / 16, my - 5.5 * Math.sin(i / 8 * Math.PI)])); }
+      else if (kind === "switch" || kind === "open") { l([-16, 0], kind === "open" ? [13, -14] : [16, 0]); this.dot(...at(-16, 0), 3, c); this.dot(...at(16, 0), 3, c); }
+      else if (kind !== "wire") throw ours(new Error(`There is no part called ${kind}. There are: resistor, capacitor, coil, diode, led, battery, source, lamp, switch, open, wire.`));
+      if (s) { const flat = Math.abs(ux) > .7, r = { coil: 14, resistor: 15, led: 28 }[kind] ?? 20; this.words(s, mx + (flat ? 0 : r + 2), my + (flat ? -r - 1 : 5), c, flat ? "center" : "left"); }
+    },
+  };
   const drawing = (height, f) => {
     if (typeof height === "function") [height, f] = [f ?? 300, height];
     const p = part("drawing"), known = p.box, c = p.box ??= el("canvas"), g = c.getContext("2d");
-    g.fillText = (s, x, y, ...most) => { /* he cannot see that a label runs out of the drawing */
+    g.inside = (s, x, y) => { /* he cannot see that a label runs out of the drawing */
       const t = g.getTransform(), m = g.measureText(s);
-      if (!t.b && !t.c && !t.e && !t.f) { /* not if he moved or turned it */
-        x = Math.max(Math.min(x, c.width / t.a - m.actualBoundingBoxRight - 1), m.actualBoundingBoxLeft + 1);
-        y = Math.max(Math.min(y, c.height / t.d - m.actualBoundingBoxDescent - 1), m.actualBoundingBoxAscent + 1);
-      }
-      pen.fillText.call(g, s, x, y, ...most);
+      if (t.b || t.c || t.e || t.f) return [x, y]; /* not if he moved or turned it */
+      return [Math.max(Math.min(x, c.width / t.a - m.actualBoundingBoxRight - 1), m.actualBoundingBoxLeft + 1),
+        Math.max(Math.min(y, c.height / t.d - m.actualBoundingBoxDescent - 1), m.actualBoundingBoxAscent + 1)];
     };
+    g.fillText = (s, x, y, ...most) => pen.fillText.call(g, s, ...g.inside(s, x, y), ...most);
+    Object.assign(g, WAYS);
     drawn.push(() => {
       const wide = c.clientWidth || 700, w = Math.max(wide, 480), k = wide / w * (devicePixelRatio || 1); /* on a phone it is drawn smaller, not cut off */
       c.width = Math.round(w * k); c.height = Math.round(height * k); /* clean again */
@@ -245,29 +367,32 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     if (k) sizes[k] = first;
     return Math.min(first, room / v);
   };
-  const graph = ({ x = "", y = "", from = 0, to = 1, curve, height = 280 }) => {
-    const INKS = ["--blue", "--orange", "--violet", "--green"], WAYS = [1, 1.5, 2, 3, 4, 5, 6, 8, 10], n = 400;
+  const graph = ({ x = "", y = "", from = 0, to = 1, curve, height = 280, log = "", mark }) => { /* log: "x", "y" or "xy"; mark: where on x we are now */
+    const INKS = ["--blue", "--orange", "--violet", "--green"], TOPS = [1, 1.5, 2, 3, 4, 5, 6, 8, 10], n = 400;
     const [[xname, xunit], [yname, yunit]] = [x, y].map(s => (/^(.+?)(?:, *| *\()([^(),]+)\)?$/.exec(s) || [s, s, ""]).slice(1));
     const p = part("graph", y);
     const c = drawing(height, (g, w, h) => {
       let { top = 0, low = 0, hand } = p;
       const a = now(from), b = now(to), lines = typeof curve === "function" ? [["", curve]] : Object.entries(curve);
-      const at = i => a + (b - a) * i / n, ys = lines.map(([, f]) => Array.from({ length: n + 1 }, (_, i) => f(at(i)))), all = ys.flat().filter(Number.isFinite);
+      const far = log.includes("x"), steep = log.includes("y"), tens = (a, b) => Array.from({ length: Math.floor(Math.log10(b) + 1e-9) - Math.ceil(Math.log10(a) - 1e-9) + 1 }, (_, i) => 10 ** (Math.ceil(Math.log10(a) - 1e-9) + i));
+      const at = i => far ? a * (b / a) ** (i / n) : a + (b - a) * i / n, ys = lines.map(([, f]) => Array.from({ length: n + 1 }, (_, i) => f(at(i)))), all = ys.flat().filter(Number.isFinite);
       if (!all.length) lost.add(y);
       const max = Math.max(0, ...all), min = Math.min(0, ...all);
       /* The scale stays as long as it fits, so that a change shows in the line, not only in the figures beside it. */
-      if (max > top || max < top / 4) top = max && round(max * (top ? 1 : 1.25), WAYS, true);
-      if (min < low || min > low / 4) low = min && -round(-min * (low ? 1 : 1.25), WAYS, true);
+      if (max > top || max < top / 4) top = max && round(max * (top ? 1 : 1.25), TOPS, true);
+      if (min < low || min > low / 4) low = min && -round(-min * (low ? 1 : 1.25), TOPS, true);
       if (top === low) top = 1;
+      if (steep) { const some = all.filter(v => v > 0); low = 10 ** Math.floor(Math.log10(Math.min(...some))); top = 10 ** Math.ceil(Math.log10(Math.max(...some))); if (!(top > low)) top = low * 10; }
       Object.assign(p, { top, low, wide: w }); g.font = "13px system-ui, sans-serif";
-      const up = ticks(low, top, 4), T = 32, B = 44, R = 16, L = Math.max(...up.map(v => g.measureText(show(v)).width)) + 10;
-      const X = v => L + (v - a) / (b - a || 1) * (w - L - R), Y = v => h - B - (v - low) / (top - low) * (h - T - B);
+      const up = steep ? tens(low, top) : ticks(low, top, 4), T = 32, B = 44, R = 16, L = Math.max(...up.map(v => g.measureText(show(v, yunit[0] === "~" ? "~" : "")).width)) + 10;
+      const X = v => L + (far ? Math.log(v / a) / Math.log(b / a) : (v - a) / (b - a || 1)) * (w - L - R), Y = v => h - B - (steep ? Math.log(Math.max(v, low) / low) / Math.log(top / low) : (v - low) / (top - low)) * (h - T - B);
+      const short = u => u[0] === "~" ? "~" : "", bare = s => s.replace("~", "");
       const line = (ink, ...at) => { g.strokeStyle = `var(${ink})`; g.beginPath(); at.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
       const text = (ink, side, s, x, y) => { g.fillStyle = `var(${ink})`; g.textAlign = side; g.fillText(s, x, y); };
       g.lineWidth = 1;
-      for (const v of up) { line(v ? "--soft" : "--mute", [L, Y(v)], [w - R, Y(v)]); text("--mute", "right", show(v), L - 8, Y(v) + 4.5); }
-      for (const v of ticks(a, b, 6)) text("--mute", "center", show(v), X(v), h - B + 19);
-      text("--ink", "left", y, 0, 14); text("--ink", "right", x, w - R, h - 5);
+      for (const v of up) { line(v ? "--soft" : "--mute", [L, Y(v)], [w - R, Y(v)]); text("--mute", "right", show(v, short(yunit)), L - 8, Y(v) + 4.5); }
+      for (const v of far ? tens(a, b) : ticks(a, b, 6)) text("--mute", "center", show(v, short(xunit)), X(v), h - B + 19);
+      text("--ink", "left", bare(y), 0, 14); text("--ink", "right", bare(x), w - R, h - 5);
       g.lineWidth = 2;
       let side = w - R;
       ys.forEach((l, k) => {
@@ -276,6 +401,11 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
         g.stroke();
         if (lines.length > 1) { text("--ink", "right", lines[k][0], side, 14); side -= g.measureText(lines[k][0]).width + 8; line(INKS[k % 4], [side - 16, 9.5], [side, 9.5]); side -= 34; }
       });
+      const here = now(mark);
+      if (here >= Math.min(a, b) && here <= Math.max(a, b)) {
+        g.lineWidth = 1; g.setLineDash([3, 4]); line("--mute", [X(here), T], [X(here), h - B]); g.setLineDash([]);
+        lines.forEach(([, f], k) => { const v = f(here); if (!Number.isFinite(v)) return; g.beginPath(); g.arc(X(here), Y(v), 5, 0, 7); g.fillStyle = `var(${INKS[k % 4]})`; g.fill(); });
+      }
       if (hand === undefined) return;
       const i = Math.round(Math.min(Math.max((hand - L) / (w - L - R), 0), 1) * n), rows = [`${xname}: ${show(at(i), xunit)}`, ...ys.map((l, k) => `${lines[k][0] || yname}: ${show(l[i], yunit)}`)];
       const room = Math.max(...rows.map(s => g.measureText(s).width)) + 20, left = X(at(i)) + 12 + room > w ? X(at(i)) - 12 - room : X(at(i)) + 12;
@@ -289,7 +419,9 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     c.setAttribute("role", "img"); c.setAttribute("aria-label", `Graph of ${y} against ${x}`);
     return c;
   };
-  window.fred = { slider, button, number, graph, drawing, fit };
+  /* A file to keep, such as a board for KiCad. The box it is shown in may not save anything, so the chat does. */
+  const file = (label, name, f) => button(label, () => parent.postMessage({ fred: "file", name: String(now(name)), text: String(f()) }, "*"));
+  window.fred = { slider, button, choice, number, graph, drawing, grab, fit, show, ticks, file, again, given: given_, amiss: s => { flaws.push(s); } }; /* amiss: what he is to put right before the user sees it */
   for (const f of ["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sqrt", "hypot", "exp", "PI"]) window[f] ??= Math[f]; /* he forgets the Math now and then */
 
   /* The chat has a page tried before it shows it: every control from one end to the other, and every button once.
@@ -305,6 +437,15 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     const seen = () => all("canvas").map(c => c.toDataURL()).join() + all("svg").map(s => s.outerHTML).join() + words();
     const broken = where => { for (const l of lost) found.push(`${where}, ${l} is not a number.`); if (!lost.size && /\b(NaN|undefined)\b/.test(words())) found.push(`${where}, the page says NaN or undefined.`); };
     await rest(200);
+    if (kind === "ready") { /* it was tried when it was made, so he is only told what there is, once it has settled */
+      const numbers = () => all(".fred .numbers > div").filter(e => !e.hidden).map(e => [...e.querySelectorAll("span, output")].map(x => x.textContent).join(": ")).join("; "), there = ([k, p]) => !p.box?.hidden && p.box?.isConnected;
+      for (let i = 0, same = 0, was = ""; i < 25 && same < 3; i++) { await rest(100); const t = numbers(); same = t === was ? same + 1 : 0; was = t; }
+      const controls = [...parts].filter(there).flatMap(([, p]) => p.marks ? `${p.box.querySelector("span").textContent} (${show(p.from, p.unit, 12)} to ${show(p.to, p.unit, 12)}, now ${show(p.get(), p.unit, 12)})` : p.names ? `${p.box.querySelector("legend").textContent} (${p.names.replaceAll("\n", " / ")}, now ${p.v})` : []);
+      const results_ = [...parts].filter(there).flatMap(([, p]) => hangs(p.by).length ? `${p.box.querySelector("span").textContent} (sets ${hangs(p.by).map(s => s.box.querySelector("span").textContent).join(" or ")})` : []);
+      const none = asked_for.filter(a => !heard.has(a)).map(a => a[2]);
+      parent.postMessage({ fred: "tried", fault, line, says: `${controls.length ? `Its controls: ${controls.join("; ")}.${drags ? " Things in the picture can be dragged, too." : ""}` : "It has no sliders: the things in the picture are dragged."}${results_.length ? ` No slider, but start takes it as well: ${results_.join("; ")}.` : ""}\nIt says now: ${numbers()}.${none.length ? `\nIt has no control called ${none.join(", nor ")}.` : ""}${missed.length ? `\nIt cannot reach ${missed.join(", nor ")}.` : ""}${flaws.length ? `\nNot right yet: ${flaws.join("; ")}.` : ""}` }, "*");
+      return;
+    }
     if (pause) run(false);
     broken("At the start");
     written.clear(); again();

@@ -1069,7 +1069,8 @@ class TestVision(Server):
         body = self.made("<script>fred.slider('Mass', 1, 50, 10, 'kg')</script>")[1]
         told = next(t["function"]["description"] for t in Engine.seen[-1]["tools"] if t["function"]["name"] == "show_visual")
         parts = set(re.findall(r"fred\.(\w+)\(", told))
-        self.assertEqual(parts, set(re.search(r"window\.fred = \{ (.*?) \};", body).group(1).split(", ")))
+        self.assertEqual(parts, {"slider", "choice", "button", "number", "graph", "drawing", "fit"})
+        self.assertLess(parts, set(re.search(r"window\.fred = \{ (.*?) \};", body).group(1).split(", "))) # the rest is for those in visuals/
         self.assertLess(body.index("window.fred"), body.index("fred.slider('Mass'"))
         bare = "const m = fred.slider('100% of it', 1, 50, 10); if (1 < 2) m.value = 3;"  # the script without its tags is no reason to write it again
         self.assertIn(f"<script>\n{bare}\n</script>", self.made(bare)[1])
