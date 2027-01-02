@@ -659,6 +659,39 @@ async function loadProjects(pick) {
   store.set("project", s.value);
   await loadFiles();
 }
+/* Deleting a project. What goes with it is said first, and whether some of it is nowhere else. */
+const many = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
+$("delete-project").onclick = async () => {
+  const project = $("project").value, its = place => api(place + "?" + q({ project })).then(r => r.json());
+  if (!project) return;
+  try {
+    const [list, g] = await Promise.all([its("/api/files"), its("/api/git"), loadChats()]), n = chats.filter(c => c.project === project).length, lost = [];
+    const what = [list.length && many(list.length, "file"), n && many(n, "chat")].filter(Boolean);
+    $("remover-title").textContent = `Delete “${project}”?`; $("remover").dataset.project = project;
+    $("remover-what").textContent = what.length ? `${what.length > 1 || (list.length || n) > 1 ? "These go" : "This goes"} with it: ${what.join(" and ")}. This cannot be undone.` : "There is nothing in it.";
+    if (g.repo && g.files.length) lost.push(`${many(g.files.length, "changed file")} ${g.files.length === 1 ? "is" : "are"} not on GitHub yet, and would be lost.`); else if (g.repo && g.ahead) lost.push("Some changes are not on GitHub yet, and would be lost.");
+    $("remover-hub").textContent = g.repo ? [...lost, `What is in ${g.repo} on GitHub stays there.`].join(" ") : g.branch ? "It also has a history of changes (git), which is only here." : "";
+    $("remover-chats").hidden = !n; $("remover-keep").checked = false; $("remover-note").textContent = "";
+    $("remover-chats").querySelector("span").textContent = `Keep the ${n === 1 ? "chat. It goes" : `${n} chats. They go`} on in Chat mode, without the files of the project.`;
+    $("remover").showModal();
+  } catch (e) { problem(e.message); }
+};
+$("remover-form").onsubmit = async e => {
+  e.preventDefault();
+  const project = $("remover").dataset.project, keep = $("remover-keep").checked, go = $("remover-form").querySelector("button.main"), its = chats.filter(c => c.project === project).map(c => c.id), mine = its.includes(chat);
+  go.disabled = true; $("remover-note").textContent = "Deleting…";
+  try {
+    const { left } = await (await api("/api/project?" + q({ project, chats: keep ? "" : 1 }), { method: "DELETE" })).json();
+    if (!keep) for (const id of its) { drafts.delete(id); unread.delete(id); }
+    $("remover").close();
+    if (home === project) home = "";
+    if (Arch.on) Arch.other(); else if (mine && !keep) { chat = ""; newChat(); }
+    await loadProjects(); await loadChats();
+    if (mine && keep && !Arch.on) openChat(chat); /* as an ordinary one */
+    if (left) problem(`Some files of “${project}” could not be deleted. They are in ${left}.`);
+  } catch (x) { $("remover-note").textContent = x.message; }
+  go.disabled = false;
+};
 /* Files as they lie in their folders. Only what is open is built, as a project can have thousands. */
 const unfolded = new Map(); /* folders the user opened or closed */
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
@@ -688,7 +721,7 @@ function folders(list, all, place) {
 }
 let listing = 0;
 async function loadFiles() {
-  const mine = ++listing, code = coding(), project = $("project").value, own = chat, list = $("files");
+  const mine = ++listing, code = coding(), project = $("project").value, own = Arch.on ? "" : chat, list = $("files");
   const get = place => api("/api/files?" + q(place)).then(r => r.json()).catch(() => []);
   const [theirs, ours] = await Promise.all([code ? get({ project }) : [], own ? get({ chat: own }) : []]);
   if (mine !== listing) return; /* something else is shown by now */
@@ -869,7 +902,7 @@ $("visuals-find").oninput = showShelf;
 async function saveKey(key, text) { try { await post("/api/search-key", { key }); $("search-note").textContent = text; } catch (e) { $("search-note").textContent = e.message; } showKey(); }
 $("search-form").onsubmit = e => { e.preventDefault(); const k = $("search-key").value.trim(); if (k) saveKey(k, "Saved."); };
 $("search-forget").onclick = () => saveKey("", "Removed.");
-for (const id of ["hub", "saver"]) $(id).querySelector(".close").onclick = () => $(id).close();
+for (const id of ["hub", "saver", "remover"]) $(id).querySelector(".close").onclick = () => $(id).close();
 $("online").checked = store.get("online", false);
 const showOnline = () => { $("online-tip").hidden = !$("online").checked; };
 $("online").onchange = () => { store.set("online", $("online").checked); showOnline(); status(); };

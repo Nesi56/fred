@@ -168,6 +168,7 @@ data/chats/
 - With every question he looks through the files of the chat and brings in the parts that fit, so you need not name them.
 - Deleting a chat deletes its files. You are told how many there are before it happens.
 - **Projects are for code.** The list of projects, GitHub and Architecture show in Code mode. A code chat works on its project's folder, and still has files of its own for what you put on a message.
+- **Deleting a project:** choose it in the list in Code mode and press Delete. Fred says first what goes with it, files and chats, and whether some of it is not on GitHub yet. You can keep its chats: they go on in Chat mode, each with the files that are its own. He does not delete a project he is working in.
 - Chats from before this was so get their files the first time Fred starts: what a chat showed or was sent moves from the project into the chat.
 
 ### One chat referring to another

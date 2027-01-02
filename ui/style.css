@@ -33,6 +33,7 @@ aside label { display: block; margin-bottom: 4px; font-weight: 600; }
 h2 { font-size: 14px; margin: 0; flex: 1; }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .row select { flex: 1; min-width: 0; }
+#project { flex-basis: 100%; } /* a line of its own, as its name is what counts */
 #files-title { flex: 1 0 100%; }
 aside ul { list-style: none; margin: 8px -6px 0; padding: 0; overflow: auto; flex: 1; }
 aside li { display: flex; align-items: center; }

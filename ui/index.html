@@ -23,7 +23,7 @@
 <aside id="side">
   <section class="code-only">
     <label for="project">Project</label>
-    <div class="row"><select id="project"></select><button id="new-project">New</button><button id="hub-open">GitHub</button></div>
+    <div class="row"><select id="project"></select><button id="new-project">New</button><button id="hub-open">GitHub</button><button id="delete-project">Delete</button></div>
     <button type="button" id="arch-open"><span>Architecture</span><span id="arch-count"></span></button>
     <div id="git" hidden>
       <p class="note"><span></span><br><span id="git-note" role="status"></span></p>
@@ -255,6 +255,15 @@
     <ul id="saver-files" class="picks"></ul>
     <div class="row"><span id="saver-note" class="note" role="status"></span><span class="space"></span><button class="main">Save</button></div>
     <pre id="saver-diff" tabindex="0" hidden></pre>
+  </form>
+</dialog>
+<dialog id="remover" aria-labelledby="remover-title">
+  <div class="bar"><strong id="remover-title"></strong><button type="button" class="close">Close</button></div>
+  <form class="body" id="remover-form">
+    <p id="remover-what"></p>
+    <p id="remover-hub"></p>
+    <label class="check" id="remover-chats"><input type="checkbox" id="remover-keep"><span></span></label>
+    <div class="row"><span id="remover-note" class="note" role="status"></span><span class="space"></span><button class="main">Delete the project</button></div>
   </form>
 </dialog>
 <dialog id="viewer">

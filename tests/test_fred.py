@@ -337,6 +337,43 @@ class TestFiles(Server):
         self.assertEqual([x.get("project") for x in self.req("GET", "/api/chats")[1] if x["id"] == chat], ["Boat"])
         chat = self.send("hi")[0][1]["id"]; self.assertEqual((c()["mode"], c().get("project")), ("chat", None))
         self.send("now code", chat=chat, mode="code", project="Boat"); self.assertEqual((c()["mode"], c()["project"]), ("code", "Boat")) # it had none yet
+    def test_a_project_is_deleted(self):
+        where, names = Path(self.dir, "d/projects"), lambda: self.req("GET", "/api/projects")[1]
+        gone = lambda **kw: self.req("DELETE", "/api/project", **kw)
+        out = Path(self.dir, "elsewhere"); out.mkdir(); (out / "keep.txt").write_text("keep")
+        for chats in "1", "":
+            self.req("POST", "/api/projects", {"name": "Old"}); (where / "Old/src").mkdir(); (where / "Old/src/a.c").write_text("x"); (where / "Old/link").symlink_to(out)
+            its, other = [self.send("hi", mode="code", project=p)[0][1]["id"] for p in ("Old", "Home")]; talk = self.send("hi")[0][1]["id"]
+            self.req("PUT", "/api/file", "mine", chat=its, path="sent/a.txt")
+            before = [c["id"] for c in self.req("GET", "/api/chats")[1]]
+            self.assertEqual(len(self.req("GET", "/api/map", project="Old")[1]["runs"]), 1)
+            self.assertEqual(gone(project="Old", chats=chats), (200, {}))
+            self.assertFalse((where / "Old").exists()); self.assertEqual([p for p in where.iterdir() if p.name.startswith(".")], []); self.assertEqual((out / "keep.txt").read_text(), "keep")
+            self.assertNotIn("Old", names()); self.assertEqual(self.req("GET", "/api/chat", id=other)[1]["project"], "Home"); self.assertEqual(self.req("GET", "/api/chat", id=talk)[0], 200)
+            st, c = self.req("GET", "/api/chat", id=its)
+            if chats: self.assertEqual((st, self.own(its).exists()), (404, False)); self.req("DELETE", "/api/chat", id=other)
+            else: # it goes on as an ordinary chat, where it stood in the list, and with the files that are its own
+                self.assertEqual((c["mode"], c.get("project"), len(c["messages"]), (self.own(its) / "sent/a.txt").read_text()), ("chat", None, 2, "mine"))
+                self.assertEqual([x["id"] for x in self.req("GET", "/api/chats")[1]], before)
+                self.assertEqual(self.send("and now?", chat=its)[-1][0], "done")
+            self.req("POST", "/api/projects", {"name": "Old"}); self.assertEqual(self.req("GET", "/api/map", project="Old")[1]["runs"], []) # another of that name starts afresh
+            self.assertEqual(gone(project="Old")[0], 200)
+        for name in "Old", "", "../chats", ".", "..": self.assertEqual(gone(project=name)[0], 404, name)
+        self.assertEqual(self.req("DELETE", "/api/project", headers={}, project="Home")[0], 403)
+    def test_a_project_he_works_in_is_not_deleted(self):
+        self.req("POST", "/api/projects", {"name": "Busy"}); got = []
+        def run(): got.extend(self.send("count", mode="code", project="Busy"))
+        Engine.slow = True; t = threading.Thread(target=run); t.start()
+        while not got and not [c for c in self.req("GET", "/api/chats")[1] if c.get("project") == "Busy" and c.get("state")]: time.sleep(.01)
+        st, why = self.req("DELETE", "/api/project", project="Busy", chats=1); self.assertEqual(st, 409); self.assertIn("at work in that project", why["error"])
+        self.assertTrue(Path(self.dir, "d/projects/Busy").is_dir())
+        self.req("POST", "/api/stop", {}); t.join(); Engine.slow = False
+        self.assertEqual(self.req("DELETE", "/api/project", project="Busy", chats=1)[0], 200)
+    def test_there_is_always_a_project(self):
+        for p in self.req("GET", "/api/projects")[1]: self.assertEqual(self.req("DELETE", "/api/project", project=p)[0], 200)
+        self.assertEqual((self.req("GET", "/api/projects")[1], self.req("GET", "/api/files", project="Home")), (["Home"], (200, [])))
+        self.req("POST", "/api/projects", {"name": "Only"}); self.req("DELETE", "/api/project", project="Home"); self.assertEqual(self.req("GET", "/api/projects")[1], ["Only"])
+        self.req("DELETE", "/api/project", project="Only"); self.assertEqual(self.req("GET", "/api/projects")[1], ["Home"])
     def test_he_is_told_the_same_whether_or_not_there_are_files(self):
         """The engine keeps what it read at the start of every chat. One other word in it, and a chat's first file would cost a minute."""
         for mode in "chat", "code":
@@ -1673,6 +1710,11 @@ class TestDataFolder(unittest.TestCase):
             self.assertEqual((tree(chats / done) if (chats / done).exists() else [], (d / "secret.txt").read_text()), ([], "s3cret"))
             before = {f: f.stat().st_mtime_ns for f in chats.glob("*.json")}
             self.assertNotIn("Every chat now", self.run_fred(home, where)); self.assertEqual({f: f.stat().st_mtime_ns for f in chats.glob("*.json")}, before) # once is enough
+    def test_a_deletion_that_was_cut_short_is_finished(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d); home, where = d / "home", d / "opt"; home.mkdir(); where.mkdir(); shutil.copy(FRED, where / "fred")
+            p = where / "data/projects"; (p / ".gone-Ab3dEf/src").mkdir(parents=True); (p / ".gone-Ab3dEf/src/a.c").write_text("x"); (p / "Racer").mkdir(); (p / ".mine").mkdir()
+            self.run_fred(home, where); self.assertEqual(sorted(x.name for x in p.iterdir()), [".mine", "Racer"]) # and no Home, as there is another
     def test_an_explicit_folder_still_wins(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d); home, where, mine = d / "home", d / "opt", d / "mine"

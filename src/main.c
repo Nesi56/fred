@@ -223,6 +223,7 @@ static char **dir_names(const char *dir, int *n) {
     return v;
 }
 
+#define LEAVING ".gone-" /* how the folder of a deleted project is called until it is empty */
 static void get_projects(int fd) {
     Buf d = { 0 }; int n;
     buf_fmt(&d, "%s/projects", cfg.data);
@@ -232,6 +233,26 @@ static void get_projects(int fd) {
     free(v); buf_free(&d);
     reply_json(fd, 200, a);
     json_free(a);
+}
+/* There is always a project to work in. starting: a deletion that was cut short, by a power failure say, is finished. */
+static void some_project(int starting) {
+    Buf d = { 0 }, x = { 0 };
+    buf_fmt(&d, "%s/projects", cfg.data);
+    int some = 0;
+    DIR *dir = opendir(d.s);
+    struct dirent *e;
+    while (dir && (e = readdir(dir))) {
+        char *root = project_root(e->d_name);
+        some |= root != NULL;
+        free(root);
+        if (!starting || strncmp(e->d_name, LEAVING, strlen(LEAVING))) continue;
+        x.n = 0; buf_fmt(&x, "%s/%s", d.s, e->d_name);
+        folder_remove(x.s);
+    }
+    if (dir) closedir(dir);
+    x.n = 0; buf_fmt(&x, "%s/Home", d.s);
+    if (!some) make_dirs(x.s);
+    buf_free(&d); buf_free(&x);
 }
 typedef struct { Json *j; long long t; } Item;
 static int newest(const void *a, const void *b) { long long x = ((const Item *)a)->t, y = ((const Item *)b)->t; return x < y ? 1 : x > y ? -1 : 0; }
@@ -391,6 +412,23 @@ static void log_add(const Json *o) {
     }
     pthread_mutex_unlock(&file_lock);
     free(f); buf_free(&b);
+}
+static void log_forget(const char *project) { /* a new project of that name is to start with none */
+    char *f = log_file();
+    Buf keep = { 0 };
+    buf_add(&keep, "", 0);
+    pthread_mutex_lock(&file_lock);
+    char *s = file_read(f, LOG_MAX * 2u, NULL);
+    for (char *l = s, *next; l && *l; l = next) {
+        next = l + strcspn(l, "\n");
+        if (*next) *next++ = 0;
+        Json *o = json_parse(l);
+        if (strcmp(json_str(o, "project", ""), project)) buf_fmt(&keep, "%s\n", l);
+        json_free(o);
+    }
+    if (s) file_write(f, keep.s, keep.n);
+    pthread_mutex_unlock(&file_lock);
+    free(s); free(f); buf_free(&keep);
 }
 static Json *log_read(const char *project, int most) { /* the newest ones, oldest first; NULL: of all projects */
     char *f = log_file();
@@ -964,6 +1002,47 @@ static void handle_chat(Req *r) {
     } else fail(r->fd, 400, "Unknown request.");
     free(before); free(id);
 }
+/* Deletes a project: its files and, with chats=1, the chats about it. Otherwise those go on as ordinary ones, each with the
+ * files that are its own. It is out of the way at once, as a whole, and then taken apart. */
+static void handle_project(Req *r) {
+    char *pn = param(r, "project"), *all = param(r, "chats"), *root = project_root(pn);
+    Buf gone = { 0 }, d = { 0 };
+    buf_fmt(&gone, "%s/projects/" LEAVING "XXXXXX", cfg.data);
+    int busy = 0, why = 0;
+    if (!root) { fail(r->fd, 404, "No such project."); goto end; }
+    pthread_mutex_lock(&run_lock); /* so that nothing begins in it meanwhile. One without a folder is just beginning */
+    for (Run *x = runs; x; x = x->next) busy |= !x->done && (!x->root || !strcmp(x->root, root));
+    if (!busy && (!mkdtemp(gone.s) || rename(root, gone.s))) { why = errno; rmdir(gone.s); }
+    pthread_mutex_unlock(&run_lock);
+    if (busy || why) { fail(r->fd, busy ? 409 : 500, busy ? "Fred is at work in that project. Wait for him, or stop him first." : strerror(why)); goto end; }
+    int n;
+    buf_fmt(&d, "%s/chats", cfg.data);
+    char **v = dir_names(d.s, &n);
+    for (int i = 0; i < n; i++) {
+        char *dot = strstr(v[i], ".json");
+        if (dot && !dot[5]) *dot = 0;
+        Json *c = dot ? chat_load(v[i]) : NULL;
+        pthread_mutex_lock(&run_lock);
+        int now = run_of_chat(v[i]) != NULL; /* it went on in Chat mode, and he is answering there */
+        pthread_mutex_unlock(&run_lock);
+        if (c && !now && !strcmp(json_str(c, "project", ""), pn)) {
+            char *f = chat_file(v[i]), *own = chat_folder(v[i]);
+            if (*all && !strcmp(json_str(c, "mode", ""), "code")) { unlink(f); folder_remove(own); }
+            else { json_drop(c, "project"); json_drop(c, "expert"); json_drop(c, "row"); json_set_str(c, "mode", "chat"); chat_save(c, atoll(json_str(c, "updated", "0"))); }
+            free(f); free(own);
+        }
+        json_free(c); free(v[i]);
+    }
+    free(v);
+    log_forget(pn);
+    some_project(0);
+    Json *o = json_obj();
+    if (!folder_remove(gone.s)) json_set_str(o, "left", gone.s); /* files of another user, say */
+    reply_json(r->fd, 200, o);
+    json_free(o);
+end:
+    free(pn); free(all); free(root); buf_free(&gone); buf_free(&d);
+}
 /* A picture he showed whose file is gone: fetched once more from the address he had it from. */
 static void handle_again(Req *r) {
     Json *in = json_parse(r->body), *c = NULL, *args = NULL;
@@ -1457,7 +1536,8 @@ static void route(Req *r) {
         else if (mkdir(d.s, 0755)) fail(r->fd, errno == EEXIST ? 409 : 500, errno == EEXIST ? "That project already exists." : strerror(errno));
         else done(r->fd);
         buf_free(&d); json_free(in);
-    } else if (get && !strcmp(p, "/api/files")) get_files(r);
+    } else if (!strcmp(p, "/api/project") && !strcmp(r->method, "DELETE")) handle_project(r);
+    else if (get && !strcmp(p, "/api/files")) get_files(r);
     else if (!strcmp(p, "/api/file")) handle_file(r);
     else if (get && !strcmp(p, "/api/visual")) handle_visual(r);
     else if (!strcmp(p, "/api/ready")) handle_ready(r);
@@ -1591,7 +1671,7 @@ int main(int argc, char **argv) {
     if (wanted && !strcmp(cfg.data, wanted)) cfg.data = bring_data_along(cfg.data); /* --data was not given either */
     free(wanted);
     signal(SIGPIPE, SIG_IGN);
-    static const char *const DIRS[] = { "projects/Home", "chats", "cache" };
+    static const char *const DIRS[] = { "projects", "chats", "cache" };
     for (int i = 0; i < 3; i++) {
         Buf b = { 0 };
         buf_fmt(&b, "%s/%s", cfg.data, DIRS[i]);
@@ -1600,6 +1680,7 @@ int main(int argc, char **argv) {
         buf_free(&b);
     }
     chmod(cfg.data, 0700);
+    some_project(1);
     settings_load();
     github_init(cfg.data);
     settle_chats();
