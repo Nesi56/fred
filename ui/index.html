@@ -17,6 +17,7 @@
   <strong>Fred</strong>
   <span id="status" role="status">Checking the engine…</span>
   <button type="button" id="context-open" class="code-only">Context</button>
+  <button type="button" id="visuals-open">Visuals</button>
   <button type="button" id="settings-open">Settings</button>
 </header>
 <aside id="side">
@@ -48,7 +49,7 @@
       <canvas id="face" width="96" height="96" role="img" aria-label="Fred's face"></canvas>
       <h1>Hello, I am Fred.</h1>
       <p>Ask me something, or put files on your message and ask about them. What you give me or ask me to make stays in that chat. Switch to Code to work on a project: there I can edit files and run things, and I ask first.</p>
-      <button id="say-hello">Hear my voice</button>
+      <div class="row"><button id="say-hello">Hear my voice</button><button type="button" id="hello-visuals">See what I can show you</button></div>
     </div>
   </div>
   <div id="arch" tabindex="-1" hidden>
@@ -114,6 +115,12 @@
         <div id="model-times"></div>
       </section>
     </div>
+  </div>
+  <div id="visuals-page" class="page" tabindex="-1" hidden>
+    <div class="row"><h1>Visuals</h1><span class="space"></span><button type="button" id="visuals-back">Back to chat</button></div>
+    <p class="note">Things to take hold of: every slider, and much in the pictures, can be moved. Pick one and it opens in your chat, where you can ask Fred about it. For anything that is not here, just ask him, and he builds it.</p>
+    <input type="search" id="visuals-find" placeholder="Find one, such as orbit, filter or sine" aria-label="Find a visual">
+    <div id="visuals-list"></div>
   </div>
   <div id="settings-page" class="page" tabindex="-1" hidden>
     <div class="row"><h1>Settings</h1><span class="space"></span><button type="button" id="settings-back">Back to chat</button></div>

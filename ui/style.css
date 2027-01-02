@@ -76,6 +76,7 @@ main { display: flex; flex-direction: column; }
 #hello { max-width: 46ch; margin: 6vh auto 0; text-align: center; }
 #hello h1 { font-size: calc(var(--chat) * 1.63); line-height: 1.2; margin: 18px 0 8px; }
 #hello p { color: var(--mute); margin: 0 0 18px; }
+#hello .row { justify-content: center; }
 #face { image-rendering: pixelated; }
 .msg { margin: 0 0 22px; overflow-wrap: anywhere; }
 .msg.user { background: var(--soft); border-radius: 6px; padding: 10px 14px; margin-left: 12%; white-space: pre-wrap; }
@@ -358,6 +359,11 @@ body.drop main { outline: 3px dashed var(--focus); outline-offset: -8px; }
 .page { flex: 1; overflow: auto; padding: 24px max(20px, calc((100% - 760px) / 2)); outline: 0; }
 .page h1 { font-size: 22px; margin: 0; }
 .page .set { margin: 0 0 30px; }
+#visuals-find { width: 100%; max-width: 420px; margin: 4px 0 22px; }
+.shelf { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(226px, 1fr)); gap: 8px; }
+.page .shelf li { margin: 0; }
+.shelf button { width: 100%; height: 100%; padding: 9px 12px 11px; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; white-space: normal; }
+.shelf button span { color: var(--mute); font-size: 13px; line-height: 1.4; font-weight: 400; }
 .page .set h2 { font-size: 16px; flex: none; margin: 0 0 10px; padding-bottom: 5px; border-bottom: 1.5px solid var(--line); }
 .page h3 { font-size: 14px; margin: 16px 0 6px; }
 .page .set .note { max-width: 78ch; }

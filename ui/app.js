@@ -253,7 +253,7 @@ function toolTitle(name, a) {
     github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}`,
     list_chats: a.query ? `Looked for other chats about “${a.query}”` : "Looked at your other chats", read_chat: other ? `Read the chat “${other.title}”` : "Read another chat",
     show_picture: a.about ? `Showed a picture: ${a.about}` : `Showed ${a.path || "a picture"}`,
-    show_visual: (a.old_text && !a.html ? "Changed it" : "Made something to try") + (a.title ? `: ${a.title}` : "") }[name] || name;
+    show_visual: a.ready && !a.html ? `Opened a visual${a.title ? `: ${a.title}` : ""}` : (a.old_text && !a.html ? "Changed it" : "Made something to try") + (a.title ? `: ${a.title}` : "") }[name] || name;
 }
 function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.dataset.tool = name; if (name === "show_picture") d.dataset.args = args; d.append(s); return add(d); }
 function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped|Not run)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }
@@ -389,6 +389,16 @@ addEventListener("message", e => {
   fix.onclick = async () => { const wrong = await whatIsWrong(e.data, frame.src); if (!busy && !run) send(`“${frame.title}” does not work. The browser says: ${wrong} Find the mistake and make it again.`); };
   p.append(fix); fig.append(p);
 });
+/* Something a visual has made, such as a board for KiCad. Its box may not save anything itself. Only right after a
+ * click, so that no page can fill a disk on its own, and only kinds of files that nothing runs. */
+addEventListener("message", e => {
+  const d = e.data, frame = d?.fred === "file" && [...document.querySelectorAll(".visual iframe")].find(f => f.contentWindow === e.source);
+  if (!frame || navigator.userActivation?.isActive === false) return;
+  const a = el("a"), name = String(d.name).replace(/[^\p{L}\p{N}._ -]+/gu, "-").slice(-80);
+  a.download = /\.(kicad_pcb|csv|txt|svg|json)$/.test(name) ? name : `${name}.txt`;
+  a.href = URL.createObjectURL(new Blob([String(d.text)], { type: "text/plain" }));
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+});
 /* With the line it is in, which he can find again. A page cannot read its own text, but this one can. */
 async function whatIsWrong({ fault, line }, src) {
   const text = line ? await api(src).then(r => r.text()).catch(() => "") : "", at = text.split("\n")[line - 1]?.trim();
@@ -408,7 +418,7 @@ async function tryPage({ id, path }, own) {
   const d = await said;
   const wrong = d.fault ? await whatIsWrong(d, frame.src) : "";
   frame.remove();
-  post("/api/tried", { id, wrong, says: String(d.says || "").slice(0, 600) }).catch(() => { });
+  post("/api/tried", { id, wrong, says: String(d.says || "").slice(0, 3000) }).catch(() => { });
 }
 /* A file he was asked for. It is in the chat: to look at here, or to save somewhere else. One card for each
  * file in an answer, however often he changed it. */
@@ -450,7 +460,7 @@ function foldSteps() {
 let run = "", look = 0; /* the task shown, and a number that changes when something else is shown */
 const drafts = new Map(), unread = new Set();
 function leave() { /* before another chat is shown */
-  drafts.set(chat, { text: $("text").value, pictures, attached }); Arch.close(); closeSettings(); document.body.classList.remove("by-expert");
+  drafts.set(chat, { text: $("text").value, pictures, attached }); Arch.close(); closePage(); document.body.classList.remove("by-expert");
   look++; run = ""; speaker.stop(); clearLog(); showButtons();
 }
 function arrive(id) {
@@ -767,31 +777,69 @@ $("hub-find").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $(
 
 /* ---- settings ---- */
 async function showKey() { try { const k = (await (await api("/api/search-key")).json()).key; $("search-forget").hidden = !k; $("search-key").value = ""; $("search-key").placeholder = k ? "A key is saved" : "Brave Search key"; } catch { } }
-let settingsOn = false;
-function openSettings(section) {
-  if (settingsOn) return;
-  if (Arch.on) Arch.goBack(); /* so that there is a chat under Settings */
-  settingsOn = true;
+let page = ""; /* which one is open in place of the chat: settings, visuals or none */
+function openPage(name) {
+  closePage();
+  if (Arch.on) Arch.goBack(); /* so that there is a chat under it */
+  page = name;
   $("log").hidden = $("composer").hidden = $("arch").hidden = true;
-  $("settings-open").setAttribute("aria-current", "true");
-  $("settings-page").hidden = false;
+  $(`${name}-open`).setAttribute("aria-current", "true");
+  $(`${name}-page`).hidden = false; $(`${name}-page`).scrollTop = 0;
+}
+function closePage() {
+  if (!page) return;
+  $(`${page}-page`).hidden = true; $(`${page}-open`).removeAttribute("aria-current"); page = "";
+  $("log").hidden = $("composer").hidden = false;
+}
+function openSettings(section) {
+  if (page === "settings") return;
+  openPage("settings");
   $("search-note").textContent = ""; showLook(); showKey(); showVoice(); showAppear();
-  $("settings-page").scrollTop = 0;
   /* Both of these used to move the page itself, not just the panel, and the top of Settings
    * ended up above the window: focusing scrolls what you focus into view unless told not to,
    * and scrollIntoView walks every scrolling parent. Scroll the panel by hand instead. */
   if (section) $("settings-page").scrollTop = $(section).closest(".set").offsetTop - 12; /* counted from the panel, which is what it is placed in */
   $("settings-page").focus({ preventScroll: true });
 }
-function closeSettings() {
-  if (!settingsOn) return;
-  settingsOn = false;
-  $("settings-page").hidden = true; $("settings-open").removeAttribute("aria-current");
-  $("log").hidden = $("composer").hidden = false;
+$("settings-open").onclick = () => page === "settings" ? closePage() : openSettings();
+$("settings-back").onclick = $("visuals-back").onclick = closePage;
+$("settings-import").onclick = () => { closePage(); openImporter(); };
+
+/* ---- the visuals that come with Fred ---- */
+let shelf = null;
+async function openVisuals() {
+  openPage("visuals"); $("visuals-page").focus({ preventScroll: true });
+  try { shelf ??= await (await api("/api/ready")).json(); showShelf(); } catch (e) { $("visuals-list").replaceChildren(el("p", "note", e.message)); }
 }
-$("settings-open").onclick = () => settingsOn ? closeSettings() : openSettings();
-$("settings-back").onclick = closeSettings;
-$("settings-import").onclick = () => { closeSettings(); openImporter(); };
+function showShelf() {
+  const words = $("visuals-find").value.toLowerCase().split(/\s+/).filter(Boolean);
+  const some = shelf.filter(v => { const t = `${v.title} ${v.about} ${v.also} ${v.group}`.toLowerCase(); return words.every(w => t.includes(w)); });
+  $("visuals-list").replaceChildren(...[...new Set(some.map(v => v.group))].map(g => {
+    const s = el("section", "set"), ul = el("ul", "shelf");
+    for (const v of some) if (v.group === g) { const li = el("li"), b = el("button"); b.type = "button"; b.append(el("strong", "", v.title), el("span", "", /^.*?[.](?= |$)/.exec(v.about)?.[0] ?? v.about)); b.onclick = () => putVisual(v); li.append(b); ul.append(li); }
+    s.append(el("h2", "", g), ul);
+    return s;
+  }));
+  if (!some.length) $("visuals-list").append(el("p", "note", "There is none like that yet. Ask Fred for it in the chat, and he builds one."));
+}
+async function putVisual(v) { /* into the open chat, or a new one */
+  const mine = look;
+  closePage();
+  try {
+    const to = chat || await makeChat(v.title);
+    if (mine === look) chat = to;
+    const d = await (await post("/api/ready", { chat: to, name: v.name })).json();
+    loadChats();
+    if (mine !== look) return;
+    const asked = add(el("div", "msg user", d.asked));
+    add(visual(d.path, d.title, to)); markdown(add(el("div", "msg")), d.text);
+    log.scrollTop = asked.offsetTop - 12;
+    loadFiles();
+  } catch (e) { problem(e.message); }
+}
+$("visuals-open").onclick = () => page === "visuals" ? closePage() : openVisuals();
+$("hello-visuals").onclick = openVisuals;
+$("visuals-find").oninput = showShelf;
 async function saveKey(key, text) { try { await post("/api/search-key", { key }); $("search-note").textContent = text; } catch (e) { $("search-note").textContent = e.message; } showKey(); }
 $("search-form").onsubmit = e => { e.preventDefault(); const k = $("search-key").value.trim(); if (k) saveKey(k, "Saved."); };
 $("search-forget").onclick = () => saveKey("", "Removed.");
