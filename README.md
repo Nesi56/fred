@@ -402,7 +402,8 @@ We asked for six things that nobody has prepared (a gyroscope, pulleys, compound
 of a bicycle, cooling coffee, a parabola), twice with each of the two model files. 20 of the 24 ran
 without a fault at the first try. It was 12 before he thought a little cooler about them
 (temperature 0.7 instead of 1.0). He now does the same in Code mode: of 24 short programs that the
-small file wrote after thinking briefly, 12 passed their tests, and 7 before.
+small file wrote after thinking briefly, 12 passed their tests, and 7 before. The large file had 10
+of 12 right either way.
 
 It looks like the rest of Fred, light or dark. Change the theme and it changes too, and keeps
 what you had set in it. The ones he made before he knew how do the same.
