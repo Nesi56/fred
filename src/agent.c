@@ -1072,7 +1072,8 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
         if (!now) return;
         if (same && (t->made || !t->best)) {
             free(now);
-            buf_str(out, t->made ? "Nothing has changed: new_text says what is there already. The user has it as it was. Answer now, in words." : "Error: nothing has changed, because new_text says what is there already. Write that line as it should be.");
+            if (t->made) t->hush = !t->code;
+            buf_str(out, t->made ? "Nothing has changed: new_text says what is there already. The user has it as it was, and it stays so. Say now in a few sentences what it shows, and what to try with it." : "Error: nothing has changed, because new_text says what is there already. Write that line as it should be.");
             return;
         }
         if (same) t->flaws = 4; /* he knows no better */
@@ -1980,6 +1981,13 @@ static int save_block(Turn *t, Json *m, const char *asked) {
     free(full); free(name); buf_free(&words);
     return ok;
 }
+static int only_says(const char *s) { /* "Let me fix that line.", when he can call nothing any more */
+    static const char *const BEGINS[] = { "Let me ", "Let's ", "Now let me ", "I'll ", "I will ", "I need to " };
+    int yes = 0;
+    s += strspn(s, " \t\r\n");
+    for (size_t i = 0; i < sizeof BEGINS / sizeof *BEGINS; i++) yes |= !strncmp(s, BEGINS[i], strlen(BEGINS[i]));
+    return yes && strlen(s) < 100;
+}
 /* Or there is nothing at all: "I'll put it in a file", "I've saved it as letter.txt", "move the slider to tilt it", or he asks
  * whether he may: "Would you like me to save this as a text file?" Then Fred makes the call that he left out, without what only
  * he can give. Its result tells him so, and he goes on from there. */
@@ -2217,8 +2225,9 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             loop_clear(&loop);
             return 0;
         }
-        if (!json_get(m, "tool_calls") && !json_str(m, "content", "")[strspn(json_str(m, "content", ""), " \t\r\n")]) {
+        if (!json_get(m, "tool_calls") && (!json_str(m, "content", "")[strspn(json_str(m, "content", ""), " \t\r\n")] || (t->hush && empty < 2 && only_says(json_str(m, "content", ""))))) {
             /* Sometimes the model only thinks and then says nothing. Ask again without the thinking. */
+            if (json_str(m, "content", "")[0]) note(t, "said", "text", ""); /* it was no answer */
             json_free(m);
             if (++empty < 3) { t->skip = 1; continue; }
             loop_clear(&loop);

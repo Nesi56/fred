@@ -1124,7 +1124,12 @@ class TestVision(Server):
         shown, told, tried, _, _ = go(["ReferenceError: b is not defined. Error: no."] * 2, [first, same, "I could not make it."])
         self.assertEqual((shown, tried), ([], 1)); self.assertIn("Error: nothing has changed, because new_text says what is there already.", told[1])
         # and what works stays as it is
-        shown, told, tried, _, _ = go([""], [first, same, "There."]); self.assertEqual((len(shown), tried), (1, 1)); self.assertIn("The user has it as it was. Answer now", told[1]); self.assertTrue(shown[0].exists())
+        shown, told, tried, _, _ = go([""], [first, same, "There."]); self.assertEqual((len(shown), tried), (1, 1)); self.assertIn("The user has it as it was, and it stays so. Say now", told[1]); self.assertTrue(shown[0].exists())
+        # "Let me fix that line." is no answer when there is nothing left to do
+        Engine.own = True; _, told, tried, _, ev = go([""], [first, first, same, "Let me fix that line.", "There."])   # the first time he is stopped, to think about it
+        self.assertEqual((len(told), tried, [d.get("tool_choice") for d in Engine.seen]), (2, 1, [None, None, None, "none", "none"]))
+        last = max(i for i, (t, d) in enumerate(ev) if t == "said" and not d["text"]); self.assertEqual("".join(d["text"] for t, d in ev[last:] if t == "text"), "There.")
+        self.assertEqual([m["content"] for m in self.req("GET", "/api/chat", id=ev[0][1]["id"])[1]["messages"] if m["role"] == "assistant"][-1], "There.")
 
     def test_a_slider_that_does_nothing_is_left_out(self):
         """In a gyroscope the mass cancels out. He was sent back for that, half a minute each time, and broke a page that was right."""
