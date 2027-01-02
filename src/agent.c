@@ -121,7 +121,7 @@ static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is
     "For anything else write one. Its parts are there already, so a short script is enough:\\n" \
     "const m = fred.slider('Mass', 1, 50, 10, 'kg'); a slider from 1 to 50 that starts at 10. m.value is its number.\\n" \
     "fred.number('Weight', 'N', () => m.value * 9.81); a result, rounded.\\n" \
-    "fred.graph({ x: 'Time, s', from: 0, to: 5, y: 'Height, m', curve: x => ... }); a graph, which finds its own scale upward. to can be a function, when how far it goes depends on a slider.\\n" \
+    "fred.graph({ x: 'Time, s', from: 0, to: 5, y: 'Height, m', curve: x => ... }); a graph, which finds its own scale upward. to can be a function, when how far it goes depends on a slider. For two lines: curve: { Sun: x => ..., Moon: x => ... }.\\n" \
     "fred.drawing(260, (ctx, width, height) => { ... }); a drawing on a canvas 260 pixels high. y grows downward: what falls, sags or hangs lower gets a larger y. For something that moves by itself take a fourth, (ctx, width, height, seconds): the time since it began.\\n" \
     "const k = fred.fit(bend, 80); in a drawing, the scale for a size that a slider changes, such as how far a beam bends: the pixels for each unit, so that bend * k is 80 at most. It is picked once and kept as long as everything fits, so a change still shows. This is the only place to make something look bigger: the formulas keep real values, such as the stiffness of a steel beam, so that the numbers are right as well. What never changes, such as the length of a beam, takes the whole width.\\n" \
     "const k = fred.choice('Metal', { steel: 7.85, gold: 19.3 }); one of several. k.value is what the chosen word stands for.\\n" \

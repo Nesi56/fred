@@ -1206,7 +1206,7 @@ for (const x of [1, 2]) forest(x); function forest(n) { return n; }
     def test_when_a_loop_is_stopped(self):
         """Not one that is only long: what counts is how long the page has stood still."""
         kit = (ROOT / "ui/visual.html").read_text(); on = kit[kit.index("  let rounds = 0"):kit.index("  const place = ")]; self.assertIn("> 3000", on)
-        run = "const ours = e => e, out = [], late = (ms, f) => new Promise(r => setTimeout(() => r(f()), ms)), forever = () => { try { for (;on();); } catch (e) { return e.message; } };" + on.replace("3000", "60") + """
+        run = "const out = [], late = (ms, f) => new Promise(r => setTimeout(() => r(f()), ms)), forever = () => { try { for (;on();); } catch (e) { return e.message; } };" + on.replace("3000", "60") + """
             (async () => { let n = 0; for (let i = 0; on(), i < 5000; i++) n++; out.push(n);
               for (let k = 0; k < 8; k++) await late(15, () => { for (let i = 0; on(), i < 5000; i++) n++; }); out.push(n); // each of them is short
               out.push(forever()); try { on(); out.push("goes on"); } catch { out.push("stays stopped"); } // and all that his script does after it

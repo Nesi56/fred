@@ -48,7 +48,8 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
 .fred .numbers output { font-weight: 600; font-size: 1.13em; }
 .fred .numbers .long { flex-basis: 100%; }
 .fred .numbers .long output { font-weight: 400; font-size: 1em; }
-.fred > div:empty { display: none; }
+.fred .words p { margin: 0; }
+.fred > div:empty, .fred .without { display: none; }
 .fred [hidden] { display: none !important; }
 </style>
 <script>
@@ -95,12 +96,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   addEventListener("message", e => { if (e.data?.fred === "size" && e.data.px > 0) { root.style.fontSize = e.data.px * 15 / 16 + "px"; soon(); } });
   new ResizeObserver(soon).observe(root);
   /* A page with a mistake in its script only looks dead, so it says what is wrong, and the chat offers to have it put right. */
-  const ours = e => (e.ours = 1, e); /* thrown by a part, so the line that matters is the one that called it, not the throw */
-  const where = e => {
-    if (!e.error?.ours) return e.lineno;
-    const at = [...String(e.error.stack || "").matchAll(/:(\d+):\d+/g)];
-    return +at[1]?.[1] || 0;
-  };
+  const where = e => e.lineno > END ? e.lineno : [...String(e.error?.stack || "").matchAll(/:(\d+):\d+/g)].map(m => +m[1]).find(n => n > END) || 0; /* a line of his. What stands above END is not */
   const FAR = 1e4; /* when his script runs again, it does so this many lines further down: then a line says which run it is from */
   addEventListener("error", e => {
     if (!e.message || /ResizeObserver/.test(e.message)) return;
@@ -114,6 +110,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   const el = (tag, name, text) => { const e = document.createElement(tag); if (name) e.className = name; if (text) e.textContent = text; return e; };
   const own = (e, what) => Object.defineProperties(e, Object.fromEntries(Object.entries(what).map(([k, v]) => [k, { configurable: true, ...v }])));
   const now = v => typeof v === "function" ? v() : v;
+  const plainly = f => Object.fromEntries(["valueOf", "toString", "toFixed", "toPrecision"].map(k => [k, { value: (...a) => (f() ?? "")[k](...a) }])); /* he may write m * 2 for m.value * 2 */
   const TENS = [[1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"], [1e-12, "p"]];
   const power = v => { const [m, e] = v.toExponential(2).split("e"); return `${+m === 1 ? "" : +m === -1 ? "-" : `${+m} × `}10${[...String(+e)].map(c => "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"["-0123456789".indexOf(c)]).join("")}`; }; /* 4.5 × 10¹² */
   const show = (v, unit, figures = 3) => {
@@ -141,18 +138,23 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
 
   /* His script runs once. What it works out at the top from a slider, such as const I = b * h ** 3 / 12, would stay as it
    * was for good. So when such a slider moves, the whole script runs again, and each part gives back what it made the first
-   * time. Not if it puts things on the page itself or waits for something: those would be there twice. */
+   * time. Not if it puts things on the page itself or waits for something: those would be there twice. What listens is taken away first. */
   const parts = new Map(), used = new Set(), early = new Set();
   const part = (kind, label = "") => { let k = kind + label; while (used.has(k)) k += "+"; used.add(k); return parts.get(k) ?? parts.set(k, {}).get(k); };
-  const twice = /\b(createElement\w*|append\w*|prepend|insertAdjacent\w+|insertBefore|addEventListener|requestAnimationFrame|setTimeout|setInterval|Worker|document\.write\w*)\b|innerHTML\s*\+=/;
-  let script, stale = false, rerunning = false, stage = "script", nth = 0;
-  const rerun = () => {
+  const twice = /\b(createElement\w*|append\w*|prepend|insertAdjacent\w+|insertBefore|requestAnimationFrame|setTimeout|setInterval|Worker|document\.write\w*)\b|innerHTML\s*\+=/;
+  let script, stale = false, rerunning = false, stage = "script", nth = 0, listening = [];
+  const listen = EventTarget.prototype.addEventListener, deaf = l => { for (const [e, ...a] of l) e.removeEventListener(...a); };
+  EventTarget.prototype.addEventListener = function (...a) { if (stage === "script" && document.currentScript !== mine) listening.push([this ?? window, ...a]); return listen.apply(this, a); };
+  const once = () => { /* whether it cannot be run again */
     script ??= [...document.scripts].filter(e => e !== mine && !e.src && (!e.type || /javascript$/i.test(e.type))).map(e => e.text).join("\n;\n");
-    if (!script || twice.test(script)) return;
-    const was = [drawn, worked], e = el("script", "", `${"\n".repeat(FAR)}(() => {\n${script}\n})();`);
-    drawn = []; worked = []; flaws.length = 0; used.clear(); stage = "script"; nth = 0; rerunning = true;
+    return !script || twice.test(script);
+  };
+  const rerun = () => {
+    if (once()) return;
+    const was = [drawn, worked, listening], e = el("script", "", `${"\n".repeat(FAR)}(() => {\n${script}\n})();`);
+    deaf(listening); drawn = []; worked = []; listening = []; flaws.length = 0; used.clear(); stage = "script"; nth = 0; rerunning = true;
     document.body.append(e); e.remove(); /* runs it there and then */
-    if (!rerunning) { [drawn, worked] = was; return; } /* it broke off */
+    if (!rerunning) { deaf(listening); [drawn, worked, listening] = was; for (const [e, ...a] of listening) listen.apply(e, a); return; } /* it broke off */
     rerunning = false;
     for (const [k, p] of parts) if (p.box) p.box.hidden = !used.has(k); /* fewer bulbs, fewer numbers */
     for (const k of used) if (k.startsWith("number")) zone.numbers.append(parts.get(k).box); /* in his order */
@@ -171,14 +173,14 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   const on = () => {
     if (!hung && ++rounds % 1000) return true;
     since ||= (setTimeout(() => { since = rounds = 0; }), performance.now());
-    if (hung ||= performance.now() - since > 3000) throw ours(new Error("this loop has not ended after 3 seconds. Count its steps instead, as in for (let i = 0; i <= 100; i++)."));
+    if (hung ||= performance.now() - since > 3000) throw new Error("this loop has not ended after 3 seconds. Count its steps instead, as in for (let i = 0; i <= 100; i++).");
     return true;
   };
   const place = (kind, e) => {
     if (!zone) {
-      const box = el("div", "fred"), here = document.currentScript, put = () => document.body.append(box);
+      const box = el("div", "fred"), here = document.querySelector(".here") ?? document.currentScript, put = () => document.body.append(box); /* .here: src/page.c has moved the script from there */
       zone = {};
-      for (const k of ["drawings", "buttons", "sliders", "numbers"]) box.append(zone[k] = el("div", k));
+      for (const k of ["drawings", "buttons", "sliders", "numbers", "words"]) box.append(zone[k] = el("div", k));
       if (document.body?.contains(here)) here.before(box); else if (document.body) put(); else addEventListener("DOMContentLoaded", put);
     }
     zone[kind].append(e); again();
@@ -199,13 +201,14 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     const k = { K: "k", u: "µ", "μ": "µ" }[rest[0]] ?? rest[0]; /* two signs look like that µ */
     return n * (TENS.find(([, p]) => p && p === k)?.[0] ?? 1); };
 
+  const idle = new Set(); /* sliders that changed nothing when the page was tried. src/page.c leaves them out */
   const given_ = label => preset(label); /* what he wrote for something that is no control, such as the parts of a board */
 
   const slider = (label, ...given) => { /* from, to, start, unit, step; he puts the unit elsewhere now and then */
     const text = v => typeof v === "string" && (!v || isNaN(v)), unit = given.find(text) ?? "";
     let [from, to, start, step] = given.filter((v, i) => !text(v) && (v != null || i !== 3)).map(v => +now(v)); /* the end may be another slider, or worked out from one */
     if (!Number.isFinite(from) || !Number.isFinite(to)) /* a slider with no two ends has nowhere to slide, and every number worked out from it comes out NaN */
-      throw ours(new Error(`fred.slider needs a lowest and a highest number: fred.slider('${label}', 1, 50, 10, 'kg') is the name, from, to, where it starts, and the unit.`));
+      throw new Error(`fred.slider needs a lowest and a highest number: fred.slider('${label}', 1, 50, 10, 'kg') is the name, from, to, where it starts, and the unit.`);
     if (!Number.isFinite(start)) start = from;
     if (from > to) [from, to] = [to, from];
     const whole = [from, to, start].every(Number.isInteger), range = to - from, at = new Set([from, to, start]), E12 = [1, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
@@ -227,9 +230,9 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
       own(i, { /* numbers, where a browser has text: "10" + 5 is 105 */
         value: { get: () => { if (document.currentScript) early.add(p); return p.get(); }, set: v => { if (!rerunning) { p.set(v); moved(); } } },
         min: { get: () => p.from }, max: { get: () => p.to },
-        ...Object.fromEntries(["valueOf", "toString", "toFixed", "toPrecision"].map(k => [k, { value: (...a) => i.value[k](...a) }])) }); /* he may write m * 2 for m.value * 2 */
-      i.addEventListener("input", moved);
-      p.box.append(el("span", "", label), out, i); place("sliders", p.box);
+        ...plainly(() => i.value) });
+      listen.call(i, "input", moved); /* this one stays */
+      p.box.append(el("span", "", label), out, i); place("sliders", p.box); p.box.classList.toggle("without", idle.has(label));
     }
     p.input.setAttribute("max", p.marks.length - 1); p.set(was); /* where the user left it */
     return p.input;
@@ -294,7 +297,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     if (!p.box) {
       const out = p.out = el("output");
       const fresh = () => { if (p.f === undefined) return p.v; if (p.busy) { p.self = true; return NaN; } p.busy = true; try { const v = now(p.f); return v?.tagName ? v.value : v; } finally { p.busy = false; } }; /* a graph may need it before it is shown */
-      own(out, { value: { get: fresh, set: v => { p.v = v?.tagName ? v.value : v; out.textContent = show(p.v, p.unit); p.box?.classList.toggle("long", out.textContent.length > 44); } }, set: { value: v => { out.value = v; } } });
+      own(out, { ...plainly(fresh), value: { get: fresh, set: v => { p.v = v?.tagName ? v.value : v; out.textContent = show(p.v, p.unit); p.box?.classList.toggle("long", out.textContent.length > 44); } }, set: { value: v => { out.value = v; } } });
       p.box = el("div"); p.box.append(el("span", "", label), out); place("numbers", p.box);
     }
     if (f !== undefined) worked.push(() => { if (by && !p.met) { p.met = true; reach(label, unit, f, by); } p.out.value = p.out.value; if (Number.isNaN(p.v)) lost.add(p.self ? `${label}, which is worked out from itself,` : label); });
@@ -340,7 +343,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
       else if (kind === "diode" || kind === "led") { this.area(c, [at(-11, -10), at(-11, 10), at(11, 0)]); l([11, -11], [11, 11]); if (kind === "led") for (const e of [-5, 4]) { const [a, b] = at(e, -13), [f, g] = at(e + 8, -24); this.save(); this.lineWidth = 1.4; this.arrow(a, b, f, g, c); this.restore(); } }
       else if (kind === "lamp" || kind === "source") { this.ring(mx, my, size, c); if (kind === "lamp") { l([-9, -9], [9, 9]); l([-9, 9], [9, -9]); } else this.path(c, Array.from({ length: 17 }, (_, i) => [mx - 9 + i * 18 / 16, my - 5.5 * Math.sin(i / 8 * Math.PI)])); }
       else if (kind === "switch" || kind === "open") { l([-16, 0], kind === "open" ? [13, -14] : [16, 0]); this.dot(...at(-16, 0), 3, c); this.dot(...at(16, 0), 3, c); }
-      else if (kind !== "wire") throw ours(new Error(`There is no part called ${kind}. There are: resistor, capacitor, coil, diode, led, battery, source, lamp, switch, open, wire.`));
+      else if (kind !== "wire") throw new Error(`There is no part called ${kind}. There are: resistor, capacitor, coil, diode, led, battery, source, lamp, switch, open, wire.`);
       if (s) { const flat = Math.abs(ux) > .7, r = { coil: 14, resistor: 15, led: 28 }[kind] ?? 20; this.words(s, mx + (flat ? 0 : r + 2), my + (flat ? -r - 1 : 5), c, flat ? "center" : "left"); }
     },
   };
@@ -380,14 +383,18 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     if (k) sizes[k] = first;
     return Math.min(first, room / v);
   };
-  const graph = ({ x = "", y = "", from = 0, to = 1, curve, height = 280, log = "", mark, labels = [] }) => { /* log: "x", "y" or "xy"; mark: where on x we are now */
+  const graph = ({ x = "", y = "", from = 0, to = 1, curve, curves, lines: list, height = 280, log = "", mark, labels = [] }) => { /* log: "x", "y" or "xy"; mark: where on x we are now */
+    /* One formula, or several: { Sun: x => ..., Moon: x => ... }. He also writes [["Sun", x => ...], ...] and [{ label: "Sun", fn: x => ... }, ...]. */
+    const given = curve ?? curves ?? list, among = (v, is) => [v && typeof v === "object" ? Object.values(v) : v].flat().find(v => typeof v === is);
+    const formulas = typeof given === "function" ? [["", given]] : Object.entries(given ?? {}).map(([k, v]) => [among(v, "string") ?? (Array.isArray(given) ? labels[k] ?? "" : k), among(v, "function")]).filter(([, f]) => f);
+    if (!formulas.length) throw new Error("fred.graph needs a formula: curve: x => ..., or for several lines curve: { Sun: x => ..., Moon: x => ... }.");
     const INKS = ["--blue", "--orange", "--violet", "--green"], TOPS = [1, 1.5, 2, 3, 4, 5, 6, 8, 10], n = 400;
     const [[xname, xunit], [yname, yunit]] = [x, y].map(s => (/^(.+?)(?:, *| *\()([^(),]+)\)?$/.exec(s) || [s, s, ""]).slice(1));
     const p = part("graph", y);
     const c = drawing(height, (g, w, h) => {
       let { top = 0, low = 0, hand } = p;
-      const a = now(from), b = now(to), several = typeof curve === "function" && curve(a); /* he may give back a list */
-      const lines = Array.isArray(several) ? several.map((_, i) => [labels[i] ?? "", x => curve(x)[i]]) : typeof curve === "function" ? [["", curve]] : Object.entries(curve);
+      const a = now(from), b = now(to), several = formulas.length === 1 && formulas[0][1](a); /* he may give back a list */
+      const lines = Array.isArray(several) ? several.map((_, i) => [labels[i] ?? "", x => formulas[0][1](x)[i]]) : formulas;
       const far = log.includes("x"), steep = log.includes("y"), tens = (a, b) => Array.from({ length: Math.floor(Math.log10(b) + 1e-9) - Math.ceil(Math.log10(a) - 1e-9) + 1 }, (_, i) => 10 ** (Math.ceil(Math.log10(a) - 1e-9) + i));
       const at = i => far ? a * (b / a) ** (i / n) : a + (b - a) * i / n, ys = lines.map(([, f]) => Array.from({ length: n + 1 }, (_, i) => f(at(i)))), all = ys.flat().filter(Number.isFinite);
       if (!all.length) lost.add(y);
@@ -435,7 +442,16 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   };
   /* A file to keep, such as a board for KiCad. The box it is shown in may not save anything, so the chat does. */
   const file = (label, name, f) => button(label, () => parent.postMessage({ fred: "file", name: String(now(name)), text: String(f()) }, "*"));
-  window.fred = { slider, button, choice, number, graph, drawing, grab, fit, show, ticks, file, again, given: given_, on, amiss: s => { flaws.push(s); } }; /* amiss: what he is to put right before the user sees it */
+  /* He is not told of these two, but calls them now and then, and it is clear what he means: some words below, and what is to be done after every change. */
+  let words;
+  const tell = (...s) => {
+    const p = words = document.currentScript || !words ? part("words") : words, put = () => { p.box.replaceChildren(...s.map(now).flatMap(v => v instanceof Node ? [v] : [...Object.assign(el("span"), { innerHTML: v ?? "" }).childNodes, " "])); }; /* what a button writes takes the place of what was there */
+    p.box ??= place("words", el("p")); p.box.hidden = false;
+    if (s.some(v => typeof v === "function")) worked.push(put); else put();
+  };
+  const change = (...a) => { const f = a.find(v => typeof v === "function"); if (f) worked.push(() => f()); again(); };
+  listen.call(window, "input", () => { if (zone) again(); }); /* a field of his own */
+  window.fred = { slider, button, choice, number, graph, drawing, grab, fit, show, ticks, file, again, write: tell, text: tell, showText: tell, render: tell, change, onChange: change, given: given_, on, without: label => { idle.add(label); }, amiss: s => { flaws.push(s); } }; /* amiss: what he is to put right before the user sees it */
   for (const f of ["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sqrt", "hypot", "exp", "PI"]) window[f] ??= Math[f]; /* he forgets the Math now and then */
 
   /* The chat has a page tried before it shows it: every control from one end to the other, and every button once.
@@ -449,7 +465,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     const rest = ms => new Promise(r => setTimeout(r, ms)), all = s => [...document.querySelectorAll(s)], found = [];
     const words = () => { const b = document.body.cloneNode(true); b.querySelectorAll("label, script, style").forEach(e => e.remove()); return b.textContent; };
     const seen = () => all("canvas").map(c => c.toDataURL()).join() + all("svg").map(s => s.outerHTML).join() + words();
-    const broken = where => { for (const l of lost) found.push(`${where}, ${l} is not a number.`); if (!lost.size && /\b(NaN|undefined)\b/.test(words())) found.push(`${where}, the page says NaN or undefined.`); };
+    const broken = where => { for (const l of lost) found.push(`${where}, ${l} is not a number.`); const no = !lost.size && /\bNaN\b|\bundefined\b|\[object \w+\]/.exec(words()); if (no) found.push(`${where}, the page says ${no[0]}.`); };
     await rest(200);
     if (kind === "ready") { /* it was tried when it was made, so he is only told what there is, once it has settled */
       const numbers = () => all(".fred .numbers > div").filter(e => !e.hidden).map(e => [...e.querySelectorAll("span, output")].map(x => x.textContent).join(": ")).join("; "), there = ([k, p]) => !p.box?.hidden && p.box?.isConnected;
@@ -465,9 +481,10 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     written.clear(); again();
     const was = seen(); await rest(60);
     const still = was === seen(), pairs = s => all(s).map(e => [...e.querySelectorAll("span, output")].map(x => x.textContent).join(" "));
-    const set = pairs(".fred .sliders label"), out = [...pairs(".fred .numbers > div"), ...[...written].filter(s => /\d/.test(s) && Number.isNaN(+s.replaceAll(",", "")) && !set.some(t => t.endsWith(s)))]; /* not the figures along a graph */
+    const set = pairs(".fred .sliders label:not(.without)"), out = [...pairs(".fred .numbers > div"), ...[...written].filter(s => /\d/.test(s) && Number.isNaN(+s.replaceAll(",", "")) && !set.some(t => t.endsWith(s)))]; /* not the figures along a graph */
     const says = out.length ? `At the start, ${set.length ? `with ${set.join(", ")}, ` : ""}it says: ${out.join("; ")}.` : ""; /* he cannot see it, but he can tell that a number cannot be right */
-    for (const i of fault ? [] : all("input[type=range]")) {
+    const sliders = all("input[type=range]").filter(i => !i.closest(".without")), dead = [];
+    for (const i of fault ? [] : sliders) {
       const start = i.value, name = (i.labels[0]?.querySelector("span") || i.labels[0])?.textContent.trim() || i.id, at = [];
       for (const v of [i.min, i.max, +i.min + (i.max - i.min) * .37, start]) { /* a wheel looks the same at 0° and at 360° */
         lost.clear();
@@ -476,13 +493,16 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
         if (fault) { fault = `With ${name} at ${i.value}: ${fault}`; break; }
         if (at.length === 3 && !found.length) broken(`With ${name} at ${i.value}`); /* not at the ends: a resistor of 0 may well be one too few */
       }
-      if (still && !document.hidden && at.every(s => s === at[0])) found.push(`Moving ${name} changes nothing.`);
+      if (still && !document.hidden && at.every(s => s === at[0])) dead.push([name, [...parts.values()].find(p => p.input === i)]);
       if (fault) break;
     }
+    if (!found.length && dead.length === sliders.length && dead.length > 1) found.push("No slider changes anything. Use them in the formulas and in the drawing.");
+    else if (!found.length) for (const [name, p] of dead) found.push(`Moving ${name} changes nothing${early.has(p) && once() ? ": what is worked out from it is only worked out once, at the start. Make that a function, as in const area = () => 3 * width.value, and use area()" : ""}.`); /* src/page.c knows the short one */
     for (const b of all("button")) if (!fault) { b.click(); await rest(40); }
     const drawn = c => { const b = document.createElement("canvas"); b.width = c.width; b.height = c.height; return b.toDataURL() !== c.toDataURL(); };
-    const empty = !!fault && !document.querySelector("svg *, input, button, table, img, .fred .numbers > div") && !all("canvas").some(drawn); /* words alone are not what was asked for */
+    const empty = !!fault && !document.querySelector("svg *, input, button, td, img, .fred .numbers > div") && !all("canvas").some(drawn); /* words alone are not what was asked for */
     parent.postMessage({ fred: "tried", fault: fault || found.slice(0, 3).join(" "), line, at, says, empty }, "*");
   });
+  const END = +/:(\d+):\d+/.exec(new Error().stack)?.[1] || 0; /* the last line of the parts: what follows is his */
 })();
 </script>
