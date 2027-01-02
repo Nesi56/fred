@@ -1,0 +1,29 @@
+<!--
+title: Transistor as switch and amplifier
+group: Electrical engineering 10
+about: An NPN transistor: a thin P layer, the base, between two N layers. A small current into the base lets a large one through, from the collector to the emitter. With too little it is shut, with plenty it is fully open, and in between it amplifies. In between is also where it gets hot.
+controls: Input (0 V to 10 V, now 2 V); Resistor at the base (100 Ω to 1 MΩ, now 47 kΩ); Resistor at the collector (10 Ω to 10 kΩ, now 1 kΩ); Supply (3 V to 24 V, now 12 V); Gain of the transistor (50 to 500, now 200)
+asked: transistor, npn transistor, bipolar transistor, bjt
+also: npn bjt base collector emitter gain saturation load line amplifier switch bipolar
+-->
+<script>
+const Vin = fred.slider("Input", 0, 10, 2, "V", .05), RB = fred.slider("Resistor at the base", 100, 1e6, 47000, "~Ω"), RC = fred.slider("Resistor at the collector", 10, 10000, 1000, "~Ω"), V = fred.slider("Supply", 3, 24, 12, "V", .5), B = fred.slider("Gain of the transistor", 50, 500, 200, "", 10);
+const IB = (v = Vin.value) => Math.max(0, (v - .65) / RB.value), most = () => (V.value - .15) / RC.value, IC = (v = Vin.value) => Math.min(B.value * IB(v), most()), VCE = (v = Vin.value) => V.value - IC(v) * RC.value, full = () => B.value * IB() >= most();
+fred.drawing(330, (g, w, h, seconds) => {
+  const x = 190, y0 = 34, y1 = 296, yc = 178, r = 27;
+  g.words(`+${fred.show(V.value, "V")}`, x + 10, y0 + 2); g.path("ink", [x - 16, y0 - 2], [x + 4, y0 - 2]); g.part("resistor", x, y0, x, yc - 34, fred.show(RC.value, "~Ω", 12));
+  g.ring(x - 7, yc, r, "ink"); g.lineWidth = 4; g.path("ink", [x - 16, yc - 15], [x - 16, yc + 15]); g.lineWidth = 2; g.path("ink", [x, yc - 34], [x, yc - 17], [x - 16, yc - 7]); g.arrow(x - 16, yc + 7, x, yc + 17, "ink"); g.path("ink", [x, yc + 17], [x, y1]); g.path("ink", [x - 14, y1], [x + 14, y1]); g.path("ink", [x - 8, y1 + 5], [x + 8, y1 + 5]);
+  g.part("resistor", 46, yc, x - 16, yc, fred.show(RB.value, "~Ω", 12)); g.dot(44, yc, 4, "ink"); g.words(fred.show(Vin.value, "V"), 44, yc + 24, "ink", "center");
+  const s = i => i < 1e-9 ? 0 : Math.max(0, 75 + 18 * Math.log10(i)); g.flow("orange", seconds * s(IC()), [[x, y0], [x, yc - 17]]); g.flow("orange", seconds * s(IC()), [[x, yc + 17], [x, y1]]); g.flow("orange", seconds * s(IB()), [[46, yc], [x - 18, yc]]);
+  g.path("ink", [x, yc - 42], [x + 50, yc - 42]); g.dot(x + 52, yc - 42, 4, "ink"); g.words(fred.show(VCE(), "V"), x + 60, yc - 37, "blue");
+  const a = Math.max(330, w * .46), b = w - 10, top = 30, low = h - 44, IM = most() * 1.18, X = v => a + (b - a) * v / V.value, Y = i => low - (low - top) * i / IM;
+  g.path("mute", [a, top], [a, low], [b, low]); for (const t of fred.ticks(0, V.value, 5)) g.words(fred.show(t), X(t), low + 19, "mute", "center"); for (const t of fred.ticks(0, IM, 4)) if (t) g.words(fred.show(t, "~"), a - 7, Y(t) + 5, "mute", "right"); g.words("current, A", a - 20, 16, "mute"); g.words("voltage on the transistor, V", b, low + 38, "mute", "right");
+  const line = i => [[X(0), Y(0)], [X(.12), Y(i * .8)], [X(.3), Y(i)], [X(V.value), Y(i)]]; for (let k = 1; k <= 5; k++) { g.globalAlpha = .55; g.path("mute", line(most() * k / 5)); } g.globalAlpha = 1; if (B.value * IB() <= IM) g.path("orange", line(B.value * IB()));
+  g.path("blue", [X(0), Y(V.value / RC.value)], [X(V.value), Y(0)]); g.dot(X(VCE()), Y(IC()), 7, full() ? "green" : IC() ? "red" : "ink"); g.words(!IC() ? "shut" : full() ? "fully open" : "amplifies", X(VCE()) + 12, Y(IC()) - 10, "ink", "left", true);
+});
+fred.graph({ x: "Input, V", y: "Output, V", from: 0, to: 10, curve: v => VCE(v), mark: () => Vin.value, height: 180 });
+fred.number("Into the base", "~A", IB);
+fred.number("Through the collector", "~A", IC);
+fred.number("Heat in the transistor", "~W", () => IC() * VCE());
+fred.number("Small changes come out", "times as large", () => IC() && !full() ? -B.value * RC.value / RB.value : 0);
+</script>

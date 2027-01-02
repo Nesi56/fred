@@ -1,0 +1,25 @@
+<!--
+title: Transformer
+group: Electrical engineering 8
+about: Two coils around one iron core. The changing current in the first makes a changing field in the iron, and that makes a voltage in the second, in the ratio of the turns. Voltage up means current down; the power stays.
+controls: Voltage in (1 V to 400 V, now 230 V); Turns on the left (10 to 2,000, now 900); Turns on the right (10 to 2,000, now 50); Load (1 Ω to 100 kΩ, now 10 Ω); or what is wanted: Voltage out (it then sets turns on the right)
+asked: transformer, electric transformer, electrical transformer
+also: turns ratio primary secondary winding induction step up step down core flux alternating current isolation
+-->
+<script>
+const U1 = fred.slider("Voltage in", 1, 400, 230, "V", 1), N1 = fred.slider("Turns on the left", 10, 2000, 900, "", 10), N2 = fred.slider("Turns on the right", 10, 2000, 50, "", 10), R = fred.slider("Load", 1, 1e5, 10, "~Ω");
+const U2 = () => U1.value * N2.value / N1.value, I2 = () => U2() / R.value, I1 = () => I2() * N2.value / N1.value;
+fred.drawing(300, (g, w, h, seconds) => {
+  const x0 = w / 2 - 120, x1 = w / 2 + 120, y0 = 42, y1 = 258, T = 38, s = Math.sin(seconds * 2.4), q = Math.cos(seconds * 2.4);
+  g.area("mute", [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], .4); g.area("paper", [[x0 + T, y0 + T], [x1 - T, y0 + T], [x1 - T, y1 - T], [x0 + T, y1 - T]]);
+  const loop = [[x0 + T / 2, y1 - T / 2], [x0 + T / 2, y0 + T / 2], [x1 - T / 2, y0 + T / 2], [x1 - T / 2, y1 - T / 2], [x0 + T / 2, y1 - T / 2]]; g.globalAlpha = .25 + .75 * Math.abs(s); g.flow("violet", 46 * (1 - q), loop, 30); g.globalAlpha = 1; g.words("field in the iron", w / 2, y0 - 10, "violet", "center");
+  const coil = (x, n, c, side) => { const m = Math.max(2, Math.min(24, Math.round(n / 50) + 2)), a = y0 + T + 8, b = y1 - T - 8; for (let i = 0; i < m; i++) { const y = a + (b - a) * (i + .5) / m; g.lineWidth = Math.max(2, 5 - m / 6); g.path(c, [x - 5, y + 3], [x + T + 5, y - 3]); } g.lineWidth = 2; const X = side < 0 ? x - 5 : x + T + 5, far = X + side * 74; g.path(c, [X, a + 2], [far, a + 2], [far, h / 2 - 20]); g.path(c, [X, b - 2], [far, b - 2], [far, h / 2 + 20]); return far; };
+  const L = coil(x0, N1.value, "blue", -1), M = coil(x1 - T, N2.value, "orange", 1); g.part("source", L, h / 2 + 24, L, h / 2 - 24, "", "blue"); g.part("resistor", M, h / 2 - 30, M, h / 2 + 30, "", "orange");
+  g.words(fred.show(U1.value, "V"), L - 24, h / 2 + 5, "blue", "right"); g.words(fred.show(U2(), "~V"), M + 18, h / 2 + 5, "orange"); g.words(`${N1.value} turns`, x0 - 12, y1 - 6, "blue", "right"); g.words(`${N2.value} turns`, x1 + 12, y1 - 6, "orange");
+});
+fred.number("Voltage out", "~V", U2, [N2, N1]);
+fred.number("Current out", "~A", I2);
+fred.number("Current in", "~A", I1);
+fred.number("Power", "~W", () => U2() * I2());
+fred.number("The source sees the load as", "~Ω", () => R.value * (N1.value / N2.value) ** 2);
+</script>

@@ -1,0 +1,29 @@
+<!--
+title: LED and its resistor
+group: Electrical engineering 2
+about: An LED lets hardly any current through until its voltage is reached, and then almost any amount. So a resistor has to set the current. Where the line of the resistor crosses the curve of the LED is what really flows.
+controls: LED (red / yellow / green / blue / white, now red); Supply (1.5 V to 24 V, now 5 V); Resistor (1 Ω to 100 kΩ, now 150 Ω); Wanted current (1 mA to 30 mA, now 20 mA); or what is wanted: Current (it then sets resistor)
+fits: white => LED=white | blue => LED=blue | green => LED=green | yellow => LED=yellow | red => LED=red
+asked: led, led resistor, resistor for an led, led with a resistor, led circuit
+also: diode forward voltage load line series resistor light emitting brightness e12 semiconductor curve
+-->
+<script>
+const LEDS = { red: 1.9, yellow: 2.1, green: 2.2, blue: 3.1, white: 3.1 }, led = fred.choice("LED", LEDS), U = fred.slider("Supply", 1.5, 24, 5, "V", .1), R = fred.slider("Resistor", 1, 1e5, 150, "~Ω"), want = fred.slider("Wanted current", 1, 30, 20, "mA", 1);
+const VT = .05, curve = v => 20 * Math.exp((v - led.value) / VT) - 20 * Math.exp(-led.value / VT); /* mA, and 20 mA at the voltage on the box */
+const at = () => { let a = 0, b = U.value; for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (curve(m) > (U.value - m) / R.value * 1000) b = m; else a = m; } return a; }, I = () => (U.value - at()) / R.value * 1000;
+const need = () => (U.value - led.value - VT * Math.log(want.value / 20)) / want.value * 1000, E12 = [10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82], buy = r => { for (let ten = .1; ten < 1e7; ten *= 10) for (const e of E12) if (e * ten >= r * .999) return e * ten; };
+fred.drawing(330, (g, w, h, seconds) => {
+  const x0 = 64, x1 = 236, y0 = 60, y1 = 262, i = I(), C = { red: "rgb(226 50 44)", yellow: "rgb(224 176 20)", green: "rgb(50 170 60)", blue: "rgb(60 110 240)", white: "rgb(150 190 240)" }[led.name];
+  const glow = Math.min(1, i / 25); for (let k = 6; k; k--) { g.globalAlpha = .1 * glow; g.dot(x1, (y0 + y1) / 2, 16 + k * 9, C); } g.globalAlpha = 1;
+  g.part("battery", x0, y0, x0, y1); g.words(fred.show(U.value, "V"), x0 - 22, (y0 + y1) / 2 + 5, "ink", "right"); g.part("resistor", x0, y0, x1, y0, fred.show(R.value, "~Ω", 12)); g.part("led", x1, y0, x1, y1, "", i > .2 ? C : "ink"); g.path("ink", [x1, y1], [x0, y1]);
+  g.flow("orange", seconds * (i < .001 ? 0 : 40 + 24 * Math.log10(i)), [[x0, (y0 + y1) / 2 - 20], [x0, y0], [x1, y0], [x1, (y0 + y1) / 2 - 14]]);
+  const a = 320, b = w - 12, top = 30, low = h - 44, VM = Math.max(U.value, 4), IM = Math.max(30, Math.min(120, U.value / R.value * 1100)), X = v => a + (b - a) * v / VM, Y = i => low - (low - top) * i / IM;
+  g.path("mute", [a, top], [a, low], [b, low]); for (const t of fred.ticks(0, IM, 4)) g.words(fred.show(t), a - 8, Y(t) + 5, "mute", "right"); for (const t of fred.ticks(0, VM, 5)) g.words(fred.show(t), X(t), low + 19, "mute", "center"); g.words("current, mA", a - 34, 15, "mute"); g.words("voltage on the LED, V", b, low + 38, "mute", "right");
+  const pts = f => Array.from({ length: 401 }, (_, j) => VM * j / 400).map(v => [v, f(v)]).filter(p => p[1] <= IM * 1.02 && p[1] >= 0).map(([v, i]) => [X(v), Y(i)]);
+  g.path(C, pts(curve)); g.path("ink", pts(v => (U.value - v) / R.value * 1000)); g.dot(X(at()), Y(i), 6, "orange"); g.words("resistor", ...(pts(v => (U.value - v) / R.value * 1000).slice(-60)[0] ?? [b, low]).map((v, j) => v + (j ? -12 : 0)), "ink", "center", true);
+});
+fred.number("Current", "mA", I, [R, U]);
+fred.number("On the LED", "V", at);
+fred.number("Heat in the resistor", "~W", () => (I() / 1000) ** 2 * R.value);
+fred.number("For the wanted current take", "", () => need() > 0 ? `${fred.show(buy(need()), "~Ω")} (worked out: ${fred.show(need(), "~Ω")})` : "a higher supply");
+</script>

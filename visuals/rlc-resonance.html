@@ -1,0 +1,26 @@
+<!--
+title: Coil, capacitor and resistor
+group: Electrical engineering 5
+about: A coil holds back fast changes and a capacitor slow ones. At one frequency the two cancel each other, and the current is as large as the resistor alone allows. Each of them can then carry many times the supply voltage. Radios find their station this way.
+controls: Resistor (100 mΩ to 10 kΩ, now 10 Ω); Coil (10 nH to 1 H, now 100 µH); Capacitor (1 pF to 1 mF, now 10 nF); Frequency (10 Hz to 1 GHz, now 120 kHz); or what is wanted: Resonance at (it then sets capacitor)
+asked: rlc circuit, series rlc circuit, lc circuit, rlc resonance, tuned circuit
+also: rlc series resonance impedance reactance phasor quality factor bandwidth tuned circuit inductor ac
+-->
+<script>
+const R = fred.slider("Resistor", .1, 1e4, 10, "~Ω"), L = fred.slider("Coil", 1e-8, 1, 1e-4, "~H"), C = fred.slider("Capacitor", 1e-12, 1e-3, 1e-8, "~F"), f = fred.slider("Frequency", 10, 1e9, 1.2e5, "~Hz"), U = 1;
+const f0 = () => 1 / (2 * Math.PI * Math.sqrt(L.value * C.value)), XL = f => 2 * Math.PI * f * L.value, XC = f => 1 / (2 * Math.PI * f * C.value), Z = f => Math.hypot(R.value, XL(f) - XC(f)), I = f => U / Z(f);
+fred.button("Set to the resonance", () => { f.value = f0(); });
+fred.drawing(300, (g, w, h) => {
+  const y0 = 46, y1 = 250, x0 = 46, x1 = Math.min(330, w * .46), i = I(f.value), r = i * R.value, l = i * XL(f.value), c = i * XC(f.value);
+  g.part("source", x0, y1, x0, y0); g.words(fred.show(U, "V"), x0 + 22, (y0 + y1) / 2 + 5); g.part("resistor", x0, y0, (x0 + x1) / 2, y0, fred.show(R.value, "~Ω", 12)); g.part("coil", (x0 + x1) / 2, y0, x1, y0, fred.show(L.value, "~H", 12)); g.part("capacitor", x1, y0, x1, y1, fred.show(C.value, "~F", 12)); g.path("ink", [x0, y1], [x1, y1]);
+  const cx = Math.max(x1 + 130, w * .7), cy = h / 2, k = 104 / Math.max(r, l, c, U); /* the arrows all have the current to the right */
+  g.ring(cx, cy, U * k, "line"); g.arrow(cx, cy, cx + r * k, cy, "orange", r * k > 20 ? "resistor" : ""); g.arrow(cx, cy, cx, cy - l * k, "blue", "coil"); g.arrow(cx, cy, cx, cy + c * k, "green", "capacitor");
+  g.lineWidth = 3; g.arrow(cx, cy, cx + r * k, cy - (l - c) * k, "red"); g.lineWidth = 2; g.words("red: all three together, always 1 V", w, h - 2, "red", "right", true);
+});
+fred.graph({ x: "Frequency, ~Hz", y: "Current at 1 V, ~A", from: () => f0() / 100, to: () => f0() * 100, log: "x", curve: I, mark: () => f.value, height: 220 });
+fred.number("Resonance at", "~Hz", f0, [C, L]);
+fred.number("Resistance to this frequency", "~Ω", () => Z(f.value));
+fred.number("The current", "", () => { const a = Math.atan2(XL(f.value) - XC(f.value), R.value) * 180 / Math.PI; return Math.abs(a) < .5 ? "keeps step with the voltage" : `${a > 0 ? "comes later" : "comes earlier"} by ${fred.show(Math.abs(a), "°")}`; });
+fred.number("Quality", "", () => Math.sqrt(L.value / C.value) / R.value);
+fred.number("On the capacitor", "~V", () => I(f.value) * XC(f.value));
+</script>

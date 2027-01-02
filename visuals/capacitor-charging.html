@@ -1,0 +1,34 @@
+<!--
+title: Charging a capacitor
+group: Electrical engineering 3
+about: A capacitor fills through a resistor quickly at first and then slower and slower. After a time of resistance times capacitance it is 63% full, after five times that it counts as full.
+controls: Resistor (10 Ω to 1 MΩ, now 10 kΩ); Capacitor (1 nF to 10 mF, now 100 µF); Supply (1 V to 24 V, now 9 V); Switch (charge / discharge, now charge); or what is wanted: Time constant (it then sets capacitor)
+fits: charging => Switch=charge | discharging => Switch=discharge
+asked: capacitor, charging capacitor, charging and discharging a capacitor, discharging a capacitor, rc circuit, rc time constant
+also: rc circuit time constant capacitance discharge exponential timer energy stored
+-->
+<script>
+const R = fred.slider("Resistor", 10, 1e6, 10000, "~Ω"), C = fred.slider("Capacitor", 1e-9, 1e-2, 1e-4, "~F"), U = fred.slider("Supply", 1, 24, 9, "V", .5), on = fred.choice("Switch", ["charge", "discharge"]);
+const tau = () => R.value * C.value, SHOW = 1.7; /* one time constant lasts this long here */
+let state = "", since = 0, from = 0, t = 0;
+const level = x => state === "charge" ? U.value + (from - U.value) * Math.exp(-x) : from * Math.exp(-x), flow_ = x => (state === "charge" ? U.value - level(x) : -level(x)) / R.value;
+fred.drawing(270, (g, w, h, seconds) => {
+  if (seconds < since) { since = 0; from = 0; state = ""; }
+  if (state !== on.name) { from = state ? level((seconds - since) / SHOW) : on.name === "charge" ? 0 : U.value; state = on.name; since = seconds; }
+  t = (seconds - since) / SHOW; const v = level(t), i = flow_(t), x0 = w * .16, xs = w * .33, x1 = w * .66, y0 = 52, y1 = 226, up = state === "charge";
+  g.part("battery", x0, y0, x0, y1); g.words(fred.show(U.value, "V"), x0 - 24, (y0 + y1) / 2 + 5, "ink", "right");
+  g.path("ink", [x0, y0], [xs - 20, y0]); g.path("ink", [x0, y1], [x1, y1]); g.path("ink", [xs, y1], [xs, y0 + 40]); g.dot(xs, y1, 3.5, "ink");
+  g.dot(xs - 20, y0, 4, "ink"); g.dot(xs, y0 + 40, 4, "ink"); g.dot(xs + 22, y0, 4, "ink"); g.lineWidth = 3; g.path("ink", [xs + 22, y0], up ? [xs - 18, y0 - 1] : [xs + 1, y0 + 37]); g.lineWidth = 2;
+  g.part("resistor", xs + 22, y0, x1, y0, fred.show(R.value, "~Ω", 12)); const far = far => far * 240 * (1 - Math.exp(-t)) * (up ? (U.value - from) / U.value : -from / U.value);
+  g.flow("orange", far(1), up ? [[x0, (y0 + y1) / 2 - 20], [x0, y0], [x1, y0], [x1, 120]] : [[xs, y1], [xs, y0 + 40], [xs + 22, y0], [x1, y0], [x1, 120]]);
+  const W = 62, a = 128, b = 152; g.path("ink", [x1, y0], [x1, a]); g.path("ink", [x1, b], [x1, y1]); g.lineWidth = 4; g.path("ink", [x1 - W, a], [x1 + W, a]); g.path("ink", [x1 - W, b], [x1 + W, b]); g.lineWidth = 2;
+  const n = Math.round(v / U.value * 11); for (let j = 0; j < n; j++) { const x = x1 - W + 8 + j * (2 * W - 16) / 10; g.words("+", x, a - 6, "red", "center"); g.words("–", x, b + 15, "blue", "center"); }
+  g.words(fred.show(C.value, "~F", 12), x1 + W + 12, 145); g.words(fred.show(v, "V"), x1 + W + 12, 166, "blue");
+  g.words(`${fred.show(t * tau(), "~s")} since the switch`, 0, 15, "mute");
+});
+fred.graph({ x: "Time, ~s", y: "Voltage, V", from: 0, to: () => 5 * tau(), curve: { "on the capacitor": s => level(s / tau()), "on the resistor": s => flow_(s / tau()) * R.value }, mark: () => t * tau(), height: 220 });
+fred.number("Time constant", "~s", tau, [C, R]);
+fred.number("Full, more than 99%, after", "~s", () => 5 * tau());
+fred.number("Current now", "~A", () => Math.abs(flow_(t)));
+fred.number("Energy when full", "~J", () => C.value * U.value ** 2 / 2);
+</script>

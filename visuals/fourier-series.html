@@ -1,0 +1,29 @@
+<!--
+title: Any wave from plain waves
+group: Electrical engineering 15
+about: A square wave, or any other that repeats, is a sum of plain waves of 1, 2, 3 times its frequency. The circles turn at these speeds and add up. At a sharp edge a small overshoot always stays.
+controls: Wave (square / sawtooth / triangle, now square); Plain waves added (1 to 60, now 5)
+fits: sawtooth wave => Wave=sawtooth | triangle wave => Wave=triangle | sawtooth => Wave=sawtooth | square wave => Wave=square
+asked: fourier, fourier series, harmonics of a square wave
+also: fourier series harmonics spectrum square wave sawtooth triangle epicycles gibbs signal frequency synthesizer
+-->
+<script>
+const shape = fred.choice("Wave", ["square", "sawtooth", "triangle"]), many = fred.slider("Plain waves added", 1, 60, 5, "", 1);
+const part = k => shape.name === "square" ? [2 * k - 1, 4 / Math.PI / (2 * k - 1)] : shape.name === "triangle" ? [2 * k - 1, 8 / Math.PI ** 2 * (k % 2 ? 1 : -1) / (2 * k - 1) ** 2] : [k, 2 / Math.PI * (k % 2 ? 1 : -1) / k];
+const parts = () => Array.from({ length: many.value }, (_, i) => part(i + 1)), sum = (a, l = parts()) => l.reduce((s, [n, b]) => s + b * Math.sin(n * a), 0);
+const goal = a => { a = ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return shape.name === "square" ? (a < Math.PI ? 1 : -1) : shape.name === "sawtooth" ? (a < Math.PI ? a / Math.PI : a / Math.PI - 2) : a < Math.PI / 2 ? 2 * a / Math.PI : a < 1.5 * Math.PI ? 2 - 2 * a / Math.PI : 2 * a / Math.PI - 4; };
+fred.drawing(350, (g, w, h, seconds) => {
+  const t = seconds * 1.1, k = 66, cy = 112, l = parts(); let x = 118, y = cy; g.lineWidth = 1.2;
+  for (const [n, b] of l) { const r = Math.abs(b) * k; if (r > .8) { g.globalAlpha = .55; g.ring(x, y, r, "mute"); g.globalAlpha = 1; } const nx = x + b * k * Math.cos(n * t), ny = y - b * k * Math.sin(n * t); g.path("ink", [x, y], [nx, ny]); x = nx; y = ny; }
+  g.lineWidth = 2; const x0 = 250, x1 = w - 4, N = 500, X = i => x0 + (x1 - x0) * i / N, back = i => t - i / N * 3.6 * Math.PI;
+  g.globalAlpha = .45; g.setLineDash([4, 4]); g.path("mute", Array.from({ length: N + 1 }, (_, i) => [X(i), cy - k * goal(back(i))])); g.setLineDash([]); g.globalAlpha = 1;
+  g.path("blue", Array.from({ length: N + 1 }, (_, i) => [X(i), cy - k * sum(back(i), l)])); g.setLineDash([2, 4]); g.path("mute", [x, y], [x0, y]); g.setLineDash([]); g.dot(x, y, 4, "blue"); g.dot(x0, y, 4, "blue");
+  const base = h - 26, top = 82, n = Math.max(12, l[l.length - 1][0]), W = (w - 8) / (n + 1); g.words("how much of each frequency", 0, 228, "mute"); g.path("mute", [0, base], [w, base]);
+  for (const [f, b] of l) { const a = Math.abs(b) * top / 1.28, c = 4 + f * W; g.area("blue", [[c - Math.max(1, W * .3), base], [c + Math.max(1, W * .3), base], [c + Math.max(1, W * .3), base - a], [c - Math.max(1, W * .3), base - a]], .85); }
+  for (const f of fred.ticks(1, n, 8)) g.words(`${f}×`, 4 + f * W, base + 18, "mute", "center");
+});
+const grid = () => { const l = parts(); return Array.from({ length: 4000 }, (_, i) => [sum(i / 4000 * 2 * Math.PI, l), goal(i / 4000 * 2 * Math.PI)]); };
+fred.number("Fastest wave in it", "times the first", () => part(many.value)[0]);
+fred.number("Off by, on average", "%", () => { const l = grid(); return 100 * Math.sqrt(l.reduce((s, [a, b]) => s + (a - b) ** 2, 0) / l.length); });
+fred.number("Overshoot at the edge", "%", () => Math.max(0, 100 * (Math.max(...grid().map(p => p[0])) - 1)));
+</script>

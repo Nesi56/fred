@@ -1,0 +1,27 @@
+<!--
+title: Power in an AC circuit
+group: Electrical engineering 6
+about: When the current of a motor comes later than the voltage, part of the power only swings back and forth between motor and mains. The wires carry it, but it does no work. A capacitor next to the motor supplies that part.
+controls: Voltage (12 V to 400 V, now 230 V); Current (0.1 A to 32 A, now 6 A); The current comes later by (-90° to 90°, now 40°); Mains (50 Hz / 60 Hz, now 50 Hz); or what is wanted: Does work (it then sets current)
+asked: ac power, reactive power, apparent power, power factor, power triangle
+also: reactive power factor cos phi apparent power phase shift alternating current mains compensation phasor rms
+-->
+<script>
+const U = fred.slider("Voltage", 12, 400, 230, "V", 1), I = fred.slider("Current", .1, 32, 6, "A", .1), phi = fred.slider("The current comes later by", -90, 90, 40, "°", 1), hz = fred.choice("Mains", { "50 Hz": 50, "60 Hz": 60 });
+const p = () => phi.value * Math.PI / 180, S = () => U.value * I.value, P = () => S() * Math.cos(p()), Q = () => S() * Math.sin(p());
+fred.drawing(330, (g, w, h, seconds) => {
+  const t = seconds * 1.1, r = 62, cx = 84, cy = 92, x0 = 190, x1 = w - 6, X = a => x0 + (x1 - x0) * a / (4 * Math.PI), pts = f => Array.from({ length: 241 }, (_, i) => { const a = i / 240 * 4 * Math.PI; return [X(a), f(a)]; });
+  g.ring(cx, cy, r + 8, "line"); g.arrow(cx, cy, cx + r * Math.cos(t), cy - r * Math.sin(t), "blue", "U"); g.arrow(cx, cy, cx + r * .72 * Math.cos(t - p()), cy - r * .72 * Math.sin(t - p()), "orange", "I");
+  g.path("mute", [x0, cy], [x1, cy]); g.path("blue", pts(a => cy - r * Math.sin(a))); g.path("orange", pts(a => cy - r * .72 * Math.sin(a - p()))); g.words("voltage", x0 + 4, 16, "blue"); g.words("current", x0 + 66, 16, "orange");
+  const base = 266, k = 50, pow = a => 2 * Math.sin(a) * Math.sin(a - p()); /* against the apparent power */
+  const part = (c, side) => g.area(c, [[x0, base], ...pts(a => base - k * Math.max(0, side * pow(a)) * side), [x1, base]], .45);
+  part("green", 1); part("red", -1); g.path("ink", pts(a => base - k * pow(a))); g.path("mute", [x0, base], [x1, base]); g.setLineDash([4, 4]); g.path("green", [x0, base - k * Math.cos(p())], [x1, base - k * Math.cos(p())]); g.setLineDash([]);
+  g.words("to the motor", 176, base - 40, "green", "right"); g.words("back to the mains", 176, base + 26, "red", "right"); g.words("average", x1, base - k * Math.cos(p()) - 6, "green", "right", true);
+  const a = t % (4 * Math.PI); g.setLineDash([2, 4]); g.path("mute", [X(a), 24], [X(a), h - 8]); g.setLineDash([]); g.dot(X(a), cy - r * Math.sin(a), 5, "blue"); g.dot(X(a), cy - r * .72 * Math.sin(a - p()), 5, "orange"); g.dot(X(a), base - k * pow(a), 5, "ink");
+});
+fred.number("Does work", "~W", P, [I, phi]);
+fred.number("Swings back and forth", "~var", () => Math.abs(Q()));
+fred.number("The wires carry", "~VA", S);
+fred.number("Power factor", "", () => Math.cos(p()));
+fred.number("Capacitor that would make up for it", "", () => Q() > 0 ? fred.show(Q() / (2 * Math.PI * hz.value * U.value ** 2), "~F") : "none needed");
+</script>

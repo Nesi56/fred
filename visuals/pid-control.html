@@ -1,0 +1,29 @@
+<!--
+title: Holding a target: PID control
+group: Electrical engineering 19
+about: A drone is to hold its height. P pushes harder the farther off it is, and alone never quite gets there, because something has to carry the weight. I adds up what is missing until it is right. D slows it down before it shoots past.
+controls: P (0 N/m to 20 N/m, now 4 N/m); I (0 N/(m·s) to 10 N/(m·s), now 0 N/(m·s)); D (0 N·s/m to 15 N·s/m, now 1.5 N·s/m); Height to hold (1 m to 20 m, now 10 m); It picks up after 12 s (0 kg to 1 kg, now 0.3 kg)
+asked: pid, pid controller, pid control, pid loop, pid control loop
+also: pid controller feedback loop proportional integral derivative overshoot tuning drone thermostat automation regulator
+-->
+<script>
+const P = fred.slider("P", 0, 20, 4, "N/m", .1), I = fred.slider("I", 0, 10, 0, "N/(m·s)", .1), D = fred.slider("D", 0, 15, 1.5, "N·s/m", .1), goal = fred.slider("Height to hold", 1, 20, 10, "m", .5), load = fred.slider("It picks up after 12 s", 0, 1, .3, "kg", .05);
+const END = 24, DT = .004, G = 9.81; let key, way;
+const run = () => { const k = [P.value, I.value, D.value, goal.value, load.value].join(); if (k === key) return way; key = k; way = []; let y = 0, v = 0, sum = 0;
+  for (let t = 0; t <= END; t += DT) { const e = goal.value - y, m = 1 + (t >= 12 ? load.value : 0), want = P.value * e + I.value * sum - D.value * v, u = Math.max(0, Math.min(30, want)); if (u === want) sum += e * DT; way.push([y, u, m]); v += ((u - m * G) / m - .15 * v) * DT; y += v * DT; if (y < 0) { y = 0; v = Math.max(0, v); } }
+  return way; };
+const at = t => run()[Math.min(run().length - 1, Math.round(t / DT))]; let now = 0;
+fred.drawing(300, (g, w, h, seconds) => {
+  now = seconds * 1.5 % (END + 1.5); if (now > END) now = END; const [y, u, m] = at(now), high = Math.max(goal.value * 1.7, 4), Y = s => h - 18 - (h - 40) * Math.min(1.02, s / high), x = w / 2, py = Y(y) - 12;
+  g.path("mute", [0, h - 18], [w, h - 18]); g.setLineDash([5, 5]); g.path("green", [60, Y(goal.value) - 12], [w, Y(goal.value) - 12]); g.setLineDash([]); g.words("target", w, Y(goal.value) - 18, "green", "right"); for (const t of fred.ticks(0, high, 4)) g.words(fred.show(t, t ? "" : "m"), 4, Y(t) + (t ? 5 : -4), "mute");
+  g.area("blue", [[x - 20, py - 8], [x + 20, py - 8], [x + 15, py + 9], [x - 15, py + 9]]); for (const s of [-1, 1]) { g.lineWidth = 3; g.path("ink", [x + s * 16, py - 4], [x + s * 46, py - 9], [x + s * 46, py - 16]); g.lineWidth = 2; const q = 23 * Math.cos(seconds * 31 + s); g.path("ink", [x + s * 46 - q, py - 16], [x + s * 46 + q, py - 16]); g.globalAlpha = Math.min(.7, u / 25); g.arrow(x + s * 46, py - 4, x + s * 46, py - 4 + 5 + u * 2.3, "orange"); g.globalAlpha = 1; }
+  if (m > 1) { g.path("ink", [x, py + 9], [x, py + 20]); const b = 6 + 9 * Math.cbrt(m - 1); g.area("red", [[x - b, py + 20], [x + b, py + 20], [x + b, py + 20 + 2 * b], [x - b, py + 20 + 2 * b]]); }
+  g.words(`${fred.show(now, "s")}, thrust ${fred.show(u, "N")}`, 60, 15, "mute");
+});
+fred.graph({ x: "Time, s", y: "Height, m", from: 0, to: END, curve: { height: t => at(t)[0], target: () => goal.value }, mark: () => now, height: 220 });
+const before = () => run().slice(0, Math.round(12 / DT));
+fred.number("Shoots past by", "%", () => Math.max(0, 100 * (Math.max(...before().map(p => p[0])) / goal.value - 1)));
+fred.number("Within 5% for good after", "", () => { const b = before(); let i = b.length - 1; while (i >= 0 && Math.abs(b[i][0] - goal.value) < .05 * goal.value) i--; return i >= b.length - 2 ? "not within 12 s" : fred.show((i + 1) * DT, "s"); });
+fred.number("Still off after 12 s by", "m", () => Math.abs(before().pop()[0] - goal.value));
+fred.number("And at the end, with the load", "m", () => Math.abs(run()[run().length - 1][0] - goal.value));
+</script>

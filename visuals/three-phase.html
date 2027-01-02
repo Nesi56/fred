@@ -1,0 +1,28 @@
+<!--
+title: Three-phase power
+group: Electrical engineering 7
+about: Three voltages, each a third of a turn behind the one before. They always add up to nothing, so with equal loads the return wire carries no current at all. Between two of them there is 1.73 times the voltage of one.
+controls: Voltage of one phase (50 V to 400 V, now 230 V); Current in phase 1 (0 A to 32 A, now 10 A); Current in phase 2 (0 A to 32 A, now 10 A); Current in phase 3 (0 A to 32 A, now 10 A)
+asked: three phase, three phase power, three phase current, three phase system
+also: three phase mains star delta neutral current line voltage generator motor grid balanced load phasor
+-->
+<script>
+const U = fred.slider("Voltage of one phase", 50, 400, 230, "V", 1), a = fred.slider("Current in phase 1", 0, 32, 10, "A", .5), b = fred.slider("Current in phase 2", 0, 32, 10, "A", .5), c = fred.slider("Current in phase 3", 0, 32, 10, "A", .5);
+const T = 2 * Math.PI / 3, I = () => [a.value, b.value, c.value], INK = ["orange", "blue", "green"];
+const back = () => { const v = I().map((i, k) => [i * Math.cos(-k * T), i * Math.sin(-k * T)]); return [v[0][0] + v[1][0] + v[2][0], v[0][1] + v[1][1] + v[2][1]]; }, neutral = () => { const n = Math.hypot(...back()); return n < 1e-9 ? 0 : n; };
+fred.drawing(360, (g, w, h, seconds) => {
+  const t = seconds * .9, r = 74, cx = 96, cy = 96, x0 = 214, x1 = w - 6, X = s => x0 + (x1 - x0) * s / (4 * Math.PI), turn = t % (4 * Math.PI);
+  g.ring(cx, cy, r, "line"); g.path("mute", [x0, cy], [x1, cy]);
+  const tips = [0, 1, 2].map(k => [cx + r * Math.cos(t - k * T), cy - r * Math.sin(t - k * T)]);
+  g.setLineDash([3, 4]); g.path("mute", ...tips, tips[0]); g.setLineDash([]);
+  tips.forEach((p, k) => { g.arrow(cx, cy, ...p, INK[k], String(k + 1)); g.path(INK[k], Array.from({ length: 201 }, (_, i) => { const s = i / 200 * 4 * Math.PI; return [X(s), cy - r * Math.sin(s - k * T)]; })); g.dot(X(turn), cy - r * Math.sin(turn - k * T), 5, INK[k]); });
+  g.setLineDash([2, 4]); g.path("mute", [X(turn), 14], [X(turn), 2 * cy - 14]); g.setLineDash([]); g.words("the three voltages", x1, h / 2 + 26, "mute", "right");
+  /* the currents, one arrow after the other: what is missing at the end is what comes back in the return wire */
+  const k = 120 / Math.max(20, a.value + b.value + c.value) * 1.5, ox = w * .3, oy = 300; let x = ox, y = oy; g.words("The three currents, one after another", 0, h / 2 + 26);
+  I().forEach((i, j) => { const nx = x + i * k * Math.cos(-j * T), ny = y - i * k * Math.sin(-j * T); g.arrow(x, y, nx, ny, INK[j]); x = nx; y = ny; });
+  if (neutral()) { g.lineWidth = 3; g.arrow(x, y, ox, oy, "red"); g.lineWidth = 2; g.words("return wire", Math.max(x, ox) + 14, (y + oy) / 2 + 5, "red", "left", true); } else g.words("they close: nothing is left for the return wire", ox + 10 * k + 20, oy - 10 * k, "green");
+});
+fred.number("Between two phases", "V", () => U.value * Math.sqrt(3));
+fred.number("In the return wire", "A", neutral);
+fred.number("Power of all three", "~W", () => U.value * (a.value + b.value + c.value));
+</script>

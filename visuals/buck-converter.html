@@ -1,0 +1,26 @@
+<!--
+title: Step-down converter
+group: Electrical engineering 12
+about: A switch turns the supply on and off many thousand times a second, and a coil and a capacitor smooth that to a lower voltage. How long it is on sets the output. Nothing has to be burned off as heat, as in a simple regulator.
+controls: Supply (5 V to 48 V, now 12 V); Switched on (1 % of the time to 99 % of the time, now 42 % of the time); Switched (20 kHz to 3 MHz, now 500 kHz); Coil (100 nH to 1 mH, now 10 µH); Capacitor (100 nF to 1 mF, now 22 µF); The load takes (0.01 A to 10 A, now 1 A); or what is wanted: Output (it then sets switched on)
+asked: buck converter, step-down converter, step-down regulator, switching regulator, dc-dc converter
+also: buck converter pwm duty cycle switching regulator inductor ripple dc-dc power supply diode
+-->
+<script>
+const V = fred.slider("Supply", 5, 48, 12, "V", .5), D = fred.slider("Switched on", 1, 99, 42, "% of the time", 1), F = fred.slider("Switched", 2e4, 3e6, 5e5, "~Hz", 1e4), L = fred.slider("Coil", 1e-7, 1e-3, 1e-5, "~H"), C = fred.slider("Capacitor", 1e-7, 1e-3, 2.2e-5, "~F"), I = fred.slider("The load takes", .01, 10, 1, "A");
+const d = () => D.value / 100, steady = () => { const u = V.value * d(); return I.value >= u * (1 - d()) / L.value / F.value / 2; }; /* does the current in the coil never stop? */
+const out = () => steady() ? V.value * d() : V.value ** 2 * d() ** 2 / (2 * L.value * F.value * I.value + V.value * d() ** 2), swing = () => (V.value - out()) * d() / L.value / F.value, low = () => steady() ? I.value - swing() / 2 : 0, fall = () => steady() ? 1 - d() : d() * (V.value - out()) / out();
+const coil = x => { x = x % 1; return x < d() ? low() + swing() * x / d() : x < d() + fall() ? low() + swing() * (1 - (x - d()) / fall()) : 0; }; let t = 0;
+fred.drawing(250, (g, w, h, seconds) => {
+  t = seconds * .22 % 3; const on = t % 1 < d(), some = coil(t) > 1e-9, y0 = 70, y1 = 216, x0 = 54, xs = w * .3, xl = w * .58, xc = w * .68, xr = w * .86, far = seconds * 70;
+  g.part("battery", x0, y0, x0, y1); g.words(fred.show(V.value, "V"), x0 + 24, (y0 + y1) / 2 + 5); g.part(on ? "switch" : "open", x0, y0, xs, y0, on ? "on" : "off", on ? "red" : "ink"); g.part("diode", xs, y1, xs, y0, "", !on && some ? "red" : "ink"); g.part("coil", xs, y0, xl, y0, fred.show(L.value, "~H", 12)); g.path("ink", [xl, y0], [xr, y0]); g.part("capacitor", xc, y0, xc, y1, fred.show(C.value, "~F", 12)); g.part("resistor", xr, y0, xr, y1, fred.show(out(), "V")); g.path("ink", [x0, y1], [xr, y1]);
+  if (some) g.flow("orange", far, on ? [[x0, (y0 + y1) / 2 - 20], [x0, y0], [xr, y0], [xr, (y0 + y1) / 2 - 24]] : [[xs, (y0 + y1) / 2 - 12], [xs, y0], [xr, y0], [xr, (y0 + y1) / 2 - 24]]);
+  g.words(on ? "The supply drives the coil and the load." : some ? "The coil keeps the current going, through the diode." : "The coil is empty; the capacitor feeds the load.", 0, 15);
+});
+fred.graph({ x: "Time, switching periods", y: "Current in the coil, ~A", from: 0, to: 3, curve: { "in the coil": coil, "to the load": () => I.value }, mark: () => t, height: 210 });
+fred.number("Output", "V", out, D);
+fred.number("It ripples by", "~V", () => swing() / (8 * F.value * C.value));
+fred.number("Current in the coil swings by", "~A", swing);
+fred.number("The current in the coil", "", () => steady() ? "never stops" : "stops in every period");
+fred.number("A simple regulator would burn", "~W", () => (V.value - out()) * I.value);
+</script>

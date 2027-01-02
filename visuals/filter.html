@@ -1,0 +1,33 @@
+<!--
+title: Filters
+group: Electrical engineering 4
+about: A filter lets some frequencies through and holds others back. A resistor and a capacitor give a gentle slope of 20 dB for every tenfold, a coil and a capacitor twice that. Beyond the cutoff the output also comes late.
+controls: Filter (low pass, RC / high pass, RC / low pass, LC / band pass, RLC, now low pass, RC); Resistor (1 Ω to 1 MΩ, now 1 kΩ); Capacitor (1 pF to 1 mF, now 100 nF); Frequency (1 Hz to 1 GHz, now 1 kHz); Coil (10 nH to 1 H, now 100 µH, in the two with a coil); or what is wanted: Cutoff frequency, or Middle frequency of a band pass (it then sets capacitor)
+fits: lc => Filter=low pass, LC | rlc => Filter=band pass, RLC | low pass => Filter=low pass, RC | high pass => Filter=high pass, RC | band pass => Filter=band pass, RLC
+asked: filters, low pass filter, high pass filter, band pass filter, rc filter, low pass, high pass, bode plot
+also: low pass high pass band pass rc lc bode plot cutoff frequency decibel gain phase crossover noise
+-->
+<script>
+const kind = fred.choice("Filter", ["low pass, RC", "high pass, RC", "low pass, LC", "band pass, RLC"]), coil = kind.name.includes("L");
+const R = fred.slider("Resistor", 1, 1e6, coil ? 50 : 1000, "~Ω"), C = fred.slider("Capacitor", 1e-12, 1e-3, 1e-7, "~F"), L = coil ? fred.slider("Coil", 1e-8, 1, 1e-4, "~H") : { value: 0 }, f = fred.slider("Frequency", 1, 1e9, 1000, "~Hz");
+const H = f => { const w = 2 * Math.PI * f, k = kind.name, div = (a, b, c, d) => [(a * c + b * d) / (c * c + d * d), (b * c - a * d) / (c * c + d * d)], q = w * R.value * C.value;
+  return k === "low pass, RC" ? div(1, 0, 1, q) : k === "high pass, RC" ? div(0, q, 1, q) : k === "low pass, LC" ? div(1, 0, 1 - w * w * L.value * C.value, w * L.value / R.value) : div(R.value, 0, R.value, w * L.value - 1 / (w * C.value)); };
+const size = f => Math.hypot(...H(f)), angle = f => Math.atan2(...H(f).slice().reverse()), dB = f => Math.max(-120, 20 * Math.log10(size(f))), middle = () => coil ? 1 / (2 * Math.PI * Math.sqrt(L.value * C.value)) : 1 / (2 * Math.PI * R.value * C.value);
+fred.button("Set to the cutoff", () => { f.value = middle(); });
+fred.drawing(250, (g, w, h, seconds) => {
+  const x0 = 24, x1 = 250, y0 = 52, y1 = 200, xm = 168, k = kind.name; g.words("in", x0 - 20, y0 - 12, "blue"); g.words("out", x1 + 4, y0 - 12, "orange"); g.path("ink", [x0, y1], [x1, y1]);
+  const r = fred.show(R.value, "~Ω", 12), c = fred.show(C.value, "~F", 12), l = fred.show(L.value, "~H", 12);
+  if (k === "low pass, RC") { g.part("resistor", x0, y0, xm, y0, r); g.part("capacitor", xm, y0, xm, y1, c); g.path("ink", [xm, y0], [x1, y0]); }
+  else if (k === "high pass, RC") { g.part("capacitor", x0, y0, xm, y0, c); g.part("resistor", xm, y0, xm, y1, r); g.path("ink", [xm, y0], [x1, y0]); }
+  else if (k === "low pass, LC") { g.part("coil", x0, y0, 130, y0, l); g.part("capacitor", 130, y0, 130, y1, c); g.path("ink", [130, y0], [x1, y0]); g.part("resistor", 214, y0, 214, y1, r); }
+  else { g.part("coil", x0, y0, 100, y0, l); g.part("capacitor", 100, y0, xm + 10, y0, c); g.part("resistor", xm + 10, y0, xm + 10, y1, r); g.path("ink", [xm + 10, y0], [x1, y0]); }
+  g.dot(x0, y0, 4, "blue"); g.dot(x1, y0, 4, "orange");
+  const a = 300, b = w - 4, cy = h / 2 + 4, t = seconds * 2.6, A = Math.min(1.6, size(f.value)), q = angle(f.value), pts = (s, p) => Array.from({ length: 241 }, (_, i) => [a + (b - a) * i / 240, cy - 58 * s * Math.sin(t - (1 - i / 240) * 4 * Math.PI + p)]);
+  g.path("mute", [a, cy], [b, cy]); g.path("blue", pts(1, 0)); g.path("orange", pts(A, q)); g.words(`at ${fred.show(f.value, "~Hz")}`, b, 16, "mute", "right");
+});
+fred.graph({ x: "Frequency, ~Hz", y: "Gain, dB", from: () => middle() / 1000, to: () => middle() * 1000, log: "x", curve: dB, mark: () => f.value, height: 230 });
+fred.number(kind.name.startsWith("band") ? "Middle frequency" : "Cutoff frequency", "~Hz", middle, [C, R]);
+fred.number("Gets through", "%", () => 100 * size(f.value));
+fred.number("In decibels", "dB", () => dB(f.value));
+fred.number("The output is", "", () => { const a = angle(f.value) * 180 / Math.PI; return Math.abs(a) < .5 ? "in step" : `${fred.show(Math.abs(a), "°")} ${a < 0 ? "late" : "early"}`; });
+</script>

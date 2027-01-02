@@ -1,0 +1,28 @@
+<!--
+title: Electric motor
+group: Electrical engineering 14
+about: A current in a magnetic field is pushed sideways: up on one side of the loop, down on the other, and so it turns. While it turns it makes a voltage against the supply. That is why a loaded motor runs slower and takes more current.
+controls: Voltage (0 V to 24 V, now 12 V); Load on the shaft (0 mN·m to 300 mN·m, now 60 mN·m); Resistance of the winding (0.2 Ω to 10 Ω, now 1.5 Ω); Strength of magnet and winding (0.01 V·s to 0.2 V·s, now 0.05 V·s); or what is wanted: Speed (it then sets voltage)
+asked: electric motor, dc motor, motor
+also: dc motor torque speed commutator back emf stall current efficiency brushes force on conductor lorentz
+-->
+<script>
+const U = fred.slider("Voltage", 0, 24, 12, "V", .5), load = fred.slider("Load on the shaft", 0, 300, 60, "mN·m", 5), R = fred.slider("Resistance of the winding", .2, 10, 1.5, "Ω", .1), K = fred.slider("Strength of magnet and winding", .01, .2, .05, "V·s", .005);
+const stall = () => K.value * U.value / R.value, turns = () => load.value / 1000 < stall(), I = () => turns() ? load.value / 1000 / K.value : U.value / R.value, w = () => turns() ? (U.value - I() * R.value) / K.value : 0, rpm = s => s * 30 / Math.PI;
+let a = .6, was = 0;
+fred.drawing(300, (g, W, h, seconds) => {
+  const dt = Math.max(0, Math.min(.1, seconds - was)); was = seconds; a += dt * Math.min(9, w() / 40); const cx = W / 2, cy = 150, r = 74, i = I(), s = Math.sin(a), c = Math.cos(a);
+  for (const [x, t, col, d] of [[cx - 190, "N", "red", 1], [cx + 190, "S", "blue", -1]]) { g.beginPath(); g.fillStyle = `var(--${col})`; g.globalAlpha = .8; g.moveTo(x - d * 30, cy - 96); g.lineTo(x + d * 74, cy - 96); g.quadraticCurveTo(x + d * 104 - d * 14, cy, x + d * 74, cy + 96); g.lineTo(x - d * 30, cy + 96); g.closePath(); g.fill(); g.globalAlpha = 1; g.font = "600 24px system-ui, sans-serif"; g.words(t, x, cy + 9, "paper", "center"); g.font = "14px system-ui, sans-serif"; }
+  g.globalAlpha = .5; for (let y = -60; y <= 60; y += 30) g.arrow(cx - 92, cy + y, cx + 92, cy + y, "mute"); g.globalAlpha = 1;
+  const P = [cx + r * c, cy - r * s], Q = [cx - r * c, cy + r * s]; g.lineWidth = 7; g.path("line", P, Q); g.lineWidth = 2; g.ring(cx, cy, r, "soft");
+  const right = c >= 0, F = i ? 20 + 50 * Math.min(1, i / Math.max(.01, U.value / R.value)) : 0; /* the commutator keeps the current the same way round on each side: towards you on the right, where the push is up */
+  for (const [p, side] of [[P, right ? 1 : -1], [Q, right ? -1 : 1]]) { g.dot(...p, 14, "orange"); if (side < 0) { g.path("paper", [p[0] - 6, p[1] - 6], [p[0] + 6, p[1] + 6]); g.path("paper", [p[0] - 6, p[1] + 6], [p[0] + 6, p[1] - 6]); } else g.dot(...p, 4, "paper"); if (i) g.arrow(p[0], p[1] - side * 15, p[0], p[1] - side * (15 + F), "green"); }
+  g.dot(cx, cy, 8, "ink"); g.words("a cross: the current goes away from you, a dot: it comes", W / 2, h - 6, "mute", "center"); if (!turns() && U.value) g.words("It stalls: all the current turns to heat.", W / 2, 16, "red", "center");
+});
+fred.graph({ x: "Load, mN·m", y: "Speed, turns a minute", from: 0, to: () => Math.max(20, 1000 * stall()), curve: T => rpm(Math.max(0, (U.value - T / 1000 / K.value * R.value) / K.value)), mark: () => Math.min(load.value, 1000 * stall()), height: 200 });
+fred.number("Speed", "turns a minute", () => rpm(w()), [U, load]);
+fred.number("Current", "A", I);
+fred.number("Power on the shaft", "~W", () => turns() ? load.value / 1000 * w() : 0);
+fred.number("Of the electric power", "%", () => U.value && turns() ? 100 * load.value / 1000 * w() / (U.value * I() || Infinity) : 0);
+fred.number("It stalls at", "mN·m", () => 1000 * stall());
+</script>

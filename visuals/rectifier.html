@@ -1,0 +1,38 @@
+<!--
+title: From AC to DC
+group: Electrical engineering 9
+about: Four diodes turn both halves of the mains the same way round, and a capacitor fills the gaps. The larger it is the smoother the output, but the shorter and harder the bursts of current that fill it.
+controls: AC voltage (3 V to 48 V, now 12 V); Capacitor (1 µF to 10 mF, now 470 µF); Load (1 Ω to 10 kΩ, now 47 Ω); Diodes (four (bridge) / one, now four (bridge)); Mains (50 Hz / 60 Hz, now 50 Hz); or what is wanted: It ripples by (it then sets capacitor)
+fits: full wave => Diodes=four (bridge) | half wave => Diodes=one
+asked: rectifier, bridge rectifier, full wave rectifier, half wave rectifier, turning ac into dc
+also: bridge rectifier diode smoothing capacitor ripple power supply adapter half wave full wave dc
+-->
+<script>
+const U = fred.slider("AC voltage", 3, 48, 12, "V", .5), C = fred.slider("Capacitor", 1e-6, 1e-2, 4.7e-4, "~F"), R = fred.slider("Load", 1, 10000, 47, "~Ω"), kind = fred.choice("Diodes", ["four (bridge)", "one"]), hz = fred.choice("Mains", { "50 Hz": 50, "60 Hz": 60 });
+const N = 2000, RS = .5, one = () => kind.name === "one", drop = () => one() ? .8 : 1.6; let key, wave; /* the transformer winding itself has half an ohm */
+const solve = () => { const k = [U.value, C.value, R.value, kind.name, hz.value].join(); if (k === key) return wave; key = k; const dt = 1 / hz.value / N, peak = U.value * Math.SQRT2; let v = 0; const rounds = 12 + Math.min(60, Math.ceil(4 * R.value * C.value * hz.value)); wave = [];
+  if (R.value * C.value * hz.value > 10) v = Math.max(0, peak - drop()); /* near the end at once, or a small load takes ages */
+  for (let i = 0; i < rounds * N; i++) { const u = peak * Math.sin(2 * Math.PI * i / N), e = (one() ? u : Math.abs(u)) - drop(), a = dt / C.value; let n = (v + a * e / RS) / (1 + a * (1 / RS + 1 / R.value)), c = (e - n) / RS; if (c < 0) { n = v / (1 + a / R.value); c = 0; } v = n; if (i >= (rounds - 1) * N) wave.push([u, v, c]); }
+  return wave; };
+const list = j => solve().map(p => p[j]); let now = 0;
+fred.drawing(270, (g, w, h, seconds) => {
+  now = seconds * .32 % 2; const s = solve()[Math.floor(now * N) % N], on = s[2] > .001, up = s[0] >= 0, cx = w * .36, cy = h / 2, r = 74, T = [cx, cy - r], B = [cx, cy + r], L = [cx - r, cy], Q = [cx + r, cy], xs = 46, xc = w * .66, xr = w * .84, y0 = 30, y1 = h - 30;
+  const live = "red", far = seconds * 60;
+  if (one()) { g.part("source", xs, y1, xs, y0); g.part("diode", xs, y0, xc, y0, "", on ? live : "ink"); g.path("ink", [xs, y1], [xr, y1]); if (on) g.flow("orange", far, [[xs, cy - 20], [xs, y0], [xc, y0], [xc, cy - 10]]); }
+  else {
+    g.part("source", xs, y1, xs, y0); g.path("ink", [xs, y0], [cx, y0], T); g.path("ink", [xs, y1], [cx, y1], B);
+    for (const [a, b, lit] of [[T, Q, up], [L, B, up], [B, Q, !up], [L, T, !up]]) g.part("diode", ...a, ...b, "", on && lit ? live : "ink");
+    for (const p of [T, B, L, Q]) g.dot(...p, 4, "ink");
+    const jump = cx + r + 26; g.path("ink", Q, [jump, cy], [jump, y0], [xr, y0]); g.path("ink", L, [cx - r - 24, cy], [cx - r - 24, y1 + 14], [jump, y1 + 14], [jump, y1], [xr, y1]);
+    if (on) g.flow("orange", far, up ? [[xs, cy - 20], [xs, y0], [cx, y0], T, Q, [jump, cy], [jump, y0], [xc, y0], [xc, cy - 10]] : [[xs, cy + 20], [xs, y1], [cx, y1], B, Q, [jump, cy], [jump, y0], [xc, y0], [xc, cy - 10]]);
+  }
+  if (one()) g.path("ink", [xc, y0], [xr, y0]); g.part("capacitor", xc, y0, xc, y1, fred.show(C.value, "~F", 12)); g.part("resistor", xr, y0, xr, y1, fred.show(R.value, "~Ω", 12)); g.dot(xc, y0, 3.5, "ink"); g.dot(xc, y1, 3.5, "ink");
+  g.words(fred.show(s[0], "V"), xs + 22, cy + 5, "mute"); g.words(fred.show(s[1], "V"), xr, y0 - 10, "blue", "center");
+});
+const pick = (j, t) => solve()[Math.floor(t * hz.value / 1000 * N) % N][j];
+fred.graph({ x: "Time, ms", y: "Voltage, V", from: 0, to: () => 2000 / hz.value, curve: { output: t => pick(1, t), "without capacitor": t => { const u = U.value * Math.SQRT2 * Math.sin(2 * Math.PI * hz.value * t / 1000); return Math.max(0, (one() ? u : Math.abs(u)) - drop()); } }, mark: () => now * 1000 / hz.value, height: 210 });
+fred.number("Output, on average", "V", () => list(1).reduce((a, b) => a + b) / N);
+fred.number("It ripples by", "~V", () => Math.max(...list(1)) - Math.min(...list(1)), [C, R]);
+fred.number("Current in the load", "~A", () => list(1).reduce((a, b) => a + b) / N / R.value);
+fred.number("Peak in the diodes", "~A", () => Math.max(...list(2)));
+</script>

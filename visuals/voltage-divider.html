@@ -1,0 +1,28 @@
+<!--
+title: Voltage divider
+group: Electrical engineering 1
+about: Two resistors split a voltage in the ratio of their sizes. What is connected to the output takes current as well and pulls the voltage down, unless its own resistance is much larger.
+controls: Supply (1 V to 48 V, now 12 V); Upper resistor (10 Ω to 1 MΩ, now 1 kΩ); Lower resistor (10 Ω to 1 MΩ, now 2.2 kΩ); Load on the output (10 Ω to 10 MΩ, now 10 MΩ); or what is wanted: Output (it then sets lower resistor)
+asked: voltage divider, voltage divider circuit, resistor divider, potentiometer
+also: ohm's law resistor series parallel load current power kirchhoff battery potentiometer
+-->
+<script>
+const U = fred.slider("Supply", 1, 48, 12, "V", .5), R1 = fred.slider("Upper resistor", 10, 1e6, 1000, "~Ω"), R2 = fred.slider("Lower resistor", 10, 1e6, 2200, "~Ω"), RL = fred.slider("Load on the output", 10, 1e7, 1e7, "~Ω");
+const low = () => 1 / (1 / R2.value + 1 / RL.value), I = () => U.value / (R1.value + low()), out = () => I() * low(), IL = () => out() / RL.value, I2 = () => out() / R2.value;
+let far = [0, 0, 0], was = 0;
+fred.drawing(320, (g, w, h, seconds) => {
+  const x0 = w * .16, x1 = w * .46, x2 = w * .76, y0 = 40, y1 = 160, y2 = 284, dt = Math.max(0, Math.min(.1, seconds - was)); was = seconds;
+  const speed = i => i <= 0 ? 0 : Math.max(0, 62 + 17 * Math.log10(i)); [I(), I2(), IL()].forEach((i, j) => { far[j] += speed(i) * dt; }); /* 1 mA and 1 A are both still to be seen */
+  g.path("ink", [x0, y0], [x1, y0]); g.path("ink", [x1, y1], [x2, y1]); g.path("ink", [x0, y2], [x2, y2]);
+  g.part("battery", x0, y0, x0, y2); g.words(fred.show(U.value, "V"), x0 - 26, (y0 + y2) / 2 + 5, "ink", "right");
+  g.part("resistor", x1, y0, x1, y1, fred.show(R1.value, "~Ω", 12)); g.part("resistor", x1, y1, x1, y2, fred.show(R2.value, "~Ω", 12)); g.part("resistor", x2, y1, x2, y2, `load ${fred.show(RL.value, "~Ω", 12)}`);
+  g.flow("orange", far[0], [[x0, (y0 + y2) / 2 - 20], [x0, y0], [x1, y0], [x1, y1]]); g.flow("orange", far[1], [[x1, y1], [x1, y2]]); g.flow("orange", far[2], [[x1, y1], [x2, y1], [x2, y2]]);
+  g.dot(x1, y1, 5, "ink"); g.words(`output ${fred.show(out(), "V")}`, x1 + 16, y1 - 12, "blue");
+  const X = w - 24, tall = y2 - y0, mid = y2 - tall * out() / U.value; g.area("orange", [[X, y0], [X + 16, y0], [X + 16, mid], [X, mid]], .75); g.area("blue", [[X, mid], [X + 16, mid], [X + 16, y2], [X, y2]], .85);
+});
+fred.number("Output", "V", out, [R2, R1]);
+fred.number("Without the load", "V", () => U.value * R2.value / (R1.value + R2.value));
+fred.number("Current from the supply", "~A", I);
+fred.number("Heat in the upper resistor", "~W", () => I() ** 2 * R1.value);
+fred.number("In the lower one", "~W", () => out() ** 2 / R2.value);
+</script>

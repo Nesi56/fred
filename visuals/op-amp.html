@@ -1,0 +1,28 @@
+<!--
+title: Operational amplifier
+group: Electrical engineering 11
+about: The chip amplifies the difference of its two inputs so much that, with a resistor leading back, it keeps them equal. Two resistors alone then set the gain. More than its supply it cannot give, and the tops are cut off.
+controls: Circuit (inverting / not inverting, now inverting); First resistor (100 Ω to 100 kΩ, now 1 kΩ); Resistor leading back (100 Ω to 1 MΩ, now 10 kΩ); Input (0.01 V to 5 V, now 0.5 V); Supply, plus and minus (2 V to 18 V, now 12 V); or what is wanted: Gain (it then sets resistor leading back)
+fits: non inverting => Circuit=not inverting | noninverting => Circuit=not inverting | not inverting => Circuit=not inverting | inverting => Circuit=inverting
+asked: op amp, opamp, operational amplifier, inverting amplifier, non-inverting amplifier
+also: opamp inverting non-inverting feedback gain clipping virtual ground signal amplifier audio
+-->
+<script>
+const kind = fred.choice("Circuit", ["inverting", "not inverting"]), R1 = fred.slider("First resistor", 100, 1e5, 1000, "~Ω"), R2 = fred.slider("Resistor leading back", 100, 1e6, 10000, "~Ω"), A = fred.slider("Input", .01, 5, .5, "V", .01), S = fred.slider("Supply, plus and minus", 2, 18, 12, "V", .5);
+const inv = () => kind.name === "inverting", gain = () => inv() ? -R2.value / R1.value : 1 + R2.value / R1.value, most = () => S.value - 1, out = t => Math.max(-most(), Math.min(most(), gain() * A.value * Math.sin(2 * Math.PI * t))); let t = 0;
+fred.drawing(280, (g, w, h, seconds) => {
+  t = seconds * .4 % 2; const x = w * .52, y = 168, H = 56, a = x - 58, b = x + 50, up = y - 24, dn = y + 24, v = A.value * Math.sin(2 * Math.PI * t), o = out(t), node = a - 46;
+  g.area("soft", [[a, y - H], [a, y + H], [b, y]]); g.path("ink", [a, y - H], [a, y + H], [b, y], [a, y - H]); g.words("–", a + 9, up + 5); g.words("+", a + 8, dn + 5);
+  g.path("ink", [node, up], [a, up]); g.dot(node, up, 4, "ink"); g.path("ink", [node, up], [node, 52]); g.part("resistor", node, 52, b + 24, 52, fred.show(R2.value, "~Ω", 12)); g.path("ink", [b + 24, 52], [b + 24, y], [b, y]); g.dot(b + 24, y, 4, "ink"); g.path("ink", [b + 24, y], [b + 84, y]); g.dot(b + 86, y, 4, "ink");
+  const ground = (x, y) => { g.path("ink", [x - 12, y], [x + 12, y]); g.path("ink", [x - 7, y + 5], [x + 7, y + 5]); };
+  if (inv()) { g.part("resistor", 70, up, node, up, fred.show(R1.value, "~Ω", 12)); g.dot(68, up, 4, "ink"); g.path("ink", [a, dn], [a - 24, dn], [a - 24, dn + 34]); ground(a - 24, dn + 34); g.words(fred.show(v, "V"), 62, up + 5, "blue", "right"); }
+  else { g.part("resistor", 92, up, node, up, fred.show(R1.value, "~Ω", 12)); g.path("ink", [92, up], [92, up + 22]); ground(92, up + 22); g.path("ink", [a, dn], [70, dn + 30]); g.dot(68, dn + 30, 4, "ink"); g.words(fred.show(v, "V"), 62, dn + 35, "blue", "right"); }
+  g.words(fred.show(o, "V"), b + 96, y + 5, "orange"); const diff = Math.abs(gain() * v) > most(); g.words(diff ? "it is at its limit" : inv() ? "held at 0 V" : `held at ${fred.show(v, "V")}`, node - 8, up + (inv() ? 40 : 18), diff ? "red" : "mute", "right");
+});
+fred.graph({ x: "Time, periods", y: "Voltage, V", from: 0, to: 2, curve: { input: x => A.value * Math.sin(2 * Math.PI * x), output: out }, mark: () => t, height: 210 });
+fred.number("Gain", "times", gain, [R2, R1]);
+fred.number("In decibels", "dB", () => 20 * Math.log10(Math.abs(gain())));
+fred.number("Output goes up to", "~V", () => Math.min(most(), Math.abs(gain()) * A.value));
+fred.number("The tops are", "", () => Math.abs(gain()) * A.value > most() ? "cut off" : "whole");
+fred.number("The source sees", "~Ω", () => inv() ? R1.value : Infinity);
+</script>

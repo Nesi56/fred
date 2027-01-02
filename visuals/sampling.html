@@ -1,0 +1,27 @@
+<!--
+title: Sampling a signal
+group: Electrical engineering 16
+about: A computer only sees a signal at single moments. If these come less often than twice in a wave, it sees a slower wave that is not there. And each value is rounded to one of a limited number of steps.
+controls: Frequency of the signal (1 Hz to 100 Hz, now 9 Hz); Samples a second (5 to 200, now 40); Bits for each (1 to 12, now 4); Draw through the samples (steps / the slowest wave that fits, now steps)
+fits: aliasing => Frequency of the signal=36; Samples a second=40
+asked: sampling, aliasing, nyquist, nyquist theorem, sampling theorem, sampling a signal
+also: nyquist shannon aliasing adc analog digital converter sample rate quantization bits audio resolution
+-->
+<script>
+const f = fred.slider("Frequency of the signal", 1, 100, 9, "Hz", .5), fs = fred.slider("Samples a second", 5, 200, 40, "", 1), bits = fred.slider("Bits for each", 1, 12, 4, "", 1), look = fred.choice("Draw through the samples", ["steps", "the slowest wave that fits"]);
+const seen = () => { const k = Math.round(f.value / fs.value); return f.value - k * fs.value; }, size = () => 2 ** bits.value, coarse = v => { const n = size() - 1; return Math.round((v + 1) / 2 * n) / n * 2 - 1; };
+const LONG = .5;
+fred.drawing(300, (g, w, h) => {
+  const x0 = 6, x1 = w - 6, cy = h / 2, k = 112, X = t => x0 + (x1 - x0) * t / LONG, Y = v => cy - k * v, N = Math.min(3000, 900);
+  if (size() <= 32) for (let i = 0; i < size(); i++) { g.lineWidth = 1; g.path("soft", [x0, Y(i / (size() - 1) * 2 - 1)], [x1, Y(i / (size() - 1) * 2 - 1)]); } g.lineWidth = 2;
+  g.globalAlpha = .75; g.path("blue", Array.from({ length: N + 1 }, (_, i) => { const t = i / N * LONG; return [X(t), Y(Math.sin(2 * Math.PI * f.value * t))]; })); g.globalAlpha = 1;
+  const at = Array.from({ length: Math.floor(LONG * fs.value) + 1 }, (_, i) => [i / fs.value, coarse(Math.sin(2 * Math.PI * f.value * i / fs.value))]);
+  g.lineWidth = 2.5; if (look.name === "steps") g.path("orange", at.flatMap(([t, v], i) => [[X(t), Y(v)], [X(Math.min(LONG, (i + 1) / fs.value)), Y(v)]])); else g.path("orange", Array.from({ length: 601 }, (_, i) => { const t = i / 600 * LONG; return [X(t), Y(Math.sin(2 * Math.PI * seen() * t))]; })); g.lineWidth = 2;
+  for (const [t, v] of at) g.dot(X(t), Y(v), 4, "ink"); g.words("the signal", 4, 16, "blue"); g.words("what the computer has", 88, 16, "orange"); g.words("half a second", x1, h - 6, "mute", "right");
+});
+fred.number("The computer sees a wave of", "Hz", () => Math.abs(seen()));
+fred.number("That is", "", () => Math.abs(Math.abs(seen()) - f.value) < 1e-9 ? "right" : "wrong: it samples too seldom");
+fred.number("Right up to", "Hz", () => fs.value / 2);
+fred.number("Different values", "", size);
+fred.number("Signal over rounding noise", "dB", () => 6.02 * bits.value + 1.76);
+</script>

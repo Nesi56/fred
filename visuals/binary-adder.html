@@ -1,0 +1,29 @@
+<!--
+title: How a computer adds
+group: Electrical engineering 18
+about: Numbers as eight switches each, added place by place as on paper, only that the carry comes at two and not at ten. To take away, every switch of the second number is turned over and one is added.
+controls: First number (0 to 255, now 91); Second number (0 to 255, now 46); Work out (first + second / first − second, now first + second)
+fits: subtraction => Work out=first − second | subtracting => Work out=first − second
+asked: full adder, adder, binary addition, adding in binary, adding binary numbers, binary subtraction
+also: binary full adder carry two's complement subtraction bits byte overflow arithmetic alu digital
+-->
+<script>
+const A = fred.slider("First number", 0, 255, 91, "", 1), B = fred.slider("Second number", 0, 255, 46, "", 1), work = fred.choice("Work out", ["first + second", "first − second"]);
+const minus = () => work.name.includes("−"), bit = (v, i) => v >> i & 1, second = () => minus() ? 255 - B.value : B.value;
+const steps = () => { let c = minus() ? 1 : 0; return Array.from({ length: 8 }, (_, i) => { const a = bit(A.value, i), b = bit(second(), i), into = c, s = a + b + c; c = s >> 1; return { a, b, into, out: s & 1, c }; }); };
+fred.drawing(334, (g, w, h) => {
+  const s = steps(), x0 = 150, W = (w - x0 - 12) / 8, X = i => x0 + (7 - i + .5) * W, box = (x, y, v, c) => { const r = Math.min(17, W * .36); g.area(v ? c : "soft", [[x - r, y - r], [x + r, y - r], [x + r, y + r], [x - r, y + r]]); g.words(String(v), x, y + 5, v ? "paper" : "mute", "center"); };
+  const Y = [42, 96, minus() ? 140 : 96, 212, 298]; s.forEach((p, i) => g.words(String(2 ** i), X(i), 14, "mute", "center"));
+  const label = (t, y) => g.words(t, 0, y + 5, "ink"); label(`first, ${A.value}`, Y[0]); label(`second, ${B.value}`, Y[1]); if (minus()) label("turned over", Y[2]); label("adders", Y[3]); label("result", Y[4]);
+  s.forEach((p, i) => { const x = X(i), r = Math.min(20, W * .42);
+    g.path(p.a ? "blue" : "mute", [x - 7, Y[0] + 18], [x - 7, Y[3] - r]); g.path(p.b ? "orange" : "mute", [x + 7, Y[2] + 18], [x + 7, Y[3] - r]); g.path(p.out ? "green" : "mute", [x, Y[3] + r], [x, Y[4] - 18]);
+    box(x, Y[0], p.a, "blue"); box(x, Y[1], bit(B.value, i), "orange"); if (minus()) { g.path("mute", [x + 7, Y[1] + 18], [x + 7, Y[2] - 18]); box(x, Y[2], p.b, "orange"); } box(x, Y[4], p.out, "green");
+    g.area("soft", [[x - r, Y[3] - r], [x + r, Y[3] - r], [x + r, Y[3] + r], [x - r, Y[3] + r]]); g.path("ink", [x - r, Y[3] - r], [x + r, Y[3] - r], [x + r, Y[3] + r], [x - r, Y[3] + r], [x - r, Y[3] - r]); g.words(String(p.a + p.b + p.into), x, Y[3] + 5, "ink", "center");
+    const nx = i < 7 ? X(i + 1) + r : x - W * .5 - 8; g.arrow(x - r, Y[3] + 9, nx, Y[3] + 9, p.c ? "red" : "mute"); if (p.c) g.words("1", (x - r + nx) / 2 + 2, Y[3] + 25, "red", "center"); });
+  if (minus()) g.words("+1", w - 2, Y[3] + 14, "red", "right");
+});
+const total = () => steps().reduce((t, p, i) => t + p.out * 2 ** i, 0), over = () => steps()[7].c;
+fred.number("The eight places say", "", total);
+fred.number("True answer", "", () => minus() ? A.value - B.value : A.value + B.value);
+fred.number("The last carry", "", () => minus() ? (over() ? "1: the answer is right" : `0: below zero, read as ${total() - 256}`) : over() ? "1: too large for eight places" : "0: it fits");
+</script>
