@@ -26,6 +26,7 @@ class TestFiles(unittest.TestCase):
         for group, l in places.items(): self.assertEqual(sorted(l), list(range(1, len(l) + 1)), group)
         self.assertEqual(len({line(p, "title") for p in PAGES.values()}), len(PAGES))
         asked = [a for p in PAGES.values() for a in line(p, "asked").split(", ")]
+        asked += [a.removeprefix("=") for p in PAGES.values() for a in (line(p, "everyday") or "").split(", ") if a]
         self.assertEqual(sorted(asked), sorted(set(asked)))                                 # or "show me that" would mean two of them
     def test_their_controls_are_the_ones_they_have(self): # he sets them by these names
         for name, page in PAGES.items():
@@ -193,6 +194,16 @@ class TestReady(Server):
                 self.assertEqual("".join(d["text"] for t, d in ev if t == "text"), "Drag it."); self.assertNotIn("call show_visual", m[-1]["content"]) # there is nothing more to do with it
         again, times, ev = self.asked("and now show me the Hohmann transfer", "Again.", chat=ev[0][1]["id"]) # in a chat that goes on as well
         self.assertEqual(([v for t, d in ev if t == "result" for v in d.get("visuals", [])], times), (["visuals/hohmann-transfer.html"], 1))
+    def test_everyday_words_find_it(self): # not everybody knows what it is called
+        for text, want in (("Show me how cars crash", "collision"), ("Show me why a straw looks bent in water", "refraction"), ("show me how an ambulance siren changes its pitch", "doppler"), ("show me how a thermostat keeps the temperature", "pid-control")):
+            with self.subTest(text=text):
+                got, times, ev = self.asked(text)
+                self.assertEqual(([v for t, d in ev if t == "result" for v in d.get("visuals", [])], times), ([f"visuals/{want}.html"], 1))
+        self.assertIn("(A finished visual may fit: collision. ", self.asked("show me a racing game where cars crash")[0])     # he is to think about it
+        for text in ("show me a password generator", "show me something cool"):
+            with self.subTest(text=text): got = self.asked(text)[0]; self.assertNotIn("may fit", got); self.assertIn("None of the finished ones is about this", got)
+        for text in ("Two cars crash in my story. What happens next?", "My coffee cools too fast, what can I do?", "How do I tune the radio in my car?"):
+            with self.subTest(text=text): self.assertEqual(said(self.asked(text)[0]), text)                                  # nobody wants to see anything
     def test_it_opens_with_what_was_asked_for(self):
         for text, name, start in (("show me a high pass filter", "filter", "Filter=high pass, RC"), ("show me an LC low pass filter", "filter", "Filter=low pass, LC"), ("show me a pendulum on the moon", "pendulum", "On=Moon"), ("show me a Hohmann transfer to Mars", "hohmann-transfer", "Around=Sun; From=Earth; To=Mars"), ("show me the double slit experiment", "double-slit", None),
                                   ("show me an s orbital", "orbitals", "Shape=s"), ("what\u2019s an inelastic collision look like?", "collision", "Bounce=0"), ("show me total internal reflection", "refraction", "Above=glass; Below=air; Angle of the light=50"), ("show me charging and discharging a capacitor", "capacitor-charging", "Switch=charge")):

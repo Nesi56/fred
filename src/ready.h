@@ -7,6 +7,7 @@
 typedef struct {
     char *name, *title, *group, *about;
     char *asked, *also;                        /* what people call it, between commas; other words to find it by */
+    char *everyday;                            /* what somebody asks to see who does not know its name. With a = in front only if nothing else is asked */
     char *controls;                            /* "Mass (1 kg to 10 kg, now 2 kg); Length (...)", as it starts */
     char *goal;                                /* a result that can be set as well, such as "Output": the page then finds what gives it */
     char *fits;                                /* "high pass => Filter=high pass, RC | ...": what such words in a message set here */

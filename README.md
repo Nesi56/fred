@@ -365,7 +365,9 @@ edge, and it is kept with the chat's files, in `visuals`, so opening the chat ag
 #### The ones that come with him
 
 62 are built in. They open at once and need no network. Press **Visuals** at the top to look
-through them, or "See what I can show you" in a new chat.
+through them, or "See what I can show you" in a new chat. You need not know what a thing is called:
+"show me how cars crash" finds the collision, and "why does a straw look bent in water? Show me"
+finds refraction.
 
 | | |
 |---|---|

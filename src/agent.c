@@ -2178,7 +2178,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             buf_fmt(&full, "\n\n(The visual above is %s%s%s. If the user wants to see it with other values, call show_visual with ready and with all of its values in start. Change no file for that.", v_last->name, *begun ? ", begun with " : "", begun);
             start_names(&full, v_last);
             buf_str(&full, ")");
-        } else if (t->see && !one && !t->code) buf_str(&full, "\n\n(If a visual helps here, call show_visual before you write anything. The user sees nothing of it until then.)");
+        } else if (t->see && !one && !t->code) buf_str(&full, "\n\n(If a visual helps here, call show_visual before you write anything. The user sees nothing of it until then. None of the finished ones is about this, so write it yourself, in html.)");
         near.n = 0;
         ready_pins(text, &near);
         if (near.n) buf_fmt(&full, "\n\n(From a table, and certain. Pins by number: %s.)", near.s);

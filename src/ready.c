@@ -42,7 +42,7 @@ static void unpack(void) {
         v->name = xstrndup(p + 1, (size_t)(page - p) - 6); /* without .html */
         v->html = xstrndup(page + 1, (size_t)(next - page) - 1);
         v->title = said_in(v->html, "title: "); v->group = said_in(v->html, "group: "); v->about = said_in(v->html, "about: ");
-        v->asked = said_in(v->html, "asked: "); v->also = said_in(v->html, "also: ");
+        v->asked = said_in(v->html, "asked: "); v->everyday = said_in(v->html, "everyday: "); v->also = said_in(v->html, "also: ");
         v->controls = said_in(v->html, "controls: "); v->hint = said_in(v->html, "hint: "); v->fits = said_in(v->html, "fits: ");
         const char *goal = strstr(v->controls, "what is wanted: ");
         v->goal = goal ? xstrndup(goal + 16, strcspn(goal + 16, ",(") - (goal[16 + strcspn(goal + 16, ",(")] == '(')) : xstrdup("");
@@ -62,7 +62,7 @@ const Ready *ready_named(const char *name) {
 }
 static int has_words(const Ready *v, const char *said) { /* all that say something, in its name, its title or what it may be asked for by */
     Buf b = { 0 };
-    buf_fmt(&b, "%s %s %s %s", v->name, v->title, v->asked, v->also);
+    buf_fmt(&b, "%s %s %s %s %s", v->name, v->title, v->asked, v->everyday, v->also);
     int some = 0, yes = 1;
     for (size_t n; *said && yes; said += n + (said[n] == '-')) {
         n = strcspn(said, "-");
@@ -90,7 +90,7 @@ const Ready *ready_find(const char *said, Buf *near) {
         size_t *at = xmalloc((size_t)n * sizeof *at), *len = xmalloc((size_t)n * sizeof *len);
         Buf *b = xmalloc((size_t)n * sizeof *b);
         memset(b, 0, (size_t)n * sizeof *b);
-        for (int i = 0; i < n; i++) { buf_fmt(&b[i], "%s. %s. %s %s", v[i].title, v[i].asked, v[i].also, v[i].about); names[i] = v[i].name; texts[i] = b[i].s; }
+        for (int i = 0; i < n; i++) { buf_fmt(&b[i], "%s. %s. %s. %s %s", v[i].title, v[i].asked, v[i].everyday, v[i].also, v[i].about); names[i] = v[i].name; texts[i] = b[i].s; }
         for (char *c = name; *c; c++) if (*c == '-') *c = ' ';
         hits = texts_best(names, texts, n, name, 400, order, at, len);
         for (char *c = name; *c; c++) if (*c == ' ') *c = '-';
@@ -129,7 +129,7 @@ static void words_in(const char *s, size_t len, Words *a) { /* all without their
         if (among(t, " fil csv json chat conversation document js ts py md txt pdf docx xlsx xml yaml cpp ")) a->text = a->file = 1;
         if (among(t, " pictur photo photograph imag screenshot video gif wallpaper ")) a->picture = 1;
         if (among(t, " pin pinout pcb board breadboard circuit schematic layout wir connect solder amplifier chip ")) a->wire = 1;
-        if (stop_word(t) || among(t, EMPTY)) continue;
+        if (stop_word(t) || (among(t, EMPTY) && (strcmp(t, "cool") || strchr("lL", p[-1])))) continue; /* coffee cools, but a cool trick is only a trick */
         int board = !strcmp(t, "pcb"); /* a printed board, in one word */
         if (isdigit((unsigned char)*t) || a->n > 23 - board) { a->more = 1; if (a->n > 23 - board) continue; }
         strcpy(a->w[a->n++], board ? "print" : t);
@@ -171,14 +171,15 @@ int ready_asked(const char *said, const Ready **one, Buf *near, Buf *start) {
     if (a.picture) return 0;
     for (int i = 0; i < n; i++) {
         int most = 0, just = 0, first = 24;
-        const char *const in[] = { v[i].name, v[i].title, v[i].asked };
+        const char *const in[] = { v[i].name, v[i].title, v[i].asked, v[i].everyday };
         Buf set = { 0 };
         sets(&v[i], &a, &by, &set);
-        for (int k = 0; k < 3; k++) for (const char *p = in[k]; *p;) {
-            size_t len = k == 2 ? strcspn(p, ",") : strlen(p);
+        for (int k = 0; k < 3 + to_see(&a); k++) for (const char *p = in[k]; *p;) {
+            size_t len = k > 1 ? strcspn(p, ",") : strlen(p);
+            int only = p[strspn(p, " ")] == '='; /* "=generator": not one for passwords */
             words_in(p, len, &b);
             p += len + (p[len] == ',');
-            if (!b.n || !has_all(&a, &b)) continue;
+            if (!b.n || !has_all(&a, &b) || (only && !has_all(&b, &a))) continue;
             if (b.n > most) { most = b.n; first = 24; }
             for (int j = 0; j < b.n && b.n == most; j++) for (int w = 0; w < first; w++) if (!strcmp(a.w[w], b.w[j])) first = w;
             for (int j = 0; j < by.n && b.n < 24; j++) strcpy(b.w[b.n++], by.w[j]);
