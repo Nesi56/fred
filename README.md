@@ -9,7 +9,7 @@ Start Date: July 27th 2025
 
 ## What works now
 
-Fred runs offline on a Raspberry Pi 5 (16 GB) and has three parts:
+Fred runs offline on a Linux PC or a Raspberry Pi 5 (16 GB) and has four parts:
 
 - **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint) to a chat, or put them straight on a message with the **+** button, pictures too. They belong to that chat and to no other. It shows you pictures back: one it finds on the web, or a screenshot of something it just ran. Ask him to show rather than tell and you get a small working thing to take hold of, with sliders and drags. 62 of them come with him, from the Hohmann transfer to a circuit board that lays itself out; anything else he makes himself. In Code mode it works on a project, and can search, edit and run things in its folder.
 - **The voice**, in C: a speech synthesizer written from scratch in the style of the classic Macintosh "Fred" voice. No samples, no downloads, no services. It is an original imitation and does not sound identical to Apple's.
@@ -31,21 +31,49 @@ engine's code; it reads the published weight file and does the arithmetic itself
 | **Pictures** | `engine/decode.c` reads PNG, JPEG, GIF and BMP files, including the unpacking inside a PNG, with nothing but C. `engine/picture.c` shrinks the picture to whole patches of 32 pixels and runs the 27 rounds of attention that turn it into rows the model reads, one row for each 32 by 32 pixels. |
 | **The interface** | `engine/main.c` speaks the OpenAI chat format with streaming, progress while it reads, tool calls, and `/state` and `/experts` for the Model page. Several chats share the engine; a question in a chat goes before the steps of a long task. For a program that does not say how long he may think, he thinks at most 1,000 tokens before a step. |
 
-Measured on a four-core cloud machine, same weights, same questions, four threads, the
-middle of several runs: Fred's engine wrote 14 tokens a second and read 62. The Tarkh
-engine as published wrote 7.3 and read 47; with its drafter turned on, which is how Fred
-used to run it, 10.6 and 61. So reading is about level with the drafter and a third faster
-without it, and writing is faster either way. Your own machine will give other numbers:
-`python3 evals/speed.py --url http://127.0.0.1:8485` measures it.
-
 On 2,048 tokens of C code the loss was 1.2794 against Tarkh's 1.2796, and the two engines
 chose the same next word 95.1% of the time, so the answers are the same model, not a
 cheaper copy of it.
 
-Pictures work in Fred's own engine as of this version, and so does guessing ahead, though
-from the text itself rather than from a small model (see below). What it does not do yet: the
-LoRA files that training produces. For those, `FRED_ENGINE=tarkh ./scripts/run-on-pc.sh`
-still starts the older engine.
+What it does not do yet: run on a graphics card, use the fast instructions of ARM processors
+(so the Pi still gets the older engine), or read the LoRA files that training produces. For
+those, `FRED_ENGINE=tarkh ./scripts/run-on-pc.sh` starts the older engine on a PC too.
+
+### How fast he is
+
+Four threads on a four-core cloud machine with nothing else running, and the four questions of
+`evals/speed.py`: an explanation, a program, a change to a file and a code review, 230 tokens
+of each. Tokens a second:
+
+| | writes | reads | memory |
+|---|---|---|---|
+| Fred's engine, M | 24.1 | 69 | 8.5 GB |
+| Fred's engine, L | 18.4 | 58 | 12.0 GB |
+| Tarkh's engine with its drafter, M | 16.1 | 57 | 8.7 GB |
+| Tarkh's engine with its drafter, L | 11.1 | 31 | 11.5 GB |
+
+L is what you get unless you ask for M. M is the same model packed smaller, so it is faster and
+makes more mistakes: in our test of 17 questions about code, maths and engineering, L got 17
+right and M got 10. `MODEL=M ./scripts/run-on-pc.sh` starts Fred with M, and the same line
+without `MODEL=M` goes back to L.
+
+**25 tokens a second.** On this machine M is about there: 24 in ordinary answers, 27 in a code
+review, 31 to 34 when he changes a file he has just been given. What decides elsewhere:
+
+- **How fast the memory is.** Every token needs about 1.2 GB (M) or 1.4 GB (L) from memory. One
+  module of DDR4-2400, common in laptops, gives 19 GB a second at best and two give 38, and
+  about three quarters of that arrives. So M can write about 12 tokens a second with one module
+  and 24 with two, and somewhat more where guessing ahead helps. This is worked out, not
+  measured. To see what is in your computer:
+  `sudo dmidecode --type memory | grep -E "Size|Speed|Locator"`.
+- **How much of it is free.** The whole model has to fit, 12 GB for L and 9 GB for M. What does
+  not fit is read from the disk again and again.
+- **Power and heat.** Plugged in, in the performance mode (`powerprofilesctl set performance`),
+  and with room for air, a laptop keeps its speed. On battery or hot, it does not.
+
+When he starts, Fred says if too little memory is free or the computer is set to save power.
+Later, in Code mode, Architecture → Model says when heat or a lack of memory slows him down.
+`python3 evals/speed.py --url http://127.0.0.1:8485` measures your own machine.
 
 ### How Fred looks at a picture
 
@@ -85,9 +113,9 @@ If your PC becomes slow, close other programs or use the smaller model with `MOD
 
 Intel laptops up to about 2020 and AMD processors up to about 2021 lack an instruction set
 called VNNI. Fred's engine does not need it: `scripts/cpu-flags.sh` asks the processor what
-it has and builds for that. On a machine that has it, the same code read 62 tokens a second
-with it and 54 without, about 15% apart. Writing changes little, because that waits on
-memory rather than on arithmetic.
+it has and builds for that. On a machine that has it, the same code read 58 tokens a second
+with it and 51 without, about 14% apart. Writing stays the same, because that waits on memory
+rather than on arithmetic.
 
 ## Long chats
 
@@ -95,7 +123,7 @@ Fred can use a context of 1,048,576 tokens, the most this model was made for. Th
 
 - **Disk:** the open chat takes about 11 KB a token, so a million needs about 11 GB free. With less, Fred uses the largest context that fits. The space is taken as the chat grows, not in advance.
 - **Memory:** up to 1 GB more at a million tokens.
-- **Speed:** the longer the chat, the slower. On a four-core cloud machine, without the drafter, Fred wrote 7.3 tokens a second at 16,000 tokens, 5.7 at 262,000 and 4.0 at a million. He read new text at about 50 a second, so 300,000 tokens took 1 hour 46 minutes. He only has to read them once.
+- **Speed:** the longer the chat, the slower. On the four-core cloud machine L wrote 17.0 tokens a second at 1,000 tokens, 15.9 at 4,000, 15.3 at 15,000 and 15.1 at 32,000, and read new text at 65 a second all the way. M wrote 21.8, 19.9 and 16.9 at the first three, and read at 70. Beyond that only the older engine was measured: it wrote 7.3 at 16,000, 5.7 at 262,000 and 4.0 at a million. At 65 a second, reading 300,000 tokens takes an hour and a quarter. He only has to read them once.
 - **Reading again:** Fred normally reads only what is new, also after a restart or another chat. He reads a chat from the start when you change the mode or how long he may think, after he has summed it up, and when its saved copy had to go. Copies are kept while there is disk space, for chats of up to 390,000 tokens.
 
 To limit how much disk space Fred plans for, start him with `FRED_CTX=131072 ./scripts/run-on-pc.sh`, or set it in `~/.config/fred/env` on the Pi. You can then choose anything up to that.
@@ -246,7 +274,9 @@ You need 64-bit Raspberry Pi OS, about 21 GB of free space, and the internet for
 ./scripts/install-pi.sh
 ```
 
-This installs the L build of the model (12 GB). `MODEL=M ./scripts/install-pi.sh` installs a smaller one (8.5 GB) that leaves more memory free. In our test of 17 coding, maths and engineering questions, L got 17 right and M got 10.
+This installs the L build of the model (12 GB). `MODEL=M ./scripts/install-pi.sh` installs a smaller one (8.5 GB) that is faster and leaves more memory free, but makes more mistakes (see "How fast he is").
+
+The Pi runs the [Tarkh engine](https://github.com/RubenTorney/tarkh) with its drafter, a small second model that guesses ahead. Its author reports 25 to 27 tokens a second for M on a Pi 5 with 16 GB, in short chats. We have not measured that ourselves.
 
 Then open <http://localhost:8484>. Settings are in `~/.config/fred/env`. Projects and chats are in `data`, beside the `fred` program itself, so the whole thing is one folder you can move or copy. `FRED_DATA` or `--data` puts them somewhere else. An older `~/fred-data` is moved in the first time you run it.
 
