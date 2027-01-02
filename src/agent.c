@@ -1610,8 +1610,22 @@ static void shorten(Turn *t, Json *messages, int files) {
 
 /* Small models can get stuck asking for the same thing again and again. */
 #define RECENT 8
-typedef struct { char *call[RECENT], *less; int n, refused; } Loop; /* less: the last read_file, if it was told that it has those lines */
+typedef struct { char *call[RECENT], *less; int n, refused; uint64_t found[RECENT]; int nfound, idle; } Loop; /* less: the last read_file, if it was told that it has those lines. idle: how often in a row he looked for something and found only what he had found before */
 static void loop_clear(Loop *l) { for (int i = 0; i < l->n; i++) free(l->call[i]); l->n = 0; free(l->less); l->less = NULL; }
+static int nothing_new(Loop *l, const char *name, const char *found) { /* other words, and the same again: the second time in a row he is told to stop */
+    if (strcmp(name, "search_files") && strcmp(name, "list_files") && strcmp(name, "list_chats") && strcmp(name, "web_search")) {
+        l->idle = 0;
+        if (is_edit(name) || !strcmp(name, "run_command")) l->nfound = 0;
+        return 0;
+    }
+    uint64_t h = 1469598103934665603u;
+    for (const char *p = found; *p; p++) h = (h ^ (unsigned char)*p) * 1099511628211u;
+    for (int i = 0; i < l->nfound; i++) if (l->found[i] == h) return ++l->idle >= 2;
+    l->idle = 0;
+    if (l->nfound == RECENT) memmove(l->found, l->found + 1, sizeof *l->found * (size_t)--l->nfound);
+    l->found[l->nfound++] = h;
+    return 0;
+}
 static int looping(Loop *l, const char *name, const char *args) {
     int cmd = !strcmp(name, "run_command"), same = 0;
     Buf key = { 0 };
@@ -1970,6 +1984,10 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
                 circles = 0;
                 int less = run_tool(t, name, args, again, json_true(m, "full") && !c->next, &out, r);
                 free(loop.less); loop.less = less ? xstrdup(args) : NULL;
+                if (nothing_new(&loop, name, out.s ? out.s : "")) {
+                    loop.refused++;
+                    buf_fmt(&out, "\n\n[This is what you found before. Other words will not find more, so stop searching. %s]", t->code ? "Go on with what you have, or ask the user for what is missing." : "Answer the user now from what you know, or ask for what is missing.");
+                }
             }
             looking = t->writes > writes ? 0 : looking + 1;
             if (!looking) firm = 0; else if (t->expert && looking >= LOOKING + 4) firm = 1;

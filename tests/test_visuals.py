@@ -253,6 +253,13 @@ class TestReady(Server):
         chat = self.asked("show me a pendulum")[2][0][1]["id"]                                   # nor is one that was shown something he looks for
         self.asked("hi", [("search_files", {"query": "pendulum swing length"})], "Well.", chat=chat); self.assertEqual(Engine.seen[-1]["messages"][-1]["content"], "Nothing matched.")
         self.asked("hi", [("read_file", {"path": "visuals/pendulum.html"})], "Well.", chat=chat); self.assertIn("fred.slider", Engine.seen[-1]["messages"][-1]["content"])
+    def test_he_does_not_search_for_the_same_in_ever_other_words(self):
+        chat = self.chat({"notes.txt": b"The red cart is heavy.\n"})
+        look = lambda *queries: (self.asked("hi", *([("search_files", {"query": q})] for q in queries), "Well.", chat=chat), [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"][-len(queries):])[1]
+        got = look("blue", "blue cat", "a cat that is blue", "cart")
+        self.assertEqual(got[:2], ["Nothing matched."] * 2); self.assertIn("[This is what you found before. Other words will not find more, so stop searching. Answer the user now", got[2]); self.assertNotIn("before", got[3])
+        got = look("cart", "red cart", "blue", "cart heavy")                                    # what is new between them makes it worth going on
+        self.assertNotIn("stop searching", "".join(got))
     def test_in_code_mode_he_decides(self): # there "the filter" may be a function in the project
         got, times, ev = self.asked("show me the filter", mode="code")
         self.assertEqual([t for t, d in ev if t == "result"], []); self.assertIn("(A finished visual may fit: filter. ", got)
