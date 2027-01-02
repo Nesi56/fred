@@ -1,0 +1,32 @@
+<!--
+title: How a beam bends
+group: Physics 6
+about: What a beam of steel, aluminium or wood does under a load: how far it bends, where it is pulled hardest, and whether it holds. Twice as long bends eight times as much, twice as high an eighth. Drag the load along it.
+controls: Held (at both ends / at one end, now at both ends); Made of (steel / aluminium / wood, now wood); Length (0.5 m to 10 m, now 3 m); Width (1 cm to 30 cm, now 6 cm); Height (1 cm to 40 cm, now 12 cm); Load (0 kg to 2000 kg, now 200 kg); Load stands at (0 % to 100 %, now 50 %); or what is wanted: Bends by (it then sets height, width or load)
+fits: cantilever => Held=at one end | diving => Held=at one end | shelf => Held=at both ends; Height=2; Width=25; Length=1; Load=40 | steel => Made of=steel | aluminium => Made of=aluminium | aluminum => Made of=aluminium | wood => Made of=wood | wooden => Made of=wood
+asked: bending beam, beam deflection, cantilever, bending moment, bending stress, beam under a load
+everyday: =beam, bridge bends, shelf bends, shelf sags, diving board bends, plank bends, beam sags, steel beam, wooden beam
+also: deflection stress moment inertia stiffness elastic modulus young steel wood support structure load strength
+-->
+<script>
+const held = fred.choice("Held", ["at both ends", "at one end"]), of = fred.choice("Made of", { steel: [210e9, 7850, 235e6], aluminium: [70e9, 2700, 160e6], wood: [11e9, 420, 24e6] }, "wood"), L = fred.slider("Length", .5, 10, 3, "m", .1), B = fred.slider("Width", 1, 30, 6, "cm", .5), H = fred.slider("Height", 1, 40, 12, "cm", .5), M = fred.slider("Load", 0, 2000, 200, "kg", 10), where = fred.slider("Load stands at", 0, 100, 50, "%", 1);
+const G = 9.81, ends = () => held.value === "at both ends", EI = () => of.value[0] * B.value / 100 * (H.value / 100) ** 3 / 12, P = () => M.value * G, q = () => of.value[1] * B.value * H.value / 1e4 * G, A = () => L.value * where.value / 100; /* what it carries, and its own weight on each metre */
+const bend = x => { const l = L.value, a = A(), b = l - a, p = P(), w = q(), e = EI(); return ends() ? (x <= a ? p * b * x * (l * l - b * b - x * x) : p * a * (l - x) * (l * l - a * a - (l - x) ** 2)) / (6 * l * e) + w * x * (l ** 3 - 2 * l * x * x + x ** 3) / (24 * e) : p * (x <= a ? x * x * (3 * a - x) : a * a * (3 * x - a)) / (6 * e) + w * x * x * (6 * l * l - 4 * l * x + x * x) / (24 * e); };
+const moment = x => { const l = L.value, a = A(); return ends() ? P() * (x <= a ? (l - a) * x : a * (l - x)) / l + q() * x * (l - x) / 2 : P() * Math.max(0, a - x) + q() * (l - x) ** 2 / 2; }, stress = x => moment(x) / (B.value / 100 * (H.value / 100) ** 2 / 6);
+const most = f => { let m = 0; for (let i = 0; i <= 200; i++) m = Math.max(m, f(L.value * i / 200)); return m; }, used = () => most(stress) / of.value[2];
+const X0 = 60, X1 = w => w - 50, MID = () => ends() ? 120 : 80;
+const c = fred.drawing(270, (g, w, h) => {
+  const wide = X1(w) - X0, real = wide / L.value, d = most(bend), want = ends() ? 70 : 110, twist = d * real < 1e-9 ? 1 : want / (d * real), by = twist <= 1 ? 1 : 10 ** Math.floor(Math.log10(twist)) * [1, 2, 5].filter(k => k * 10 ** Math.floor(Math.log10(twist)) <= twist).pop(), y = x => MID() + Math.min(h, bend(x) * real * by), t = Math.max(5, Math.min(56, H.value / 100 * real)), lim = of.value[2];
+  g.setLineDash([3, 5]); g.path("mute", [X0, MID()], [X0 + wide, MID()]); g.setLineDash([]);
+  for (let i = 0; i < 100; i++) { const a = L.value * i / 100, b = L.value * (i + 1) / 100, s = Math.min(1, stress((a + b) / 2) / lim), xa = X0 + a * real, xb = X0 + b * real + .6; g.area(`rgb(${Math.round(90 + 140 * s)} ${Math.round(140 - 95 * s)} ${Math.round(170 - 130 * s)})`, [[xa, y(a) - t / 2], [xb, y(b) - t / 2], [xb, y(b) + t / 2], [xa, y(a) + t / 2]]); }
+  const foot = x => g.area("ink", [[x, MID() + t / 2], [x - 13, MID() + t / 2 + 24], [x + 13, MID() + t / 2 + 24]]); if (ends()) { foot(X0); foot(X0 + wide); } else { g.area("mute", [[X0 - 26, MID() - 60], [X0, MID() - 60], [X0, MID() + 60], [X0 - 26, MID() + 60]], .5); g.path("ink", [X0, MID() - 60], [X0, MID() + 60]); }
+  const x = X0 + A() * real, top = y(A()) - t / 2, s = 10 + Math.cbrt(M.value) * 1.5; if (M.value) { g.area("orange", [[x - s, top], [x + s, top], [x + s, top - 2 * s], [x - s, top - 2 * s]], .9); g.words(fred.show(M.value, "kg"), x, top - 2 * s - 8, "ink", "center"); }
+  if (used() > 1) g.words("It breaks, or stays bent", w / 2, h - 30, "red", "center"); g.words(by === 1 ? "drawn as far as it bends" : `bending drawn ${by.toLocaleString("en")} times as large`, w / 2, h - 8, "mute", "center");
+});
+fred.grab(c, () => { const w = Math.max(c.clientWidth, 480), r = (X1(w) - X0) / L.value; return [[X0 + A() * r, MID(), 30, 60]]; }, (i, x) => { const w = Math.max(c.clientWidth, 480); where.value = (x - X0) / (X1(w) - X0) * 100; });
+fred.graph({ x: "Along the beam, m", y: "Stress, MPa", from: 0, to: () => +L.value, curve: { "in the beam": x => stress(x) / 1e6, "what it takes": () => of.value[2] / 1e6 }, mark: A, height: 200 });
+fred.number("Bends by", "mm", () => most(bend) * 1000, [H, B, M]);
+fred.number("Highest stress", "MPa", () => most(stress) / 1e6);
+fred.number("Of what it takes", "%", () => used() * 100);
+fred.number("The beam weighs", "kg", () => q() / G * L.value);
+</script>

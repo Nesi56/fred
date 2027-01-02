@@ -1,0 +1,34 @@
+<!--
+title: Pulleys: lifting with less force
+group: Physics 4
+about: Every part of the rope that holds the load carries its share of it, so with four of them a quarter of the force will do. The rope then has to be pulled four times as far: the work stays the same, plus what the pulleys lose to friction. Drag the ring.
+controls: Load (5 kg to 500 kg, now 100 kg); Rope parts that carry it (1 to 6, now 4); Friction in each pulley (0 % to 15 %, now 4 %); Rope pulled (0 m to 3 m, now 1 m); or what is wanted: Pull with (it then sets rope parts that carry it or load)
+asked: pulley, pulleys, pulley system, block and tackle, hoist, pulley block
+everyday: pulleys make lifting easier, =lifting a heavy load, rope and pulley, chain hoist
+also: rope force mechanical advantage load lift tackle friction work energy sheave
+-->
+<script>
+const M = fred.slider("Load", 5, 500, 100, "kg", 5), N = fred.slider("Rope parts that carry it", 1, 6, 4, "", 1), rub = fred.slider("Friction in each pulley", 0, 15, 4, "%", 1), far = fred.slider("Rope pulled", 0, 3, 1, "m", .01);
+const G = 9.81, keep = () => 1 - rub.value / 100, share = () => { let s = 0; for (let k = 1; k <= N.value; k++) s += keep() ** k; return s; }, F = () => M.value * G / share(), up = () => far.value / N.value;
+const S = 44, TOP = 52, LOW = 268, FULL = 190, X = w => w / 2 - (N.value + 1) * S / 2 + S / 2 - 30, ring = () => 92 + far.value / 3 * FULL;
+const c = fred.drawing(390, (g, w, h) => {
+  const n = N.value, x = k => X(w) + k * S, r = S / 2, low = LOW - up() / 3 * FULL, mid = (x(1) + x(n)) / 2;
+  g.area("mute", [[x(0) - 10, 0], [x(n) + 50, 0], [x(n) + 50, 10], [x(0) - 10, 10]], .4);
+  const wheel = (a, y, top) => { const X0 = (x(a) + x(a + 1)) / 2, t = far.value / 3 * FULL / r * (top ? -1 : 1) * (1 - a / n); g.dot(X0, y, r, "paper"); g.ring(X0, y, r, "blue"); g.path("blue", [X0 - r * .7 * Math.cos(t), y - r * .7 * Math.sin(t)], [X0 + r * .7 * Math.cos(t), y + r * .7 * Math.sin(t)]); g.dot(X0, y, 4, "ink"); };
+  for (let a = 0; a < n; a++) { const top = a % 2 === 0, X0 = (x(a) + x(a + 1)) / 2; if (top) g.path("ink", [X0, 10], [X0, TOP]); else g.path("ink", [X0, low], [X0, low + 34]); wheel(a, top ? TOP : low, top); }
+  g.lineWidth = 3; g.path("orange", [x(0), TOP], [x(0), ring()]);
+  for (let k = 1; k <= n; k++) g.path("orange", [x(k), k === n && n % 2 === 0 ? 10 : TOP], [x(k), k === n && n % 2 ? low + 34 : low]);
+  for (let a = 0; a < n; a++) { const X0 = (x(a) + x(a + 1)) / 2, top = a % 2 === 0; g.strokeStyle = "var(--orange)"; g.beginPath(); g.arc(X0, top ? TOP : low, r, top ? Math.PI : 0, top ? 0 : Math.PI); g.stroke(); }
+  const a = 20 + 6 * Math.cbrt(M.value); g.path("ink", [Math.min(mid - a, x(1)), low + 34], [Math.max(mid + a, x(n)), low + 34]); g.lineWidth = 2;
+  g.area("green", [[mid - a, low + 36], [mid + a, low + 36], [mid + a, low + 82], [mid - a, low + 82]], .85); g.words(fred.show(M.value, "kg"), mid, low + 64, "paper", "center");
+  g.ring(x(0), ring() + 9, 9, "orange"); const f = Math.min(80, 14 + F() * .05); g.arrow(x(0), ring() + 22, x(0), ring() + 22 + f, "orange"); g.words(fred.show(F(), "N"), x(0) - 14, ring() + 26 + f / 2, "orange", "right");
+  for (let k = 1; k <= n; k++) g.words(fred.show(F() * keep() ** k, ""), x(k) + 4, (TOP + low) / 2 + (k % 2 ? -8 : 10), "mute", "left", true);
+  g.words("N in each part", x(n) + 42, (TOP + low) / 2 + 2, "mute");
+});
+fred.grab(c, () => [[X(Math.max(c.clientWidth, 480)), ring() + 9, 9, 9]], (i, x, y) => { far.value = (y - 9 - 92) / FULL * 3; });
+fred.number("Pull with", "N", F, [N, M]);
+fred.number("That is the weight of", "kg", () => F() / G);
+fred.number("The load rises by", "m", up);
+fred.number("Your work", "J", () => F() * far.value);
+fred.number("Lost in the pulleys", "%", () => 100 * (1 - M.value * G / N.value / F()));
+</script>

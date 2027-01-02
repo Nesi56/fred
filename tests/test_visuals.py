@@ -195,12 +195,12 @@ class TestReady(Server):
         again, times, ev = self.asked("and now show me the Hohmann transfer", "Again.", chat=ev[0][1]["id"]) # in a chat that goes on as well
         self.assertEqual(([v for t, d in ev if t == "result" for v in d.get("visuals", [])], times), (["visuals/hohmann-transfer.html"], 1))
     def test_everyday_words_find_it(self): # not everybody knows what it is called
-        for text, want in (("Show me how cars crash", "collision"), ("Show me why a straw looks bent in water", "refraction"), ("show me how an ambulance siren changes its pitch", "doppler"), ("show me how a thermostat keeps the temperature", "pid-control")):
+        for text, want in (("Show me how cars crash", "collision"), ("Show me why a straw looks bent in water", "refraction"), ("show me how an ambulance siren changes its pitch", "doppler"), ("show me gears", "gear-ratio"), ("show me how electricity flows", "ohms-law"), ("show me how coffee cools", "cooling-drink")):
             with self.subTest(text=text):
                 got, times, ev = self.asked(text)
                 self.assertEqual(([v for t, d in ev if t == "result" for v in d.get("visuals", [])], times), ([f"visuals/{want}.html"], 1))
         self.assertIn("(A finished visual may fit: collision. ", self.asked("show me a racing game where cars crash")[0])     # he is to think about it
-        for text in ("show me a password generator", "show me something cool"):
+        for text in ("show me a password generator", "show me a laser beam", "show me how the landing gear of a plane works", "show me how to make iced coffee", "show me something cool", "show me how a cooling tower works"):
             with self.subTest(text=text): got = self.asked(text)[0]; self.assertNotIn("may fit", got); self.assertIn("None of the finished ones is about this", got)
         for text in ("Two cars crash in my story. What happens next?", "My coffee cools too fast, what can I do?", "How do I tune the radio in my car?"):
             with self.subTest(text=text): self.assertEqual(said(self.asked(text)[0]), text)                                  # nobody wants to see anything

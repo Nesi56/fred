@@ -1,0 +1,38 @@
+<!--
+title: Gears: speed against force
+group: Physics 5
+about: Two gears share their teeth one by one, so the one with more of them turns more slowly, and with more force. What is won in force is lost in speed: the power stays the same. A chain does the same as teeth, only both gears then turn the same way.
+controls: Teeth of the gear that drives (8 to 60, now 16); Teeth of the other one (8 to 60, now 32); Connected by (teeth / a chain, now teeth); Speed in (0 rpm to 120 rpm, now 12 rpm); Turning force in (1 N·m to 100 N·m, now 10 N·m); or what is wanted: Speed out (it then sets teeth of the other one or speed in), Turning force out (it then sets teeth of the other one or turning force in)
+fits: bicycle => Connected by=a chain; Teeth of the gear that drives=44; Teeth of the other one=16; Speed in=80 | bike => Connected by=a chain; Teeth of the gear that drives=44; Teeth of the other one=16; Speed in=80 | chain => Connected by=a chain
+asked: gear pair, gear train, cogwheels, gear reduction, meshing gears
+everyday: =gears, =gear, =cogs, =gears turning, gears of a bicycle, bicycle gears, bike gears, gearbox, =bicycle chain, =transmission, two gears
+also: teeth ratio torque speed rpm chain sprocket bicycle transmission mechanical advantage mesh
+-->
+<script>
+const A = fred.slider("Teeth of the gear that drives", 8, 60, 16, "", 1), B = fred.slider("Teeth of the other one", 8, 60, 32, "", 1), by = fred.choice("Connected by", ["teeth", "a chain"]), fast = fred.slider("Speed in", 0, 120, 12, "rpm", 1), force = fred.slider("Turning force in", 1, 100, 10, "N·m", 1);
+const chain = () => by.value === "a chain", ratio = () => B.value / A.value, out = () => fast.value / ratio(), power = () => force.value * fast.value / 60 * 2 * Math.PI;
+let turn = 0, was = 0;
+const gear = (g, x, y, n, m, a, col) => { /* teeth that get narrower to the top, one of them marked */
+  const r = m * n / 2, top = r + m, low = r - 1.25 * m, p = [], step = 2 * Math.PI / n, at = (r, a) => [x + r * Math.cos(a), y + r * Math.sin(a)];
+  for (let i = 0; i < n; i++) { const c = a + i * step; p.push(at(low, c - step * .32), at(r, c - step * .24), at(top, c - step * .12), at(top, c + step * .12), at(r, c + step * .24), at(low, c + step * .32)); }
+  g.area(col, p, .28); g.path(col, [...p, p[0]]);
+  g.ring(x, y, Math.max(5, r * .16), col); for (let i = 0; i < 4; i++) g.path(col, at(Math.max(5, r * .16), a + i * Math.PI / 2), at(low * .9, a + i * Math.PI / 2));
+  g.dot(...at(low * .8, a), Math.max(3.5, m * .5), "orange");
+};
+fred.drawing(330, (g, w, h, seconds) => {
+  const dt = Math.min(.1, Math.max(0, seconds - was)); was = seconds; turn += fast.value / 60 * 2 * Math.PI * dt;
+  const gap = chain() ? 90 : 0, n = A.value + B.value, m = Math.min((w - 30 - gap) / (n + 2), (h - 70) / (Math.max(A.value, B.value) + 2), 9), r1 = m * A.value / 2, r2 = m * B.value / 2, D = r1 + r2 + gap, x1 = (w - D + r1 - r2) / 2, x2 = x1 + D, y = h / 2 + 6;
+  if (chain()) {
+    const s = Math.asin((r1 - r2) / D), p = [], arc = (x, r, a, b) => { for (let i = 0; i <= 40; i++) { const t = a + (b - a) * i / 40; p.push([x + r * Math.cos(t), y + r * Math.sin(t)]); } };
+    arc(x2, r2, -Math.PI / 2 + s, Math.PI / 2 - s); arc(x1, r1, Math.PI / 2 - s, 3 * Math.PI / 2 + s); p.push(p[0]);
+    gear(g, x1, y, A.value, m, turn, "blue"); gear(g, x2, y, B.value, m, turn * A.value / B.value, "green");
+    g.lineWidth = Math.max(2, m * .45); g.path("mute", p); g.lineWidth = 2; g.flow("ink", turn * r1, p, Math.PI * m);
+  } else { gear(g, x1, y, A.value, m, turn, "blue"); gear(g, x2, y, B.value, m, Math.PI + Math.PI / B.value - turn * A.value / B.value, "green"); }
+  g.words(`${fred.show(fast.value, "rpm")}, ${fred.show(force.value, "N·m")}`, x1, 16, "blue", "center"); g.words(`${fred.show(out(), "rpm")}, ${fred.show(force.value * ratio(), "N·m")}`, x2, 16, "green", "center");
+});
+fred.number("Gear ratio", "", () => ratio() >= 1 ? `${fred.show(ratio())} : 1, slower and stronger` : `1 : ${fred.show(1 / ratio())}, faster and weaker`);
+fred.number("Speed out", "rpm", out, [B, fast]);
+fred.number("Turning force out", "N·m", () => force.value * ratio(), [B, force]);
+fred.number("Power, in and out", "W", power);
+if (chain()) fred.number("A bicycle with 70 cm wheels goes", "km/h", () => out() * 60 * Math.PI * .7 / 1000);
+</script>

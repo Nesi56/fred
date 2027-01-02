@@ -1,0 +1,39 @@
+<!--
+title: Gyroscope: why it does not fall
+group: Physics 11
+about: A wheel hangs by one end of its axle. Standing still it drops. Spinning, gravity cannot tip it over: it only turns the axle sideways, so the wheel travels round the rope, and the faster it spins the slower it goes round. Its mass cancels out. Slow it down and it begins to nod, and then falls.
+controls: Spin (0 per s to 12 per s, now 5 per s); Radius of the wheel (10 cm to 50 cm, now 30 cm); From the rope to the wheel (5 cm to 40 cm, now 20 cm); Let go (at rest / with a push, now at rest); or what is wanted: Once round the rope in (it then sets spin)
+fits: push => Let go=with a push
+asked: gyroscope, gyro, gyroscopic precession, spinning top, angular momentum, gyroscopic effect
+everyday: =precession, top stays upright, toy top
+also: spin precession nutation torque angular momentum wheel axle conservation balance
+-->
+<script>
+const spin = fred.slider("Spin", 0, 12, 5, "per s", .1), size = fred.slider("Radius of the wheel", 10, 50, 30, "cm", 1), arm = fred.slider("From the rope to the wheel", 5, 40, 20, "cm", 1), go = fred.choice("Let go", ["at rest", "with a push"]);
+const G = 9.81, W = () => spin.value * 2 * Math.PI, I3 = () => (size.value / 100) ** 2 / 2, I1 = () => (size.value / 100) ** 2 / 4 + (arm.value / 100) ** 2, pull = () => G * arm.value / 100, rate = () => pull() / (I3() * W()), strong = () => (W() * I3()) ** 2 / (4 * I1() * pull()); /* all for 1 kg: the mass cancels out */
+let tip, v, round, a, was = 0, key, trail = [], low = 0;
+const step = dt => { /* the top of Lagrange. tip is measured from straight up; the spin and the turn about the rope keep their momentum */
+  const L = I3() * W(), P = L * Math.cos(tip0) + I1() * Math.sin(tip0) ** 2 * (go.value === "at rest" ? 0 : Math.min(rate(), 1e3));
+  const f = (t, v) => { const s = Math.sin(t) || 1e-6, c = Math.cos(t), w = (P - L * c) / (I1() * s * s); return s * c * w * w - L * s * w / I1() + pull() * s / I1() - .5 * v; }, turn = t => (P - L * Math.cos(t)) / (I1() * Math.max(Math.sin(t) ** 2, 1e-9));
+  const k1 = f(tip, v), k2 = f(tip + v * dt / 2, v + k1 * dt / 2), k3 = f(tip + v * dt / 2 + k1 * dt * dt / 4, v + k2 * dt / 2), k4 = f(tip + v * dt + k2 * dt * dt / 2, v + k3 * dt);
+  const mid = tip + v * dt / 2; tip += v * dt + (k1 + k2 + k3) * dt * dt / 6; v += (k1 + 2 * k2 + 2 * k3 + k4) * dt / 6; round += turn(mid) * dt; a += (W() - Math.cos(mid) * turn(mid)) * dt;
+};
+const tip0 = Math.PI / 2;
+fred.drawing(390, (g, w, h, seconds) => {
+  const k = `${spin.value} ${size.value} ${arm.value} ${go.value}`; if (k !== key || seconds < was) { key = k; tip = tip0; v = 0; round ??= -.6; a ??= 0; trail = []; was = seconds; }
+  const dt = Math.min(.1, seconds - was); was = seconds; for (let i = 0; i < Math.ceil(dt * 2000); i++) step(dt / Math.ceil(dt * 2000)); low = Math.max(low * .999, tip);
+  const K = 300, x0 = w * .46, y0 = 150, tilt = .36, see = ([x, y, z]) => [x0 + K * x, y0 - K * (z * Math.cos(tilt) - y * Math.sin(tilt) * -1)], deep = ([x, y, z]) => y * Math.cos(tilt) - z * Math.sin(tilt);
+  const axis = [Math.sin(tip) * Math.cos(round), Math.sin(tip) * Math.sin(round), Math.cos(tip)], side = [-Math.sin(round), Math.cos(round), 0], up = [axis[1] * side[2] - axis[2] * side[1], axis[2] * side[0] - axis[0] * side[2], axis[0] * side[1] - axis[1] * side[0]];
+  const d = arm.value / 100, r = size.value / 100, C = axis.map(e => e * d), on = (t, s = 1) => C.map((e, i) => e + r * s * (Math.cos(t) * side[i] + Math.sin(t) * up[i]));
+  if (seconds && dt) { trail.push(C); if (trail.length > 500) trail.shift(); }
+  const rope = () => { g.lineWidth = 3; g.path("mute", [x0, 0], [x0, y0]); g.lineWidth = 2; g.dot(x0, y0, 5, "ink"); }, axle = () => { g.lineWidth = 6; g.path("ink", see([0, 0, 0]), see(axis.map(e => e * (d + .03)))); g.lineWidth = 2; };
+  const wheel = () => { const rim = Array.from({ length: 73 }, (_, i) => see(on(i / 36 * Math.PI))); g.area("blue", rim, .2); g.lineWidth = 6; g.path("blue", rim); g.lineWidth = 2; for (let i = 0; i < 6; i++) g.path(i ? "blue" : "orange", see(C), see(on(a + i * Math.PI / 3))); g.dot(...see(on(a)), 7, "orange"); };
+  g.setLineDash([2, 5]); g.path("green", trail.map(see)); g.setLineDash([]);
+  if (deep(C) > 0) { wheel(); axle(); rope(); } else { rope(); axle(); wheel(); }
+  const tipOf = see(C); g.arrow(...tipOf, tipOf[0], tipOf[1] + 62, "red", "gravity"); if (spin.value) { const l = Math.min(.3, .05 + spin.value * .02); g.arrow(...tipOf, ...see(axis.map(e => e * (d + l))), "violet", "spin"); const q = C.map((e, i) => e + side[i] * .2); g.arrow(...tipOf, ...see(q), "green", "goes this way"); }
+});
+fred.graph({ x: "Spin, per s", y: "Once round the rope, s", from: 0, to: 12, curve: s => 2 * Math.PI * I3() * s * 2 * Math.PI / pull(), mark: () => spin.value, height: 190 });
+fred.number("Once round the rope in", "s", () => strong() < .5 ? "it falls first" : 2 * Math.PI / rate(), spin);
+fred.number("Meanwhile the wheel turns", "times", () => strong() < .5 ? "–" : spin.value * 2 * Math.PI / rate());
+fred.number("It", "", () => !spin.value ? "falls" : strong() < .5 ? "is too slow, and falls" : strong() < 4 && go.value === "at rest" ? "goes round and nods" : "goes round steadily");
+</script>

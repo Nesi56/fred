@@ -11,7 +11,7 @@ Start Date: July 27th 2025
 
 Fred runs offline on a Linux PC or a Raspberry Pi 5 (16 GB) and has four parts:
 
-- **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint) to a chat, or put them straight on a message with the **+** button, pictures too. They belong to that chat and to no other. It shows you pictures back: one it finds on the web, or a screenshot of something it just ran. Ask him to show rather than tell and you get a small working thing to take hold of, with sliders and drags. 62 of them come with him, from the Hohmann transfer to a circuit board that lays itself out; anything else he makes himself. In Code mode it works on a project, and can search, edit and run things in its folder.
+- **The assistant**, in C: a web page for chat and coding. You can add files or folders (code, text, PDF, Word, PowerPoint) to a chat, or put them straight on a message with the **+** button, pictures too. They belong to that chat and to no other. It shows you pictures back: one it finds on the web, or a screenshot of something it just ran. Ask him to show rather than tell and you get a small working thing to take hold of, with sliders and drags. 68 of them come with him, from the Hohmann transfer to a circuit board that lays itself out; anything else he makes himself. In Code mode it works on a project, and can search, edit and run things in its folder.
 - **The voice**, in C: a speech synthesizer written from scratch in the style of the classic Macintosh "Fred" voice. No samples, no downloads, no services. It is an original imitation and does not sound identical to Apple's.
 - **The engine**, in C: Fred's own, in `engine/`. It reads the open-weight Qwen4-35B-A3B file and runs the model: the tokenizer, the forward pass, the experts, the chats on disk and the HTTP interface are all written here. Nothing of another engine is in it.
 - **The model**: the open weights of Qwen4-35B-A3B (Apache 2.0), as published in the Tarkh v2 file format. Fred opens them up with `models/uncensored.dirs` so that the model does not refuse, and you can train your own on top.
@@ -364,7 +364,7 @@ edge, and it is kept with the chat's files, in `visuals`, so opening the chat ag
 
 #### The ones that come with him
 
-62 are built in. They open at once and need no network. Press **Visuals** at the top to look
+68 are built in. They open at once and need no network. Press **Visuals** at the top to look
 through them, or "See what I can show you" in a new chat. You need not know what a thing is called:
 "show me how cars crash" finds the collision, and "why does a straw look bent in water? Show me"
 finds refraction.
@@ -372,26 +372,26 @@ finds refraction.
 | | |
 |---|---|
 | **Space** | Hohmann transfer, orbits after Kepler, the rocket equation, and four on black holes: light around one, how one looks, falling in, two that merge |
-| **Physics** | throwing a ball, slope, lever, collision, spring, pendulum, double pendulum, resonance, standing waves, ripples, Doppler effect, lens, refraction, double slit, electric field, a charge in a magnetic field, gas, heat engine, relativity, radioactive decay, tunnelling, orbitals |
-| **Electrical engineering** | voltage divider, LED and resistor, capacitor, filters, resonance, AC power, three phases, transformer, rectifier, transistor, op-amp, buck converter, induction, DC motor, Fourier series, sampling, logic gates, binary adder, PID control |
+| **Physics** | throwing a ball, slope, lever, pulleys, gears, a beam that bends, collision, spring, pendulum, double pendulum, resonance, gyroscope, standing waves, ripples, Doppler effect, lens, refraction, double slit, electric field, a charge in a magnetic field, gas, a hot drink that cools down, heat engine, relativity, radioactive decay, tunnelling, orbitals |
+| **Electrical engineering** | Ohm's law, voltage divider, LED and resistor, capacitor, filters, resonance, AC power, three phases, transformer, rectifier, transistor, op-amp, buck converter, induction, DC motor, Fourier series, sampling, logic gates, binary adder, PID control |
 | **Trigonometry** | unit circle, the identities, why sin² + cos² is 1, sum of two angles, double angle, a sum of waves, any triangle |
 | **Board design** | a circuit board that lays itself out, layers and vias, track width, track impedance, where the current comes back, decoupling, reflections |
 
 - "Show me the Hohmann transfer" opens it straight away, without waiting for the model, and so does "a pendulum on the Moon", with the Moon's gravity. He then says what to try.
-- "Show me a voltage divider that makes 3.3 V out of 5 V" has him set it first. 18 of them take a result you want, such as an output, a cutoff frequency or 50 Ω, and find the part that gives it.
+- "Show me a voltage divider that makes 3.3 V out of 5 V" has him set it first. 24 of them take a result you want, such as an output, a cutoff frequency or 50 Ω, and find the part that gives it.
 - **Any circuit can go on the board.** Eight come with it: a 555 blinker, a 3.3 V and an adjustable supply, a motor and a relay switch, a light sensor, a microcontroller and an audio amplifier. For another, tell him the parts and what is joined to what. The board places them, runs the tracks on two layers and checks the gaps. Drag a part and the tracks find their way again. **Save for KiCad** keeps it as a `.kicad_pcb` file.
 - **It checks the wiring for common mistakes:** a part that nothing feeds, an LED or diode the wrong way round, an LED without a resistor, a chip without its supply, a relay without its diode. A circuit of Fred's that cannot work goes back to him, with what is wrong in it, before you see it. After two more tries you get it as it is, and he says what is not right. The board also knows the pins of more than 120 common chips and transistors, compared with KiCad's own library, because Fred mixes them up from memory. It cannot tell whether the circuit does what you wanted.
 - Say what to change in one, and he changes it.
 
-The formulas are the ones in the textbooks. Of the numbers they show, 159 were worked out a second
+The formulas are the ones in the textbooks. Of the numbers they show, 190 were worked out a second
 time in separate code, and agree. The board is a first layout, not one to have made unseen: look
 it over in KiCad.
 
 #### The ones he makes himself
 
-"Show me how a beam bends and let me change the load", "draw the gear ratio so I can play with
-it". He puts it together from ready-made sliders, buttons, graphs and drawings, so he only has to
-write the idea itself.
+"Show me how compound interest grows and let me change the rate", "draw a parabola so I can play
+with a, b and c". He puts it together from ready-made sliders, buttons, graphs and drawings, so he
+only has to write the idea itself.
 
 Your browser tries each of these before you see it, out of sight: every control from one end to the
 other, and every button once. If something breaks, Fred is told what, and puts it right. After a
@@ -413,9 +413,9 @@ He thinks for a moment before he makes one, also when he is set to answer right 
 that he got the bending of a beam wrong in six tries out of six. With it the formula was right
 in six out of six, but in three of those he mixed up units or drew it the wrong way round.
 
-We asked for six things that nobody has prepared (a gyroscope, pulleys, compound interest, the gears
-of a bicycle, cooling coffee, a parabola), twice with each of the two model files. 20 of the 24 ran
-without a fault at the first try. It was 12 before he thought a little cooler about them
+We asked for six things that nobody had prepared then (a gyroscope, pulleys, compound interest, the
+gears of a bicycle, cooling coffee, a parabola), twice with each of the two model files. 20 of the 24
+ran without a fault at the first try. It was 12 before he thought a little cooler about them
 (temperature 0.7 instead of 1.0). He now does the same in Code mode: of 24 short programs that the
 small file wrote after thinking briefly, 12 passed their tests, and 7 before. The large file had 10
 of 12 right either way.

@@ -1,0 +1,39 @@
+<!--
+title: Ohm's law: volts, amps and ohms
+group: Electrical engineering 1
+about: Voltage pushes, resistance holds back, and the current is one divided by the other. Two resistors in a row let less current through than either of them, two side by side let more through.
+controls: Voltage (0 V to 24 V, now 9 V); Resistors (one / in a row / side by side, now one); Resistor 1 (1 Ω to 100 kΩ, now 470 Ω); Resistor 2 (1 Ω to 100 kΩ, now 1 kΩ); or what is wanted: Current (it then sets resistor 1 or voltage), All together (it then sets resistor 1 or resistor 2)
+fits: series => Resistors=in a row | parallel => Resistors=side by side | kirchhoff => Resistors=side by side
+asked: ohm's law, ohms law, current voltage and resistance, resistors in series, resistors in parallel, series and parallel resistors, kirchhoff's laws
+everyday: =electricity flows, =electricity, =electric current, =electric circuit, =simple circuit, =series and parallel, =series and parallel circuits, =resistance, =resistor, =voltage, =voltage and current
+also: volt ampere ohm current voltage resistance resistor series parallel kirchhoff power watt battery electricity equation
+-->
+<script>
+const U = fred.slider("Voltage", 0, 24, 9, "V", .1), how = fred.choice("Resistors", ["one", "in a row", "side by side"]), R1 = fred.slider("Resistor 1", 1, 1e5, 470, "~Ω"), R2 = how.value === "one" ? { value: 1000 } : fred.slider("Resistor 2", 1, 1e5, 1000, "~Ω");
+const row = () => how.value === "in a row", both = () => how.value === "side by side", one = () => how.value === "one";
+const R = () => one() ? +R1.value : row() ? R1.value + R2.value : R1.value * R2.value / (R1.value + R2.value), I = () => U.value / R();
+const U1 = () => row() ? I() * R1.value : U.value, U2 = () => row() ? I() * R2.value : U.value, I1 = () => U1() / R1.value, I2 = () => U2() / R2.value;
+const way = [0, 0, 0]; let was = 0;
+fred.drawing(270, (g, w, h, seconds) => {
+  const dt = Math.min(.1, Math.max(0, seconds - was)), run = i => Math.min(240, 90 * Math.sqrt(i / .02)); was = seconds; [I(), I1(), I2()].forEach((i, k) => { way[k] += dt * run(i); });
+  const x0 = 78, x1 = both() ? w * .52 : w * .6, x2 = x1 + 150, y0 = 42, y1 = 232, my = (y0 + y1) / 2, hot = p => p > .25 ? "red" : "ink";
+  g.part("battery", x0, y0, x0, y1); g.words(fred.show(U.value, "V"), x0 - 22, my + 5, "ink", "right");
+  const wire = (...at) => g.path("ink", at), names = (x, y, n, r, u, i) => { g.words(`Resistor ${n}: ${fred.show(r.value, "~Ω")}`, x + 18, y - 12); g.words(fred.show(u, "~V"), x + 18, y + 8, "violet"); g.words(fred.show(i, "~A"), x + 18, y + 28, "orange"); };
+  wire([x0, y0], [x1, y0]); wire([x0, y1], [x1, y1]);
+  if (row()) {
+    g.part("resistor", x1, y0, x1, my, "", hot(U1() * I1())); g.part("resistor", x1, my, x1, y1, "", hot(U2() * I2())); names(x1, (y0 + my) / 2, 1, R1, U1(), I1()); names(x1, (my + y1) / 2, 2, R2, U2(), I2());
+    g.flow("orange", way[0], [[x0, my - 20], [x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, my + 20]]);
+  } else if (both()) {
+    wire([x1, y0], [x2, y0]); wire([x1, y1], [x2, y1]); g.part("resistor", x1, y0, x1, y1, "", hot(U1() * I1())); g.part("resistor", x2, y0, x2, y1, "", hot(U2() * I2())); names(x1, my, 1, R1, U1(), I1()); names(x2, my, 2, R2, U2(), I2());
+    g.flow("orange", way[0], [[x0, my - 20], [x0, y0], [x1, y0]]); g.flow("orange", way[1], [[x1, y0], [x1, y1]]); g.flow("orange", way[2], [[x1, y0], [x2, y0], [x2, y1], [x1, y1]]); g.flow("orange", way[0], [[x1, y1], [x0, y1], [x0, my + 20]]);
+    g.dot(x1, y0, 4); g.dot(x1, y1, 4);
+  } else { g.part("resistor", x1, y0, x1, y1, "", hot(U1() * I1())); names(x1, my, 1, R1, U1(), I1()); g.flow("orange", way[0], [[x0, my - 20], [x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, my + 20]]); }
+  g.arrow(x0 + 26, y0 - 18, x0 + 74, y0 - 18, "orange"); g.words(fred.show(I(), "~A"), x0 + 84, y0 - 13, "orange");
+});
+fred.graph({ x: "Voltage, V", y: "Current, ~A", from: 0, to: 24, curve: u => u / R(), mark: () => U.value, height: 200 });
+fred.number("Current", "~A", I, [R1, U]);
+fred.number("All together", "~Ω", R, [R1, R2]);
+fred.number("Resistor 1 turns into heat", "~W", () => U1() * I1());
+if (!one()) fred.number("Resistor 2 turns into heat", "~W", () => U2() * I2());
+fred.number("A small resistor", "", () => Math.max(U1() * I1(), one() ? 0 : U2() * I2()) > .25 ? "burns: it can take 0.25 W" : "can take that");
+</script>

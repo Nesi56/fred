@@ -1,0 +1,31 @@
+<!--
+title: How a hot drink cools down
+group: Physics 22
+about: The hotter something is than what surrounds it, the faster it loses heat. So coffee drops quickly at first and then ever more slowly, and in equal times it loses an equal part of what still separates it from the room. A minute passes in every second.
+controls: Starts at (30 °C to 100 °C, now 90 °C); Room (-20 °C to 35 °C, now 20 °C); Amount (50 ml to 1000 ml, now 250 ml); Kept in (an open mug / a mug with a lid / a thermos flask, now an open mug); Good to drink at (30 °C to 80 °C, now 60 °C); or what is wanted: Good to drink after (it then sets starts at or amount)
+fits: thermos => Kept in=a thermos flask | lid => Kept in=a mug with a lid
+asked: newton's law of cooling, law of cooling, cooling curve
+everyday: =heat loss, =cooling, coffee cools, tea cools, hot drink cools, soup cools, thermos keeps coffee hot, thermos flask
+also: temperature heat loss exponential decay room warm coffee tea cup insulation newton
+-->
+<script>
+const T0 = fred.slider("Starts at", 30, 100, 90, "°C", 1), room = fred.slider("Room", -20, 35, 20, "°C", 1), ml = fred.slider("Amount", 50, 1000, 250, "ml", 10), kept = fred.choice("Kept in", { "an open mug": .5, "a mug with a lid": .3, "a thermos flask": .025 }), want = fred.slider("Good to drink at", 30, 80, 60, "°C", 1);
+const heat = () => kept.value * (ml.value / 250) ** (2 / 3), k = () => heat() * 60 / (ml.value * 4.186), at = t => room.value + (T0.value - room.value) * Math.exp(-k() * t), when = T => T0.value <= T ? 0 : room.value >= T ? Infinity : Math.log((T0.value - room.value) / (T - room.value)) / k(); /* watts for each degree; what a mug of 250 ml loses */
+const END = () => kept.value < .1 ? 900 : 90, pace = () => END() / 90; let t = 0;
+const span = m => m < 120 ? fred.show(Math.floor(m), "min") : fred.show(m / 60, "h", 2);
+fred.drawing(280, (g, w, h, seconds) => {
+  t = Math.min(END(), seconds * pace() % (END() * 1.05)); const T = at(t), s = Math.cbrt(ml.value / 250), W = 62 * s, H = 92 * s, x = w * .36, y = h - 26, warm = v => Math.max(0, Math.min(1, (v - 10) / 80)), q = warm(T), col = `rgb(${Math.round(70 + 160 * q)} ${Math.round(120 - 40 * q)} ${Math.round(200 - 160 * q)})`, top = y - H, closed = kept.value < .5;
+  g.path("mute", [30, y], [w - 30, y]);
+  g.area(col, [[x - W * .94, top + H * .12], [x + W * .94, top + H * .12], [x + W * .8, y - 3], [x - W * .8, y - 3]], .85);
+  g.lineWidth = kept.value < .1 ? 9 : 4; g.path("ink", [x - W, top], [x - W * .84, y], [x + W * .84, y], [x + W, top]); if (!closed || kept.value > .1) { g.beginPath(); g.strokeStyle = "var(--ink)"; g.arc(x + W * .95, top + H * .45, H * .24, -1.35, 1.5); g.stroke(); } if (closed) g.path("ink", [x - W - 5, top], [x + W + 5, top]); g.lineWidth = 2;
+  const steam = (T - room.value) / 70; if (!closed) for (let i = 0; i < 4; i++) { g.globalAlpha = Math.max(0, Math.min(.7, steam * .7)); g.path("mute", Array.from({ length: 24 }, (_, j) => [x - W * .55 + i * W * .37 + 5 * Math.sin(j / 3.2 + seconds * 2 + i * 2), top - 4 - j * 2.6 * Math.max(.2, steam)])); } g.globalAlpha = 1;
+  const X = w - 92, B = y - 22, L = 190, Y = v => B - 8 - (v + 20) / 125 * L; g.ring(X, B, 14, "ink"); g.dot(X, B, 11, col); g.area(col, [[X - 4, B], [X + 4, B], [X + 4, Y(T)], [X - 4, Y(T)]]); g.path("ink", [X - 7, B - 12], [X - 7, Y(104)], [X + 7, Y(104)], [X + 7, B - 12]);
+  for (const v of [0, 25, 50, 75, 100]) { g.path("mute", [X + 9, Y(v)], [X + 15, Y(v)]); g.words(`${v}°`, X + 20, Y(v) + 5, "mute"); } g.path("green", [X - 20, Y(want.value)], [X - 9, Y(want.value)]); g.words("drink", X - 24, Y(want.value) + 5, "green", "right"); g.path("blue", [X - 20, Y(room.value)], [X - 9, Y(room.value)]); if (Math.abs(Y(room.value) - Y(want.value)) > 15) g.words("room", X - 24, Y(room.value) + 5, "blue", "right");
+  g.words(`After ${span(t)}: ${fred.show(T, "°C")}`, x, 20, "ink", "center"); const m = when(want.value); if (m === Infinity || m >= 120) g.words(m === Infinity ? `It never gets down to ${want.value} °C in this room.` : `Good to drink after ${span(m)}`, x, 42, "mute", "center");
+});
+fred.graph({ x: "Time, min", y: "Temperature, °C", from: 0, to: END, curve: { drink: at, room: () => +room.value }, mark: () => t, height: 220 });
+fred.number("Good to drink after", "min", () => when(want.value), [T0, ml]);
+fred.number("After an hour it has", "°C", () => at(60));
+fred.number("Half of the way to the room every", "min", () => Math.log(2) / k());
+fred.number("Loses at the start", "W", () => heat() * (T0.value - room.value));
+</script>

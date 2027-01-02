@@ -111,8 +111,8 @@ static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is
 /* Those of visuals/, in the order of ready.h. A test compares the two. */
 #define READY_NAMES \
     "hohmann-transfer, kepler-orbit, rocket-equation, black-hole-light, black-hole-look, black-hole-fall, black-hole-merger, " \
-    "projectile, slope, lever, collision, spring, pendulum, double-pendulum, resonance, standing-waves, ripples, doppler, lens, refraction, double-slit, electric-field, charge-in-magnet, gas, heat-engine, relativity, decay, tunneling, orbitals, " \
-    "voltage-divider, led-resistor, capacitor-charging, filter, rlc-resonance, ac-power, three-phase, transformer, rectifier, transistor, op-amp, buck-converter, induction, dc-motor, fourier-series, sampling, logic-gates, binary-adder, pid-control, " \
+    "projectile, slope, lever, pulleys, gear-ratio, beam-bending, collision, spring, pendulum, double-pendulum, gyroscope, resonance, standing-waves, ripples, doppler, lens, refraction, double-slit, electric-field, charge-in-magnet, gas, cooling-drink, heat-engine, relativity, decay, tunneling, orbitals, " \
+    "ohms-law, voltage-divider, led-resistor, capacitor-charging, filter, rlc-resonance, ac-power, three-phase, transformer, rectifier, transistor, op-amp, buck-converter, induction, dc-motor, fourier-series, sampling, logic-gates, binary-adder, pid-control, " \
     "unit-circle, trig-identities, sine-cosine-squares, angle-sum, double-angle, sum-of-waves, triangle, " \
     "board-layout (any circuit on a circuit board), board-layers, trace-width, trace-impedance, return-path, decoupling, reflections."
 /* The parts are in ui/visual.html. They place, size and redraw themselves, so what he writes is the idea and little else. */
