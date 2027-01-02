@@ -167,10 +167,10 @@ void seen_wrote(Json *messages, Json *to, const char *path, const char *text) {
     free(l); free(m);
 }
 
-void seen_edited(Json *messages, Json *to, const char *path, const char *was, const char *now, size_t at, size_t len, Buf *out) {
+void seen_edited(Json *messages, Json *to, const char *path, const char *as, const char *was, const char *now, size_t at, size_t len, Buf *out) {
     int n, nw, m, a = 0, b;
     Line *l = split(now, &n), *w = split(was, &nw);
-    uint64_t *mine = load(messages, path, &m), *before = marks(w, nw), *after = marks(l, n);
+    uint64_t *mine = load(messages, as, &m), *before = marks(w, nw), *after = marks(l, n);
     int *known = xmalloc(sizeof *known * (size_t)(nw + 1));
     match(mine, m, before, nw, known);
     while (a + 1 < n && (size_t)(l[a + 1].s - now) <= at) a++;

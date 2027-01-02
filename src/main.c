@@ -763,7 +763,7 @@ static void *run_thread(void *arg) {
 
     Json *next = !strcmp(result, "pass") ? next_expert(r->chat, r->root) : NULL;
     if (next) on_event(r, "next", next);
-    json_free(next); json_free(expert); json_free(t.own); free(before);
+    json_free(next); json_free(expert); json_free(t.own); json_free(t.copies); free(before);
     json_set_str(o, "id", r->chat_id);
     pthread_mutex_lock(&run_lock);
     json_set_num(o, "ms", (double)(now_ms() - r->began - r->idle)); json_set_num(o, "steps", r->steps);

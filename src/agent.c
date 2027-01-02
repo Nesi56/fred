@@ -328,33 +328,60 @@ static char *plain_name(const char *root, const char *full) {
     const char *p = realpath(full, real) ? real : full;
     return xstrdup(n && !strncmp(p, base, n) && p[n] == '/' ? p + n + 1 : p);
 }
+/* The other chat that chats/ID/... belongs to, or NULL. rest gets what comes after that. */
+static Json *chat_of(const Turn *t, const char *path, const char **rest) {
+    const char *end = cross_chats(t) && !strncmp(path, "chats/", 6) ? path + 6 + strcspn(path + 6, "/") : path;
+    char id[17];
+    if (end - path < 7 || end - path > 22) return NULL;
+    snprintf(id, sizeof id, "%.*s", (int)(end - path - 6), path + 6);
+    *rest = *end ? end + 1 : end;
+    return chat_id_ok(id) ? chat_read(t, id) : NULL;
+}
 /* The full path of a file he names, or NULL if that leads elsewhere. in_chat: look in the chat before the project, as for
  * what was shown there. name, if it is not NULL, gets what the file is called from then on. */
 static char *find_file(const Turn *t, const char *path, int in_chat, char **name) {
     const char *home[2] = { in_chat ? t->kept : t->root, in_chat ? t->root : t->kept }, *rest = NULL;
-    char *full = NULL, *said = NULL, id[17];
+    char *full = NULL, *said = NULL;
     for (int i = 0; i < 2 && !said; i++) {
         char *p = project_path(home[i], path, 0);
         if (p && !access(p, F_OK)) { said = plain_name(home[i], p); free(full); full = p; }
         else if (p && !full) full = p; /* whoever opens it says that it is not there */
         else free(p);
     }
-    if (!said && cross_chats(t) && !strncmp(path, "chats/", 6) && (rest = strchr(path + 6, '/')) && rest - path - 6 < 17) {
-        snprintf(id, sizeof id, "%.*s", (int)(rest - path - 6), path + 6);
-        Json *c = chat_id_ok(id) ? chat_read(t, id) : NULL;
+    if (!said) {
+        Json *c = chat_of(t, path, &rest);
         char *dir;
         for (int i = 0; c && !said && (dir = chat_home(t, c, i)); i++, free(dir)) {
-            char *p = project_path(dir, rest + 1, 0);
+            char *p = project_path(dir, rest, 0);
             if (!p || access(p, F_OK)) { free(p); continue; }
             Buf b = { 0 };
             char *plain = plain_name(dir, p);
-            buf_fmt(&b, "chats/%s/%s", id, plain);
+            buf_fmt(&b, "chats/%.*s/%s", (int)(rest - path - 7), path + 6, plain);
             said = buf_take(&b); free(full); full = p; free(plain);
         }
         json_free(c);
     }
     if (name) *name = said ? said : xstrdup(path); else free(said);
     return full;
+}
+
+/* What the user gave him in this chat, and all there is in the others, stays as it is: he changes a copy. 0: he may change this
+ * one. name gets what it is called, from its full path, or NULL if there is no such file. */
+static int stays(const Turn *t, const char *path, const char *full, char **name, char **from) {
+    const char *rest;
+    *name = plain_name(t->root, full); *from = NULL;
+    if (!access(full, F_OK)) {
+        if (!t->code && !strncmp(*name, "sent/", 5)) *from = xstrdup(full);
+        return *from != NULL;
+    }
+    free(*name);
+    *from = find_file(t, path, 0, name);
+    if (*from && !access(*from, F_OK)) return 1;
+    free(*from); *from = NULL;
+    Json *c = chat_of(t, path, &rest);
+    int there = c && *rest;
+    json_free(c);
+    return there;
 }
 
 /* The content of a message with pictures. Only the newest few are sent; the
@@ -1091,7 +1118,7 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
 static int run_tool(Turn *t, const char *name, const char *raw, int again, int part, Buf *out, Json *result) {
     Json *a = json_parse(raw);
     const char *path = json_str(a, "path", ""), *why = NULL;
-    char *full = NULL, *file = NULL;
+    char *full = NULL, *file = NULL, *from = NULL, *of = NULL; /* from, of: it is done in a copy of this */
     int less = 0, add = 0;
     if (part) { /* a file is written as far as it goes, up to the last whole line. Nothing else is of use by halves */
         const char *c = json_str(a, "content", ""), *end = strrchr(c, '\n');
@@ -1123,7 +1150,13 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
             }
             files_free(f, n);
         }
-        if (!shown) buf_str(out, "No files here yet.");
+        if (!shown && cross_chats(t) && !strncmp(dir, "chats", 5) && strchr("/", dir[5])) {
+            const char *rest;
+            Json *c = chat_of(t, dir, &rest);
+            shown = c ? chat_files(t, c, 200, out) : 0;
+            if (!shown) buf_str(out, c ? "That chat has no files." : "list_chats finds the user's other chats, and read_chat names the files of one.");
+            json_free(c);
+        } else if (!shown) buf_str(out, "No files here yet.");
         goto end;
     }
     if (!strcmp(name, "search_files")) {
@@ -1162,16 +1195,21 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
         full = edit ? project_path(t->root, path, 0) : find_file(t, path, 0, &file);
         if (!full) { buf_str(out, "Error: that path leads outside the folder."); goto end; }
         if (edit && file_document(path)) { buf_str(out, "Error: documents like that can be read, but not written. Make a .txt, .md, .html or .csv file instead."); goto end; }
-        char *where = edit && !t->code ? plain_name(t->root, full) : NULL;
-        if (where && !strncmp(where, "sent/", 5) && !access(full, F_OK)) { /* what the user gave him stays as it is: he changes a copy */
-            char *copy = file_unused(t->root, strrchr(where, '/') + 1), *to = project_path(t->root, copy, 1);
-            int ok = to && file_copy(full, to);
-            buf_fmt(out, ok ? "The user's own file stays as it is. This is done in a copy of it, %s: go on with that one.\n" : "Error: %s could not be made.", copy);
-            json_set_str(a, "path", copy); path = json_str(a, "path", "");
-            free(copy); free(full); full = to;
-            if (!ok) { free(where); goto end; }
+        if (!strcmp(name, "edit_file") && *json_str(a, "old_text", "") && !strcmp(json_str(a, "old_text", ""), json_str(a, "new_text", ""))) {
+            buf_str(out, "Error: new_text is the same as old_text, so nothing would change. If the user did not ask for a change, answer now.");
+            goto end;
         }
-        free(where);
+        if (edit && stays(t, path, full, &of, &from) && (from || !strcmp(name, "write_file"))) {
+            const char *copy = json_str(t->copies, of, ""), *to = of; /* he may ask for several changes at once, and they all go into the same one */
+            if (!strncmp(to, "chats/", 6)) to = strchr(to + 6, '/') + 1;
+            if (!strncmp(to, "sent/", 5)) to += 5;
+            char *new = *copy ? NULL : file_unused(t->root, to);
+            json_set_str(a, "path", new ? new : copy); path = json_str(a, "path", "");
+            free(new); free(full);
+            full = project_path(t->root, path, 0);
+            if (!full) { buf_str(out, "Error: that path leads outside the folder."); goto end; }
+            if (*copy && !access(full, F_OK)) { free(from); from = NULL; } else if (from) json_set_str(a, "of", of); /* so that the user is asked about a copy */
+        } else { free(of); of = NULL; }
         if (edit) for (const char *g = path; (g = strcasestr(g, ".git")); g += 4) if ((g == path || g[-1] == '/') && (!g[4] || g[4] == '/')) { buf_str(out, "Error: the .git folder is git's own. Use git commands instead."); goto end; } /* settings in there can start programs */
         int own = edit && t->expert && expert_owns(t->root, t->expert, path);
         if (own && !strcmp(strrchr(path, '/'), "/check.md")) { buf_str(out, "Error: check.md is for whoever checks your results. Leave it alone."); goto end; }
@@ -1196,7 +1234,7 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
             free(text);
             goto end;
         }
-        char *was = file_text(full, &why), *now = NULL;
+        char *was = file_text(from ? from : full, &why), *now = NULL;
         size_t at = 0, len = 0; /* where an edit put its text */
         struct stat st;
         int exists = !stat(full, &st);
@@ -1237,7 +1275,7 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
                         json_set_str(a, "old_text", part); json_set_str(a, "new_text", with); /* what the user is asked about is what is done */
                         free(part);
                     } else {
-                        file = plain_name(t->root, full);
+                        file = from ? xstrdup(of) : plain_name(t->root, full);
                         seen_forget(t->messages, file); /* it will want to look */
                         buf_str(out, "Error: old_text was not found. ");
                         if (near.n) buf_fmt(out, "The lines that come closest are:\n%sCopy them exactly, without line numbers.", near.s);
@@ -1263,9 +1301,12 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
                 free(full);
                 full = project_path(t->root, path, 1); /* look again: things may have moved while waiting */
                 if (full && file_write(full, now, strlen(now))) {
+                    if (of && (was || from)) buf_fmt(out, "%s stays as it is. This is done in a copy of it, %s: go on with that one.\n", of, path);
+                    else if (of) buf_fmt(out, "Nothing is put into another chat. It is here, as %s: go on with that one.\n", path);
                     buf_fmt(out, "%s %s (%zu bytes).", exists ? "Updated" : "Created", path, strlen(now));
                     file = plain_name(t->root, full);
-                    if (!strcmp(name, "write_file") && !add) seen_wrote(t->messages, result, file, now); else seen_edited(t->messages, result, file, was, now, at, len, out);
+                    if (of) json_set_str(t->copies, of, path);
+                    if (!strcmp(name, "write_file") && !add) seen_wrote(t->messages, result, file, now); else seen_edited(t->messages, result, file, from ? of : file, was, now, at, len, out);
                     Buf bad = { 0 };
                     if (part) {
                         int lines = 0;
@@ -1291,7 +1332,7 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
     }
     buf_fmt(out, "Error: there is no tool called %s.", name);
 end:
-    json_free(a); free(full); free(file);
+    json_free(a); free(full); free(file); free(from); free(of);
     return less;
 }
 
@@ -1992,6 +2033,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     t->own_engine = engine_alive(t->engine, model, sizeof model, &t->vision, &t->ctx, &t->most) == 2;
     t->messages = messages; t->github = 0;
     json_free(t->own); t->own = json_arr(); t->writes = 0;
+    json_free(t->copies); t->copies = json_obj();
     if (t->online && t->code) { Json *g = git_state(t->root); t->github = *json_str(g, "repo", "") != 0; json_free(g); }
     Json *images = json_arr();
     int npic = 0;

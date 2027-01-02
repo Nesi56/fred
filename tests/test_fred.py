@@ -244,10 +244,32 @@ class TestFiles(Server):
         self.assertIn("no tool called run_command", self.ask(("run_command", {"command": "touch no"}), chat=chat)[0][0]) # that is for Code mode
         self.assertEqual(self.files(chat=chat), ["planets.csv"])
     def test_what_the_user_gave_him_stays_as_it_is(self):
-        chat = self.chat({"sent/list.txt": "tea\nmilk\n"})
-        got, ev = self.ask(("edit_file", {"path": "sent/list.txt", "old_text": "milk", "new_text": "oat milk"}), ("write_file", {"path": "sent/list.txt", "content": "rum\n"}), chat=chat)
-        self.assertEqual([(self.own(chat) / f).read_text() for f in ("sent/list.txt", "list.txt", "list-2.txt")], ["tea\nmilk\n", "tea\noat milk\n", "rum\n"])
-        self.assertIn("This is done in a copy of it, list.txt", got[0]); self.assertEqual([d["made"] for t, d in ev if t == "result"], [["list.txt"], ["list-2.txt"]])
+        chat = self.chat({"sent/list.txt": "tea\nmilk\nsugar\n", "sent/shop/js/main.js": "let n = 1;\n"}); read = lambda *files: [(self.own(chat) / f).read_text() for f in files]
+        change = lambda a, b, path="sent/list.txt": ("edit_file", {"path": path, "old_text": a, "new_text": b})
+        # Several changes at once are one piece of work, so they all go into one copy. Each had its own before, with that one change in it.
+        Engine.seen, Engine.script = [], [[change("tea", "coffee"), change("milk", "oat milk"), change("wine", "beer"), change("sugar", "honey")], [("write_file", {"path": "sent/list.txt", "content": "salt\n", "append": True})], "Done."]
+        ev = self.send("change these", chat=chat); got = [d["result"] for t, d in ev if t == "result"]
+        self.assertEqual(read("sent/list.txt", "list.txt"), ["tea\nmilk\nsugar\n", "coffee\noat milk\nhoney\nsalt\n"]); self.assertEqual(self.files(chat=chat), ["list.txt", "sent/list.txt", "sent/shop/js/main.js"])
+        self.assertIn("sent/list.txt stays as it is. This is done in a copy of it, list.txt: go on with that one.", got[0]); self.assertIn("old_text was not found", got[2])
+        self.assertEqual([d.get("made") for t, d in ev if t == "result"], [["list.txt"], ["list.txt"], None, ["list.txt"], ["list.txt"]])
+        # the next message begins with the original again
+        got, ev = self.ask(change("milk", "rum"), change("none of it", "x"), change("milk", "milk"), change("n = 1", "n = 2", "sent/shop/js/main.js"), chat=chat)
+        self.assertEqual(read("list.txt", "list-2.txt", "sent/list.txt", "shop/js/main.js"), ["coffee\noat milk\nhoney\nsalt\n", "tea\nrum\nsugar\n", "tea\nmilk\nsugar\n", "let n = 2;\n"])
+        self.assertIn("nothing would change", got[2])
+        # one that could not be done leaves no copy behind
+        self.ask(change("nowhere", "x", "sent/shop/js/main.js"), chat=chat); self.assertEqual(self.files(chat=chat), ["list-2.txt", "list.txt", "sent/list.txt", "sent/shop/js/main.js", "shop/js/main.js"])
+    def test_he_knows_the_lines_of_a_copy(self):
+        chat = self.chat({"sent/game.js": "".join(f"let n{i} = {i};\n" for i in range(60))})
+        got, _ = self.ask(("read_file", {"path": "sent/game.js"}), ("edit_file", {"path": "sent/game.js", "old_text": "n30 = 30", "new_text": "n30 = 31"}), ("read_file", {"path": "game.js"}), chat=chat)
+        self.assertIn("let n59 = 59;", got[0]); self.assertIn("let n30 = 31;", got[1]); self.assertIn("has not changed: you have lines 1-60 above", got[2])
+    def test_in_code_mode_the_copy_goes_into_the_project(self):
+        other = self.chat({"race.js": "let speed = 88;\n"}); chat = self.chat({"sent/a.txt": "one\n"}, mode="code", project="Home")
+        race = ("edit_file", {"path": f"chats/{other}/race.js", "old_text": "88", "new_text": "99"})
+        for allow in (False, True):
+            got, ev = self.ask(race, ("edit_file", {"path": "sent/a.txt", "old_text": "one", "new_text": "two"}), chat=chat, mode="code", allow=allow)
+            self.assertEqual([(d["args"]["path"], d["args"]["of"]) for t, d in ev if t == "approve"], [("race.js", f"chats/{other}/race.js"), ("a.txt", "sent/a.txt")])
+            self.assertEqual([(self.home / f).read_text() if (self.home / f).exists() else None for f in ("race.js", "a.txt")], ["let speed = 99;\n", "two\n"] if allow else [None, None], got)
+        self.assertEqual(((self.own(other) / "race.js").read_text(), (self.own(chat) / "sent/a.txt").read_text()), ("let speed = 88;\n", "one\n"))
     def test_a_name_that_is_taken(self):
         chat = self.chat({"sent/photo.tar.gz": "1"})
         put = lambda **kw: self.req("PUT", "/api/file", "2", chat=chat, path="sent/photo.tar.gz", **kw)[1]["path"]
@@ -327,6 +349,10 @@ class TestFiles(Server):
             self.assertTrue(all(x.startswith("Error") for x in got[3:]), got[3:]); self.assertIn("read_file reads it", got[5])
             self.ask(("write_file", {"path": f"chats/{milk}/list.txt", "content": "rum\n"}), chat=me); self.assertEqual((self.own(milk) / "list.txt").read_text(), "milk\n")
             self.ask(("edit_file", {"path": f"chats/{game}/main.js", "old_text": "88", "new_text": "1"}), chat=me); self.assertEqual(Path(self.dir, "d/projects/Racer/main.js").read_text(), "let speed = 88;\n")
+            self.assertEqual([(self.own(me) / f).read_text() for f in ("list.txt", "main.js")], ["rum\n", "let speed = 1;\n"]) # he was told that there is no such file, and went round in circles
+            got, ev = self.ask(("edit_file", {"path": f"chats/{milk}/list.txt", "old_text": "milk", "new_text": "milk"}), ("write_file", {"path": f"chats/{milk}/new.txt", "content": "x\n"}), ("list_files", {"folder": f"chats/{milk}"}), ("list_files", {"folder": f"chats/{bare}/"}), ("list_files", {"folder": "chats"}), chat=me)
+            self.assertIn("nothing would change", got[0]); self.assertIn("Nothing is put into another chat. It is here, as new.txt", got[1]); self.assertEqual((self.own(me) / "new.txt").read_text(), "x\n"); self.assertFalse((self.own(milk) / "new.txt").exists())
+            self.assertIn(f"chats/{milk}/list.txt (5 bytes)", got[2]); self.assertEqual(got[3], "That chat has no files."); self.assertIn("read_chat names the files", got[4]); self.assertFalse((self.own(me) / "chats").exists())
             got, _ = self.ask(("list_chats", {"query": "racing"}), ("read_file", {"path": f"chats/{milk}/list.txt"}), mode="code"); self.assertIn("Racing game", got[0]); self.assertIn("milk", got[1]) # in Code mode too
         finally:
             for id in (game, milk, bare): self.req("DELETE", "/api/chat", id=id)

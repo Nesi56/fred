@@ -246,13 +246,18 @@ function add(node) { hello.hidden = true; const low = log.scrollHeight - log.scr
 function follow(fn) { const low = log.scrollHeight - log.scrollTop - log.clientHeight < 90; fn(); if (low) log.scrollTop = log.scrollHeight; }
 const problem = t => add(el("div", "bad-note", t));
 const parse = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
+/* chats/ID/list.txt belongs to another chat, and people know that by its title */
+function whose(path) {
+  const m = /^chats\/([0-9a-f]{1,16})\/(?:sent\/)?(.+)/.exec(path || ""), c = m && chats.find(c => c.id === m[1]);
+  return m ? `${m[2]} from ${c ? `“${c.title}”` : "another chat"}` : path;
+}
 function toolTitle(name, a) {
-  const other = chats.find(c => c.id === a.id);
-  return { list_files: `Looked ${/^[.\/]*$/.test(a.folder || "") ? coding() ? "at the files of the project" : "at the files in this chat" : `in ${a.folder}`}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${a.path || "a file"}${a.start > 1 ? ` from line ${a.start}` : ""}`,
-    write_file: `${a.append ? "Add to" : "Write"} ${a.path || "a file"}`, edit_file: `Edit ${a.path || "a file"}`, run_command: `Run ${a.command || "a command"}`, web_search: `Searched the web for “${a.query}”`, read_page: `Read ${a.url}`,
+  const other = chats.find(c => c.id === a.id), file = whose(a.path) || "a file";
+  return { list_files: `Looked ${/^[.\/]*$/.test(a.folder || "") ? coding() ? "at the files of the project" : "at the files in this chat" : `in ${a.folder}`}`, search_files: `Searched for “${a.query}”`, read_file: `Read ${file}${a.start > 1 ? ` from line ${a.start}` : ""}`,
+    write_file: `${a.append ? "Add to" : "Write"} ${file}`, edit_file: `Edit ${file}`, run_command: `Run ${a.command || "a command"}`, web_search: `Searched the web for “${a.query}”`, read_page: `Read ${a.url}`,
     github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}`,
     list_chats: a.query ? `Looked for other chats about “${a.query}”` : "Looked at your other chats", read_chat: other ? `Read the chat “${other.title}”` : "Read another chat",
-    show_picture: a.about ? `Showed a picture: ${a.about}` : `Showed ${a.path || "a picture"}`,
+    show_picture: a.about ? `Showed a picture: ${a.about}` : `Showed ${a.path ? file : "a picture"}`,
     show_visual: a.ready && !a.html ? `Opened a visual${a.title ? `: ${a.title}` : ""}` : (a.old_text && !a.html ? "Changed it" : "Made something to try") + (a.title ? `: ${a.title}` : "") }[name] || name;
 }
 function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.dataset.tool = name; if (name === "show_picture") d.dataset.args = args; d.append(s); return add(d); }
@@ -262,7 +267,7 @@ function lines(pre, text, cls, mark) { for (const l of text.replace(/\n$/, "").s
 function showDiff(pre, text) { pre.replaceChildren(); for (const l of text.replace(/\n$/, "").split("\n")) pre.append(el("span", /^\+(?!\+\+ )/.test(l) ? "add" : /^-(?!-- )/.test(l) ? "del" : "", l + "\n")); }
 function askBox(a, focus) {
   const box = el("div", "ask"), pre = el("pre"), row = el("div", "row"), yes = el("button", "main", "Allow"), no = el("button", "", "Refuse"), g = a.args || {};
-  const title = a.tool === "save_to_github" ? `Fred wants to send this to ${g.repo} on GitHub` : a.tool === "read_page" ? "Fred wants to open this address. It was not in a search result or your messages" : a.tool === "run_command" ? "Fred wants to run this command" : a.tool === "edit_file" ? `Fred wants to edit ${g.path}` : `Fred wants to ${g.append ? "add this to the end of" : a.before == null ? "create" : "replace"} ${g.path}`;
+  const title = a.tool === "save_to_github" ? `Fred wants to send this to ${g.repo} on GitHub` : a.tool === "read_page" ? "Fred wants to open this address. It was not in a search result or your messages" : a.tool === "run_command" ? "Fred wants to run this command" : g.of && (a.tool === "edit_file" || g.append) ? `Fred wants to put a copy of ${whose(g.of)} into the project, as ${g.path}, with this change` : a.tool === "edit_file" ? `Fred wants to edit ${g.path}` : `Fred wants to ${g.append ? "add this to the end of" : a.before == null ? "create" : "replace"} ${g.path}`;
   if (a.tool === "run_command") pre.textContent = g.command;
   else if (a.tool === "read_page") pre.textContent = g.url;
   else if (a.tool === "save_to_github") showDiff(pre, a.before);

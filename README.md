@@ -157,7 +157,7 @@ data/chats/
     └── visuals/               the things to take hold of
 ```
 
-- He never changes what you added. Asked to edit one of those, he works on a copy and leaves yours in `sent`.
+- He never changes what you added. Asked to edit one of those, he works on a copy and leaves yours in `sent`. Everything you ask for in one message goes into the same copy.
 - Now and then he writes a file into his answer and only says that it is saved. Then it is saved from there, under the name that you or he gave it. A file that is there already is not touched.
 - With every question he looks through the files of the chat and brings in the parts that fit, so you need not name them.
 - Deleting a chat deletes its files. You are told how many there are before it happens.
@@ -170,7 +170,8 @@ When you refer to another chat — "carry on with the racing game from the other
 moons did that planets file say?" — Fred looks it up himself. `list_chats` finds the chats that
 fit, with a short piece of each and how many files it has, and `read_chat` reads one, along
 with the names of its files, which he can then open. He does that only when what you ask points
-to another chat. He never changes another chat or its files, only reads them.
+to another chat. He never changes another chat or its files: "add Pluto to the CSV from the other
+chat" puts a copy with Pluto into this one.
 
 Where the message says so plainly ("in another chat", or as the first one in its chat "what did I
 tell you about my garden?"), the program looks before the model says a word. Left to itself, the

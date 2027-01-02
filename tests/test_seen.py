@@ -20,7 +20,7 @@ class TestSeen(unittest.TestCase):
         subprocess.run([CC, "-std=gnu11", "-D_GNU_SOURCE", "-O1", "-g", "-shared", "-fPIC", "-pthread", str(ROOT / "src/seen.c"), str(ROOT / "src/util.c"), "-o", so], check=True)
         c = cls.c = ctypes.CDLL(so); P, S, I, Z = ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int, ctypes.c_size_t
         for name, back, takes in (("json_arr", P, []), ("json_obj", P, []), ("json_push", None, [P, P]), ("json_free", None, [P]), ("json_write", None, [P, P]), ("buf_free", None, [P]),
-                                  ("seen_show", I, [P, P, S, S, I, I, I, Z, P]), ("seen_wrote", None, [P, P, S, S]), ("seen_edited", None, [P, P, S, S, S, Z, Z, P]), ("seen_forget", None, [P, S]),
+                                  ("seen_show", I, [P, P, S, S, I, I, I, Z, P]), ("seen_wrote", None, [P, P, S, S]), ("seen_edited", None, [P, P, S, S, S, S, Z, Z, P]), ("seen_forget", None, [P, S]),
                                   ("seen_find", ctypes.c_long, [S, S, S, P, P, P])):
             f = getattr(c, name); f.restype, f.argtypes = back, takes
     @classmethod
@@ -35,7 +35,7 @@ class TestSeen(unittest.TestCase):
         text = (b.s or b"").decode(); self.c.buf_free(ctypes.byref(b))
         return back, text
     def show(self, text, start=1, lines=0, again=0, most=7000): return self.call("seen_show", text.encode(), start, lines, again, most)
-    def edit(self, was, now, at, n): return self.call("seen_edited", was.encode(), now.encode(), len(was[:at].encode()), n, )[1]
+    def edit(self, was, now, at, n): return self.call("seen_edited", b"f", was.encode(), now.encode(), len(was[:at].encode()), n, )[1]
     def marks(self):
         """Which lines it notes as known: (lines of the file, the numbers of the known ones)."""
         b = Buf(); self.c.json_write(ctypes.byref(b), self.messages); s = [e for m in json.loads(b.s) for e in m.get("saw", [])]; self.c.buf_free(ctypes.byref(b))

@@ -13,7 +13,7 @@ int seen_show(Json *messages, Json *to, const char *path, const char *text, int 
 /* The model wrote the whole file. */
 void seen_wrote(Json *messages, Json *to, const char *path, const char *text);
 /* The model put len bytes at that place of now, where was had others. Shows the lines there as they are now. */
-void seen_edited(Json *messages, Json *to, const char *path, const char *was, const char *now, size_t at, size_t len, Buf *out);
+void seen_edited(Json *messages, Json *to, const char *path, const char *as, const char *was, const char *now, size_t at, size_t len, Buf *out);
 void seen_forget(Json *messages, const char *path); /* so that it is shown again; NULL: every file */
 
 /* Text the model wanted to replace, but did not copy exactly. If it is there but for the space around its lines or the line
