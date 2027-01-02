@@ -844,10 +844,11 @@ class TestTasks(Server):
     def test_coding_tasks_take_turns(self):
         order = []
         def play(r):
-            first = said(r["messages"][1]); order.append(first); n = order.count(first); time.sleep(0.05)
+            first = said(r["messages"][1]); order.append(first); n = order.count(first)
+            if len(order) == 1: self.until(lambda: list(self.states().values()).count("waiting") == 2) # it goes first, and the others stand in line
             Engine.script = [[("list_files", {"folder": "x" * n})]] if n < 3 else ["done"]
             return 0
-        Engine.count = play; runs = [self.start(t, mode="code") for t in ("one", "two", "three")]
+        Engine.count = play; runs = [self.start("one", mode="code")]; self.until(lambda: order); runs += [self.start(t, mode="code") for t in ("two", "three")]
         for r in runs: self.join(r["run"])
         self.assertEqual(order, ["one"] * 3 + ["two"] * 3 + ["three"] * 3)
     def test_steps_are_saved_as_they_come(self):
