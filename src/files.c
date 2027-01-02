@@ -75,8 +75,11 @@ char *file_named(const char *words) {
     for (const char *p = words; *p && b.n < 48 + 3; p++) { /* as far as the end of a letter that begins within the 48 */
         unsigned char c = (unsigned char)*p;
         char low = (char)tolower(c);
+        if (c == 0xE2 && (unsigned char)p[1] == 0x80 && p[2]) { /* a long dash, a quotation mark: as with the plain ones */
+            p += 2; c = (unsigned char)*p == 0x99 ? '\'' : ' ';
+        }
         if (isalnum(c) || c & 0x80) buf_add(&b, c & 0x80 ? p : &low, 1);
-        else if (b.n && b.s[b.n - 1] != '-' && *p != '\'') buf_str(&b, "-"); /* "Earth's pull" gives earths-pull */
+        else if (b.n && b.s[b.n - 1] != '-' && c != '\'') buf_str(&b, "-"); /* "Earth's pull" gives earths-pull */
     }
     if (b.n) b.n = utf8_cut(b.s, 48);
     while (b.n && b.s[b.n - 1] == '-') b.n--;

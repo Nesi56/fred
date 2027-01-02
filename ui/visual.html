@@ -83,10 +83,10 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   /* The box it is shown in cannot look inside, so the page says how tall it is, and which paper
      it is drawn on. The body, not the whole document: that is never shorter than the box, which
      would grow with every look. */
-  let timer, fault = "", line = 0;
+  let timer, fault = "", line = 0, at = ""; /* at: the line itself, where its number says nothing */
   const say = () => {
     const b = document.body, c = b && getComputedStyle(b);
-    if (b) parent.postMessage({ fred: "height", px: Math.ceil(b.scrollHeight + parseFloat(c.marginTop) + parseFloat(c.marginBottom)), look: root.dataset.look, fault, line }, "*");
+    if (b) parent.postMessage({ fred: "height", px: Math.ceil(b.scrollHeight + parseFloat(c.marginTop) + parseFloat(c.marginBottom)), look: root.dataset.look, fault, line, at }, "*");
   };
   const soon = () => { clearTimeout(timer); timer = setTimeout(say, 50); };
   addEventListener("load", soon); addEventListener("resize", soon);
@@ -101,9 +101,10 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     const at = [...String(e.error.stack || "").matchAll(/:(\d+):\d+/g)];
     return +at[1]?.[1] || 0;
   };
+  const FAR = 1e4; /* when his script runs again, it does so this many lines further down: then a line says which run it is from */
   addEventListener("error", e => {
     if (!e.message || /ResizeObserver/.test(e.message)) return;
-    if (!fault) { fault = e.message.replace(/^Uncaught /, ""); line = rerunning ? 0 : where(e); soon(); }
+    if (!fault) { fault = e.message.replace(/^Uncaught /, ""); line = where(e); if (line > FAR) { at = script.split("\n")[line - FAR - 2] ?? ""; line = 0; } soon(); }
     rerunning = false;
   });
 
@@ -145,7 +146,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   const rerun = () => {
     script ??= [...document.scripts].filter(e => e !== mine && !e.src && (!e.type || /javascript$/i.test(e.type))).map(e => e.text).join("\n;\n");
     if (!script || twice.test(script)) return;
-    const was = [drawn, worked], e = el("script", "", `(() => {\n${script}\n})();`);
+    const was = [drawn, worked], e = el("script", "", `${"\n".repeat(FAR)}(() => {\n${script}\n})();`);
     drawn = []; worked = []; flaws.length = 0; used.clear(); stage = "script"; nth = 0; rerunning = true;
     document.body.append(e); e.remove(); /* runs it there and then */
     if (!rerunning) { [drawn, worked] = was; return; } /* it broke off */
@@ -443,7 +444,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
       const controls = [...parts].filter(there).flatMap(([, p]) => p.marks ? `${p.box.querySelector("span").textContent} (${show(p.from, p.unit, 12)} to ${show(p.to, p.unit, 12)}, now ${show(p.get(), p.unit, 12)})` : p.names ? `${p.box.querySelector("legend").textContent} (${p.names.replaceAll("\n", " / ")}, now ${p.v})` : []);
       const results_ = [...parts].filter(there).flatMap(([, p]) => hangs(p.by).length ? `${p.box.querySelector("span").textContent} (sets ${hangs(p.by).map(s => s.box.querySelector("span").textContent).join(" or ")})` : []);
       const none = asked_for.filter(a => !heard.has(a)).map(a => a[2]);
-      parent.postMessage({ fred: "tried", fault, line, says: `${controls.length ? `Its controls: ${controls.join("; ")}.${drags ? " Things in the picture can be dragged, too." : ""}` : "It has no sliders: the things in the picture are dragged."}${results_.length ? ` No slider, but start takes it as well: ${results_.join("; ")}.` : ""}\nIt says now: ${numbers()}.${none.length ? `\nIt has no control called ${none.join(", nor ")}.` : ""}${missed.length ? `\nIt cannot reach ${missed.join(", nor ")}.` : ""}${flaws.length ? `\nNot right yet: ${flaws.join("; ")}.` : ""}` }, "*");
+      parent.postMessage({ fred: "tried", fault, line, at, says: `${controls.length ? `Its controls: ${controls.join("; ")}.${drags ? " Things in the picture can be dragged, too." : ""}` : "It has no sliders: the things in the picture are dragged."}${results_.length ? ` No slider, but start takes it as well: ${results_.join("; ")}.` : ""}\nIt says now: ${numbers()}.${none.length ? `\nIt has no control called ${none.join(", nor ")}.` : ""}${missed.length ? `\nIt cannot reach ${missed.join(", nor ")}.` : ""}${flaws.length ? `\nNot right yet: ${flaws.join("; ")}.` : ""}` }, "*");
       return;
     }
     if (pause) run(false);
@@ -453,7 +454,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     const still = was === seen(), pairs = s => all(s).map(e => [...e.querySelectorAll("span, output")].map(x => x.textContent).join(" "));
     const set = pairs(".fred .sliders label"), out = [...pairs(".fred .numbers > div"), ...[...written].filter(s => /\d/.test(s) && Number.isNaN(+s.replaceAll(",", "")) && !set.some(t => t.endsWith(s)))]; /* not the figures along a graph */
     const says = out.length ? `At the start, ${set.length ? `with ${set.join(", ")}, ` : ""}it says: ${out.join("; ")}.` : ""; /* he cannot see it, but he can tell that a number cannot be right */
-    for (const i of all("input[type=range]")) {
+    for (const i of fault ? [] : all("input[type=range]")) {
       const start = i.value, name = (i.labels[0]?.querySelector("span") || i.labels[0])?.textContent.trim() || i.id, at = [];
       for (const v of [i.min, i.max, +i.min + (i.max - i.min) * .37, start]) { /* a wheel looks the same at 0° and at 360° */
         lost.clear();
@@ -465,7 +466,9 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
       if (fault) break;
     }
     for (const b of all("button")) if (!fault) { b.click(); await rest(40); }
-    parent.postMessage({ fred: "tried", fault: fault || found.slice(0, 3).join(" "), line, says }, "*");
+    const drawn = c => { const b = document.createElement("canvas"); b.width = c.width; b.height = c.height; return b.toDataURL() !== c.toDataURL(); };
+    const empty = !!fault && !document.querySelector("svg *, input, button, table, img, .fred .numbers > div") && !all("canvas").some(drawn); /* words alone are not what was asked for */
+    parent.postMessage({ fred: "tried", fault: fault || found.slice(0, 3).join(" "), line, at, says, empty }, "*");
   });
 })();
 </script>

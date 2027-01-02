@@ -17,7 +17,7 @@ all: fred fred-say fred-engine
 visuals.pack: $(sort $(wildcard visuals/*.html))
 	for f in $^; do printf '\001%s\n' "$${f##*/}"; cat "$$f"; done > $@
 
-fred: src/main.c src/agent.c src/experts.c src/files.c src/github.c src/ready.c src/seen.c src/syntax.c src/util.c src/web.c $(VOICE) $(HEAD) $(wildcard ui/* experts/*) visuals.pack
+fred: src/main.c src/agent.c src/experts.c src/files.c src/github.c src/page.c src/ready.c src/seen.c src/syntax.c src/util.c src/web.c $(VOICE) $(HEAD) $(wildcard ui/* experts/*) visuals.pack
 	$(CC) $(FLAGS) $(CFLAGS) -DLEXICON -DUI $(filter %.c,$^) src/assets.S -lm -o $@
 
 fred-say: src/fred-say.c $(VOICE) $(HEAD)

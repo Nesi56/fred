@@ -1126,6 +1126,85 @@ class TestVision(Server):
         # and what works stays as it is
         shown, told, tried, _, _ = go([""], [first, same, "There."]); self.assertEqual((len(shown), tried), (1, 1)); self.assertIn("The user has it as it was. Answer now", told[1]); self.assertTrue(shown[0].exists())
 
+    def test_an_empty_box_is_not_shown(self):
+        """His script broke off at its first line, four times over. The user got an empty box, and "a small working thing" under it."""
+        bad = lambda n: [("show_visual", {"title": "Gyroscope", "html": f"<script>\nconst a{n} = ;\n</script>"})]; no = "SyntaxError: expected expression. In this line: const a = ;. There is nothing to see."
+        def go(says, script, **kw):
+            Engine.seen, Engine.script = [], script; ev = self.send("show me a gyroscope", wrong=says, **kw); own = self.own(ev)
+            return [own / v for t, d in ev if t == "result" for v in d.get("visuals", [])], [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"], [own / d["path"] for t, d in ev if t == "try"], ev
+        words = "I could not get it to work. Move the slider in your head: a wheel that spins keeps its axis."
+        shown, told, tried, ev = go([no] * 9, [bad(1), [("show_visual", {"title": "Gyroscope", "old_text": "const a1 = ;", "new_text": "const b = ;"})], bad(2), bad(3), bad(4), words])
+        self.assertEqual((shown, len(tried), [p for p in tried if p.exists()]), ([], 4, []))
+        self.assertIn("Call show_visual again with old_text", told[0]); self.assertIn("Call show_visual again with old_text", told[1]); self.assertIn("Write the whole page once more, in html, shorter", told[2])
+        self.assertIn("it is not tried again. Say in a few words that it did not work out.", told[3]); self.assertEqual(told[4], "Not run: it did not work out. Answer the user now, in words.")
+        self.assertTrue("".join(d["text"] for t, d in ev if t == "text").endswith(words))         # and that is the end of it: he need not make good on "the slider"
+        shown, told, tried, ev = go([no, no, ""], [bad(1), bad(2), [("show_visual", {"title": "Gyroscope", "html": "<script>fred.number('a', 'N', () => 1)</script>"})], "Done."])
+        self.assertEqual((shown, len(told)), (tried[2:], 3)); self.assertIn("It is in the chat now", told[2])   # the last try counts
+        shown, told, tried, ev = go(["Moving Mass changes nothing.", no, no, no], [bad(1), bad(2), bad(3), "Done."])
+        self.assertEqual(len(shown), 1); self.assertIn("const a1 = ;", shown[0].read_text())                    # there was a better one before
+
+    def test_only_the_order_is_wrong(self):
+        """First the formulas, then the sliders they need: the browser stops there. He was sent back for one line after the other, and made the sliders twice."""
+        page = """<h2>It's a top</h2>
+<script>
+const I = m => m * r * r / 2; // it isn't needed yet
+const L = I * w;              // the spin, isn't it
+  const torque = m * 9.81;
+
+// the controls
+const m = fred.slider('Mass', 1, 9, 2, 'kg');
+const r = 3, w = fred.slider('Spin', 1, 9, 2,
+  '/s');
+fred.number('L', '', () => L);
+</script>"""
+        say = lambda name, line: f"ReferenceError: can't access lexical declaration '{name}' before initialization In this line: {line}. {name} is only made further down, in the line: x"
+        def go(page, *wrong):
+            Engine.seen, Engine.script = [], [[("show_visual", {"title": "Top", "html": page})], "Done."]; ev = self.send("show me a top", wrong=wrong)
+            return [(self.own(ev) / v).read_text() for t, d in ev if t == "result" for v in d.get("visuals", [])], [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"], [d["path"] for t, d in ev if t == "try"]
+        shown, told, tried = go(page, say("w", "const L = I * w;              // the spin, isn't it"), "ReferenceError: Cannot access 'm' before initialization In this line: const torque = m * 9.81;.")
+        self.assertEqual((len(shown), tried, len(told)), (1, ["visuals/top.html"] * 3, 1)); self.assertIn("It is in the chat now", told[0]); self.assertNotIn("does not work", told[0])
+        self.assertEqual(shown[0].split("<script>\n")[1], """const I = m => m * r * r / 2; // it isn't needed yet
+
+// the controls
+const m = fred.slider('Mass', 1, 9, 2, 'kg');
+  const torque = m * 9.81;
+const r = 3, w = fred.slider('Spin', 1, 9, 2,
+  '/s');
+const L = I * w;              // the spin, isn't it
+fred.number('L', '', () => L);
+</script>""")
+        for page, name, line in (("<script>\nfunction f() {\n  return w * 2;\n}\nf();\nconst w = 1;\n</script>", "w", "return w * 2;"),      # in a function
+                                 ("<script>\nconst a = w * 2\n  + 1;\nconst w = 1;\n</script>", "w", "const a = w * 2"),                  # it goes on in the next line
+                                 ("<script>\nconst a = w * 2;\nif (a) {\n  const w = 1;\n}\n</script>", "w", "const a = w * 2;"),         # another one of that name
+                                 ("<script>\nconst w = w * 2;\nconst w = 1;\n</script>", "w", "const w = w * 2;"),                       # out of itself
+                                 ("<script>\nconst a = w * 2;\nconst wide = 1, x = w;\n</script>", "w", "const a = w * 2;")):              # nowhere
+            with self.subTest(page=page):
+                shown, told, tried = go(page, say(name, line), ""); self.assertEqual((shown, len(tried)), ([], 1)); self.assertIn("The user has not seen it. Call show_visual again with old_text", told[0])
+        shown, told, tried = go("<script>\nconst a = b;\nconst b = a;\n</script>", *[say("b", "const a = b;"), say("a", "const b = a;")] * 9); self.assertEqual((shown, len(tried)), ([], 9)) # it never ends
+
+    @unittest.skipUnless(shutil.which("node"), "node is not here")
+    def test_what_he_is_told_of_a_mistake(self):
+        """It was one line of two that did not go together, or, after a slider had moved, a line that had nothing to do with it."""
+        page = ["<script>", "const L = I * w;", "const w = 1;", "  const w = 1;", "const y = pos.value, h = h.value * 2;", "fred.write(out);", "</script>"]
+        ask = [("SyntaxError: redeclaration of const w", 4, ""), ("SyntaxError: Identifier 'w' has already been declared", 4, ""), ("ReferenceError: can't access lexical declaration 'w' before initialization", 2, ""),
+               ("ReferenceError: Cannot access 'h' before initialization", 5, ""), ("TypeError: fred.write is not a function", 0, "  fred.write(out);"), ("Moving Mass changes nothing.", 0, "")]
+        js = (Path(FRED).parent / "ui/app.js").read_text(); f = js[js.index("async function whatIsWrong("):]; f = f[:f.index("\n}\n") + 2]
+        run = f"const api = async () => ({{ text: async () => {json.dumps(chr(10).join(page))} }});\n{f}\n(async () => {{ const out = []; for (const [fault, line, at] of {json.dumps(ask)}) out.push(await whatIsWrong({{ fault, line, at }}, '')); console.log(JSON.stringify(out)); }})();"
+        twice, other, early, itself, far, plain = json.loads(subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout)
+        for s in (twice, other): self.assertIn("In this line: const w = 1;. w is made more than once, in these lines: const w = 1; and const w = 1; Only one of them can stay. They read the same, so give one in old_text together with the line after it.", s)
+        self.assertIn("In this line: const L = I * w;. w is only made further down, in the line: const w = 1;", early)
+        self.assertIn("This line makes a new h and uses it at the same time.", itself)
+        self.assertTrue(far.startswith("TypeError: fred.write is not a function In this line: fred.write(out);. There is no fred.write, only slider"), far); self.assertEqual(plain, "Moving Mass changes nothing.")
+
+    def test_an_argument_he_did_not_end(self):
+        """The title went on with the whole page, so there seemed to be none, and he wrote all of it three times."""
+        Engine.script = [[("show_visual", {"title": "Gyroscope — spin keeps “it’s” axis\n<parameter=html>\n<script>\nfred.number('a', 'N', () => 1);\n</script>", "about": "x"})], "Done."]
+        ev = self.send("show me a gyroscope"); got = [d for t, d in ev if t == "result"][0]
+        self.assertEqual((got["visuals"], got["titles"]), (["visuals/gyroscope-spin-keeps-its-axis.html"], ["Gyroscope — spin keeps “it’s” axis"]))
+        self.assertIn("<script>\nfred.number('a', 'N', () => 1);\n</script>", (self.own(ev) / got["visuals"][0]).read_text())
+        text = "How a call looks:\n<parameter=path>\nx\n<parameter=colour>\ny\n"                                     # a file may say such a thing
+        Engine.script = [[("write_file", {"path": "call.txt", "content": text})], "Done."]; ev = self.send("write call.txt"); self.assertEqual((self.own(ev) / "call.txt").read_text(), text)
+
     def test_a_page_he_did_not_end(self):
         """He went on talking inside the page, so the call could not be read, and he wrote all of it once more."""
         raw = json.dumps({"title": "Ball", "html": "<script>fred.number('a', 'N', () => 1)</script>\n\nMove it."})[:-2]

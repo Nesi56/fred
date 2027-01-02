@@ -405,9 +405,13 @@ addEventListener("message", e => {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 });
 /* With the line it is in, which he can find again. A page cannot read its own text, but this one can. */
-async function whatIsWrong({ fault, line }, src) {
-  const text = line ? await api(src).then(r => r.text()).catch(() => "") : "", at = text.split("\n")[line - 1]?.trim(), none = /\bfred\.(\w+) is not a function/.exec(fault);
+async function whatIsWrong({ fault, line, at }, src) {
+  const lines = (line || at ? await api(src).then(r => r.text()).catch(() => "") : "").split("\n"), none = /\bfred\.(\w+) is not a function/.exec(fault);
+  at = (at || lines[line - 1] || "").trim();
+  const name = /(?:declaration|access|Identifier) '([\w$]+)'/.exec(fault)?.[1] ?? /redeclaration of .*?([\w$]+)$/.exec(fault)?.[1]; /* made twice, or used before it is made: he sees one line, and needs the other */
+  const word = name && `(?<![\\w$.])${name.replaceAll("$", "\\$")}(?![\\w$])`, makes = name ? lines.filter(l => RegExp(`\\b(const|let|var|function|class)\\b[^=(]*${word}`).test(l)).map(l => l.trim().slice(0, 120)) : [];
   return `${String(fault).slice(0, 400)}${at ? ` In this line: ${at.slice(0, 200)}` : ""}`.replace(/[^.]$/, "$&.")
+    + (/before init/.test(fault) && RegExp(`${word}\\s*=(?![=>])[^;]*${word}`).test(at) ? ` This line makes a new ${name} and uses it at the same time. If the old one is meant, give the new one another name.` : makes.length && /before init/.test(fault) ? ` ${name} is only made further down, in the line: ${makes.at(-1)}` : makes.length > 1 ? ` ${name} is made more than once, in these lines: ${makes.slice(0, 3).join(" and ")} Only one of them can stay.${makes[0] === makes[1] ? " They read the same, so give one in old_text together with the line after it." : ""}` : "")
     + (none ? ` There is no fred.${none[1]}, only slider, choice, button, number, graph, drawing and fit. What depends on a slider is worked out again by itself.` : "");
 }
 /* A page he made is tried before it is shown, out of sight, and what is wrong goes back to him. */
@@ -422,7 +426,7 @@ async function tryPage({ id, path }, own) {
   frame.src = "/api/visual?" + q({ chat: own, path, look: isDark() ? "dark" : "light", try: 1 });
   document.body.append(frame);
   const d = await said;
-  const wrong = d.fault ? await whatIsWrong(d, frame.src) : "";
+  const wrong = d.fault ? await whatIsWrong(d, frame.src) + (d.empty ? " There is nothing to see." : "") : ""; /* agent.c knows it by these words */
   frame.remove();
   post("/api/tried", { id, wrong, says: String(d.says || "").slice(0, 3000) }).catch(() => { });
 }

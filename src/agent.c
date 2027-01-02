@@ -5,6 +5,7 @@
 #include "ready.h"
 #include "files.h"
 #include "github.h"
+#include "page.h"
 #include "seen.h"
 #include "syntax.h"
 #include "web.h"
@@ -714,6 +715,13 @@ static int name_arguments(Json *f, Buf *out) {
     if (!ok) buf_str(out, "Error: the arguments were not valid JSON.");
     for (Json *t = ok ? tools->child : NULL; t; t = t->next) if (!strcmp(json_str(json_get(t, "function"), "name", ""), name)) p = json_get(json_get(t, "function"), "parameters");
     if (p) own = json_get(p, "properties");
+    for (Json *x = own ? a->child : NULL; x; x = x->next) { /* once he forgot to end the title, and the whole page was a part of it */
+        char *at = x->type == J_STR ? strstr(x->str, "\n<parameter=") : NULL, *end = at ? strchr(at, '>') : NULL;
+        if (!end) continue;
+        char *key = xstrndup(at + 12, (size_t)(end - at - 12));
+        if (json_get(own, key) && !json_get(a, key)) { json_set_str(a, key, end + 1 + (end[1] == '\n')); *at = 0; changed = 1; }
+        free(key);
+    }
     for (Json *w = own ? own->child : NULL; w; w = w->next) for (size_t i = 0; i < sizeof ALSO / sizeof *ALSO; i++) {
         if (strcmp(ALSO[i][0], w->key) || json_get(a, w->key)) continue;
         for (Json *x = a->child; x; x = x->next) {
@@ -1075,35 +1083,46 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     if (n > VISUAL_BYTES) { buf_fmt(out, "Error: that page is %zu KB and the most is %u KB. Make it simpler.", n / 1024, VISUAL_BYTES / 1024); return; }
     int bare = !strstr(html, "<script") && strstr(html, "fred."); /* only the script, without its tags */
     if (!bare && !strstr(html, "<")) { buf_str(out, "Error: that is not a page. Give HTML: a <script> that uses the parts."); return; }
-
-    Buf page = { 0 };
-    size_t at = page_head(html);
-    buf_add(&page, html, at); buf_str(&page, at ? "\n" : ""); buf_str(&page, VISUAL_RULE);
-    buf_fmt(&page, bare ? "<script>\n%s\n</script>\n" : "%s", html + at);
     if (html != t->page) { free(t->page); t->page = xstrdup(html); }
 
-    Buf rel = { 0 };
+    Buf page = { 0 }, rel = { 0 };
     char *words = file_named(*title ? title : "a thing to try");
     buf_fmt(&rel, "visuals/%s.html", words);
     char *name = file_unused(t->kept, rel.s), *full = project_path(t->kept, name, 1);
-    int ok = full && file_write(full, page.s, page.n);
-    char *says = NULL, *wrong = ok && t->try ? t->try(t->user, name, &says) : NULL;
+    int ok = 0;
+    char *says = NULL, *wrong = NULL, *better = NULL;
+    for (int i = 0; !i || better; i++) {
+        if (better) { free(t->page); t->page = better; free(wrong); free(says); wrong = says = NULL; }
+        size_t at = page_head(t->page);
+        page.n = 0;
+        buf_add(&page, t->page, at); buf_str(&page, at ? "\n" : ""); buf_str(&page, VISUAL_RULE);
+        buf_fmt(&page, bare ? "<script>\n%s\n</script>\n" : "%s", t->page + at);
+        ok = full && file_write(full, page.s, page.n);
+        wrong = ok && t->try ? t->try(t->user, name, &says) : NULL;
+        better = wrong && i < 8 ? page_in_order(t->page, wrong) : NULL;
+    }
     int same = t->made && (part || made_as(t->made, words));
     buf_free(&rel); free(words);
     int last = t->flaws >= 4; /* then it is shown as it is: the best one he had. A slider that does nothing is better than a script that broke off */
+    int empty = wrong && strstr(wrong, " There is nothing to see.") != NULL; /* ui/app.js says so */
     if (wrong && !strstr(wrong, "Error: ")) { free(t->best); free(t->lacks); free(t->called); t->best = xstrdup(page.s); t->lacks = xstrdup(wrong); t->called = xstrdup(*title ? title : "A thing to try"); }
     else if (wrong && last && t->best) {
         ok = file_write(full, t->best, strlen(t->best));
         free(wrong); wrong = xstrdup(t->lacks);
         free(t->page); t->page = NULL; /* he goes on from the file */
+        empty = 0;
     }
-    if (wrong && !last) remove(full);
+    if (wrong && (!last || empty)) remove(full);
     free(full); buf_free(&page);
     if (!ok) { buf_str(out, "Error: the page could not be saved."); free(wrong); free(says); free(name); free(t->best); t->best = NULL; return; }
-    if (wrong && !last) {
+    if (wrong && (!last || empty)) {
         t->flaws += part ? 1 : 2;
-        buf_fmt(out, "Error: it was tried in the browser first, and does not work yet: %s%s The user has not seen it. Call show_visual again with old_text, the line that is wrong exactly as you wrote it, and new_text, what goes in its place: that line alone. Give the whole page, in html, only if most of it is wrong.",
-            wrong, strstr(wrong, " changes nothing.") ? " Use it in a formula or in the drawing, or leave it out." : "");
+        if (last) { /* an empty box is of no use to anyone */
+            buf_fmt(out, "Error: it still does not work: %s The user has not seen it, and it is not tried again. Say in a few words that it did not work out. Then explain what it was to show, in words.", wrong);
+            t->lost = t->hush = !t->code; t->see = 0;
+        } else buf_fmt(out, "Error: it was tried in the browser first, and does not work yet: %s%s The user has not seen it. %s", wrong, strstr(wrong, " changes nothing.") ? " Use it in a formula or in the drawing, or leave it out." : "",
+            empty && t->flaws >= 4 ? "Write the whole page once more, in html, shorter and simpler, and make each thing before a line uses it. This is the last try."
+                : "Call show_visual again with old_text, the line that is wrong exactly as you wrote it, and new_text, what goes in its place: that line alone. Give the whole page, in html, only if most of it is wrong.");
         free(wrong); free(says); free(name);
         return;
     }
@@ -2120,7 +2139,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     const Ready *one = NULL; /* of the finished visuals: the one that the message asks for, and for nothing else */
     Buf begin = { 0 }; /* and what it says of its controls */
     t->fits = NULL;
-    t->unfit = t->shows = t->hush = t->see = t->words = 0;
+    t->unfit = t->shows = t->hush = t->see = t->words = t->lost = 0;
     if (!t->expert && !images->child && !(t->files && t->files->type == J_ARR && t->files->child)) {
         Buf near = { 0 };
         const Ready *v_last;
@@ -2251,9 +2270,9 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             } else if (t->words && !strcmp(name, "show_visual")) { /* after reading in another chat the small model began one in two of three tries: "which key makes the car jump?" */
                 out.n = 0; loop.refused++;
                 buf_str(&out, "Not run: the user did not ask to see anything. Go on without it, and answer in words.");
-            } else if (fine && !strcmp(name, "show_visual") && shown_enough(t, args)) {
+            } else if (fine && !strcmp(name, "show_visual") && (t->lost || shown_enough(t, args))) {
                 out.n = 0; loop.refused++; t->hush = !t->code; /* there may be more to do in a project */
-                buf_str(&out, "Not run: the user has it, and it stays as it is. Answer the user now, in words.");
+                buf_fmt(&out, "Not run: %s. Answer the user now, in words.", t->lost ? "it did not work out" : "the user has it, and it stays as it is");
             } else if (fine) {
                 circles = 0;
                 int less = run_tool(t, name, args, again, json_true(m, "full") && !c->next, &out, r), cmd = !strcmp(name, "run_command");
