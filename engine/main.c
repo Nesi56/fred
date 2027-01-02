@@ -165,9 +165,10 @@ static void content_text(Buf *b, const Json *m) { /* pictures come later */
     else if (c->type == J_ARR) for (const Json *p = c->child; p; p = p->next) buf_str(b, json_str(p, "text", ""));
 }
 static void trimmed(const Buf *b, const char **s, size_t *n) {
+    static const char SPACE[] = " \t\r\n\v\f", HARD[] = "\xc2\xa0"; /* a space that does not break is one too */
     const char *p = b->s ? b->s : "", *e = p + b->n;
-    while (p < e && strchr(" \t\r\n", *p)) p++;
-    while (e > p && strchr(" \t\r\n", e[-1])) e--;
+    for (int k; p < e && (k = strchr(SPACE, *p) ? 1 : !strncmp(p, HARD, 2) ? 2 : 0); p += k);
+    for (int k; p < e && (k = strchr(SPACE, e[-1]) ? 1 : e - p > 1 && !strncmp(e - 2, HARD, 2) ? 2 : 0); e -= k);
     *s = p; *n = (size_t)(e - p);
 }
 static Json *arguments(const Json *call) { /* as an object, however they were sent */
@@ -200,13 +201,16 @@ static uint64_t mark_of(const Json *m) { /* the same for a message that was writ
     }
     return h;
 }
+/* What is put together from parts is also cut into tokens part by part, as the model's own encoder (encoding_qwen4.py) does
+ * it: the end of a file and the line break after it are two tokens, not one. */
+static void add_words(Tokens *t, const char *s) { words_add(t, s, strlen(s)); }
 static void add_text(Tokens *t, Buf *b) { if (b->n) words_add(t, b->s, b->n); buf_free(b); }
 static const char *add_picture(Room *r, Job *j, const char *url);
 static void add_message(Room *r, Job *j, const Json *m) {
     Tokens *t = &r->t;
     const char *role = json_str(m, "role", "user"), *s;
     size_t n;
-    Buf b = { 0 }, c = { 0 };
+    Buf b = { 0 };
     if (!strcmp(role, "developer")) role = "system";
     token_add(t, TURN_START);
     if (!strcmp(role, "assistant")) {
@@ -228,35 +232,39 @@ static void add_message(Room *r, Job *j, const Json *m) {
         }
     } else {
         const Json *part = json_get(m, "content");
-        buf_fmt(&b, "%s\n", role);
-        if (!part || part->type != J_ARR) {
-            content_text(&c, m);
-            if (c.n) buf_add(&b, c.s, c.n);
-            if (!strcmp(role, "tool")) buf_str(&b, "\n");
-            buf_free(&c);
-            add_text(t, &b);
-        } else { /* text and pictures, each where it was put */
-            for (const Json *x = part->child; x; x = x->next) {
-                const char *url = picture_url(x);
-                if (!url) { buf_str(&b, json_str(x, "text", "")); continue; }
-                add_text(t, &b); /* what came before the picture */
-                const char *why = add_picture(r, j, url);
-                if (why) buf_fmt(&b, "[a picture could not be read: %s]\n", why);
-            }
-            if (!strcmp(role, "tool")) buf_str(&b, "\n");
-            add_text(t, &b);
+        add_words(t, role); add_words(t, "\n");
+        if (!part || part->type != J_ARR) { content_text(&b, m); add_text(t, &b); }
+        else for (const Json *x = part->child; x; x = x->next) { /* text and pictures, each where it was put */
+            const char *url = picture_url(x), *why = url ? add_picture(r, j, url) : NULL;
+            if (!url) add_words(t, json_str(x, "text", ""));
+            else if (why) { buf_fmt(&b, "[a picture could not be read: %s]\n", why); add_text(t, &b); }
         }
+        if (!strcmp(role, "tool")) add_words(t, "\n");
     }
     token_add(t, TURN_END);
     words_add(t, "\n", 1);
 }
 static const char *const EFFORTS[] = { "off", "low", "high", "xhigh" };
-static void add_system(Tokens *t, const char *a, const char *b) { Buf s = { 0 }; buf_fmt(&s, "system\n%s%s", a, b); token_add(t, TURN_START); add_text(t, &s); token_add(t, TURN_END); words_add(t, "\n", 1); }
-static void add_rules(Room *r, Job *j, const char *tools, const Json *system, uint64_t rules, int effort) {
+static void add_effort(Room *r, int effort) { /* and leaves the message open */
     char line[64];
     snprintf(line, sizeof line, "Reasoning effort is set to %s.", EFFORTS[effort]);
-    room_part(r, RULES, rules); room_part(r, EFFORT, (uint64_t)effort);
-    add_system(&r->t, line, tools);
+    room_part(r, EFFORT, (uint64_t)effort);
+    token_add(&r->t, TURN_START); add_words(&r->t, "system\n"); add_words(&r->t, line);
+}
+static void add_end(Tokens *t) { token_add(t, TURN_END); add_words(t, "\n"); }
+static void add_rules(Room *r, Job *j, const char *tools, const Json *system, uint64_t rules, int effort) { /* tools: one on each line */
+    Tokens *t = &r->t;
+    room_part(r, RULES, rules);
+    add_effort(r, effort);
+    if (*tools) {
+        add_words(t, "\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n");
+        for (const char *s = tools, *e; (e = strchr(s, '\n')); s = e + 1) { words_add(t, s, (size_t)(e - s)); add_words(t, "\n"); }
+        add_words(t, "</tools>\n\nIf you choose to call a function, use exactly this format:\n");
+        token_add(t, CALL_START); /* he writes them just as he sees them here */
+        add_words(t, "\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n");
+        token_add(t, CALL_END);
+    }
+    add_end(t);
     if (system) add_message(r, j, system);
 }
 
@@ -541,9 +549,7 @@ static int understand(Job *j, Wish *w) { /* 0 if there are no messages */
     j->may_call = j->tools && strcmp(json_str(in, "tool_choice", ""), "none");
     if (j->tools) {
         Buf *b = &w->tools;
-        buf_str(b, "\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n");
         for (const Json *t = j->tools->child; t; t = t->next) { if (json_get(t, "function")) spaced(b, t); else { buf_str(b, "{\"type\": \"function\", \"function\": "); spaced(b, t); buf_str(b, "}"); } buf_str(b, "\n"); }
-        buf_str(b, "</tools>\n\nIf you choose to call a function, use exactly this format:\n<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n{parameter-value}\n</parameter>\n</function>\n</tool_call>");
     } else buf_add(&w->tools, "", 0);
     w->rules = mix_in(w->system ? mark_of(w->system) : 1, w->tools.s, w->tools.n);
     for (const Json *x = m; x; x = x->next) { w->marks = xrealloc(w->marks, sizeof *w->marks * (size_t)(w->n + 1)); w->marks[w->n++] = mark_of(x); }
@@ -588,7 +594,7 @@ static int begin(Job *j) { /* 1: it has a room, 0: that chat is still busy, -1: 
         if (!has) j->save_at[0] = r->t.n; /* new chats with the same rules begin here */
     }
     uint64_t level = 0;
-    if (w.effort && (!room_kind(r, EFFORT, &level) || (int)level != w.effort)) { Buf b = { 0 }; buf_fmt(&b, "Reasoning effort is set to %s.", EFFORTS[w.effort]); room_part(r, EFFORT, (uint64_t)w.effort); add_system(&r->t, b.s, ""); buf_free(&b); }
+    if (w.effort && (!room_kind(r, EFFORT, &level) || (int)level != w.effort)) { add_effort(r, w.effort); add_end(&r->t); }
     for (int i = 0; i < known; i++) m = m->next;
     for (int i = known; i < w.n; i++, m = m->next) { room_part(r, MESSAGE, w.marks[i]); add_message(r, j, m); }
     if (r->t.n > r->c.n) j->save_at[1] = r->t.n;

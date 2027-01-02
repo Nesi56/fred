@@ -66,6 +66,31 @@ class GuessingAhead(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE, f"the model is not installed ({MODEL})")
+class Encoding(unittest.TestCase):
+    """Without the server too. The numbers are what encoding_qwen4.py makes of this chat, the encoder that is published with the
+    model at huggingface.co/Qwen/Qwen4-35B-A3B. The engine once showed him <tool_call> in letters where he had learned a token of
+    its own (248058), and now and then he wrote his calls in letters too."""
+    CHAT = {"reasoning_effort": "low",
+            "tools": [{"type": "function", "function": {"name": "read_file", "description": "Reads \"one\" file.", "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "line": {"type": "integer"}}, "required": ["path"]}}}],
+            "messages": [{"role": "system", "content": "You are Fred.\n"}, {"role": "user", "content": "\nWhat is in é.c?"},
+                         {"role": "assistant", "content": "I look. ", "reasoning_content": " A file.\n", "tool_calls": [{"id": "1", "type": "function", "function": {"name": "read_file", "arguments": "{\"path\": \"é.c\", \"line\": 12}"}}]},
+                         {"role": "tool", "tool_call_id": "1", "content": "int a;\n}\n"}, {"role": "user", "content": [{"type": "text", "text": "And <tool_call>"}, {"type": "text", "text": "\n?"}]}]}
+    TOKENS = """
+        248045 8678 198 24342 286 4879 369 716 310 3238 13 271 2 13455 271 2523 1189 1562 799 466 777 5568 310 7543 440 279 1156 3134 13 271 2523 513 3766 440 709 31548 2785 361 15449 1419 15449 29 11535 9212
+        25 198 27 15449 29 198 4754 1267 763 328 1628 487 328 1628 763 5046 591 763 328 851 2378 487 328 4532 763 328 4274 82 7018 588 2037 999 10152 328 13390 763 5046 1267 763 328 1640 487 328 12811 763
+        5046 2267 763 5046 1267 763 328 889 13933 328 1021 763 5046 1267 763 328 11326 8934 2069 328 6081 763 4241 2267 1293 72964 198 510 15449 29 271 2592 488 4992 310 1562 264 709 11 958 6681 411 3443 25
+        198 248058 198 27 1628 1126 1628 11163 13118 198 27 15704 1126 15704 11163 13118 198 90 15704 18509 92 198 510 15704 29 198 510 1628 29 198 248059 248046 198 248045 8678 198 2523 513 26596 13 198
+        248046 198 248045 846 198 198 3710 369 303 3825 508 30 248046 198 248045 74455 198 248068 32 999 13 248069 40 1353 13 248058 198 27 1628 86779 2378 29 198 27 15704 79114 29 198 933 508 198 510 15704
+        29 198 27 15704 75507 29 198 16 17 198 510 15704 29 198 510 1628 29 198 248059 248046 198 248045 13766 198 390 264 26 198 92 198 198 248046 198 248045 846 198 2939 361 13766 13042 29 198 30 248046 198"""
+
+    def test_a_chat_has_the_tokens_it_had_in_his_training(self):
+        helper = HERE / "tests/calls"
+        if not helper.exists(): self.skipTest("run make test first")
+        r = subprocess.run([str(helper), str(MODEL)], input=json.dumps(self.CHAT), capture_output=True, text=True, timeout=60)
+        self.assertEqual((r.stdout.split(), r.returncode), (self.TOKENS.split(), 0), r.stderr)
+
+
+@unittest.skipUnless(HAVE, f"the model is not installed ({MODEL})")
 class Engine(Base):
     more = ["--think", "60"]
 
