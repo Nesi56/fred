@@ -273,6 +273,23 @@ static void add_rules(Room *r, Job *j, const char *tools, const Json *system, ui
 static uint64_t roll(uint64_t *s) { uint64_t z = *s += 0x9e3779b97f4a7c15ull; z = (z ^ z >> 30) * 0xbf58476d1ce4e5b9ull; z = (z ^ z >> 27) * 0x94d049bb133111ebull; return z ^ z >> 31; }
 #define CHOICES 256
 #define THINK_LEAST 24 /* tokens. Asked to think hard, it sometimes ends the thought before it has begun, and answers wrong */
+/* In front of an argument of a call, and behind the last one, there is only one way on. In 5 of 66 calls the small model wrote
+ * <html>...</html> there, as in a page, and not <parameter=html>: the page he had worked on for a minute was no argument at all. */
+static int goes_on(const char *s, const char *form, const char *w, int n) { /* whether s and w together begin like the form, or are more than it */
+    while (*form && *s) if (*form++ != *s++) return 0;
+    for (; *form && n; n--) if (*form++ != *w++) return 0;
+    return 1;
+}
+static void keep_to_form(const Job *j, float *o) {
+    const char *one = j->call_stage ? "<parameter=" : "<function=", *other = j->call_stage ? "</function>" : one, *s = j->call.s ? j->call.s + j->call_at : "", *w;
+    s += strspn(s, " \r\n");
+    int a = goes_on(s, one, "", 0), b = goes_on(s, other, "", 0), n;
+    for (int i = 0; (a || b) && i < END_TEXT; i++) {
+        w = word(i, &n);
+        if (!*s) while (n && (*w == ' ' || *w == '\r' || *w == '\n')) w++, n--;
+        if (n && !(a && goes_on(s, one, w, n)) && !(b && goes_on(s, other, w, n))) o[i] = -INFINITY;
+    }
+}
 static int choose_from(Job *j, float *o) {
     struct { float p; int t; } c[CHOICES];
     int n = 0, k = j->among > 0 && j->among < CHOICES ? j->among : CHOICES;
@@ -283,6 +300,7 @@ static int choose_from(Job *j, float *o) {
      * beginning the next and up to 20% on ending its turn, and 3 pages of 11 never came to their end. */
     if (soon || open) o[CALL_START] = o[TURN_END] = o[END_TEXT] = -INFINITY;
     if (j->state != CALLING) o[CALL_END] = -INFINITY;
+    if (open && j->call_stage < 2) keep_to_form(j, o);
     if (j->heat <= 0) k = 1;
     for (int i = 0; i < VOCAB; i++) {
         if (n == k && o[i] <= c[n - 1].p) continue;

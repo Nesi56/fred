@@ -88,6 +88,49 @@ static void picks(void) {
     free(row);
 }
 
+/* Where an argument begins, he takes the best that can stand there, whatever he would rather write. The words of a small list that is made here. */
+static const char *const FEW[] = { "<", "title", "parameter", "=html", ">\n", "\n", "</", "function", "<title", "/", "=", "<para", "meter", " " };
+static const struct { const char *call, *best, *second, *third, *want; } FORM[] = {
+    { "\n<function=draw>\n", "<title", "title", "<", "<" },
+    { "\n<function=draw>\n<", "title", "=html", "parameter", "parameter" },
+    { "\n<function=draw>\n<", "title", "/", "parameter", "/" },
+    { "\n<function=draw>\n</", "title", "parameter", "function", "function" },
+    { "\n<function=draw>\n<parameter", ">\n", "title", "=html", "=html" },
+    { "\n<function=draw>\n<parameter=", "title", "<", "=", "title" },
+    { "\n<function=draw>\n<parameter=html", ">\n", "<", "=", ">\n" },
+    { "\n<function=draw>\n", "\n", "title", "<", "\n" },
+    { "\n<function=draw>\n<parameter=html>\n", "<title", "title", "<", "<title" },                        /* in an argument he may write anything */
+    { "\n<function=draw>\n<parameter=html>\n<p>\n</parameter>\n", "<title", "</", "<", "</" },
+    { "\n<function=draw>\n<parameter=html>\n<p>\n</parameter>\n<para", "title", "function", "meter", "meter" },
+    { "", "title", "</", "\n", "\n" },
+    { "\n<", "title", "parameter", "function", "function" },
+    { "\n<function=draw>\nhm", "title", "<", "=", "title" },                                                     /* it is too late for that */
+};
+static int few(const char *w) { for (int i = 0; i < (int)(sizeof FEW / sizeof *FEW); i++) if (!strcmp(FEW[i], w)) return i; abort(); }
+static void forms(void) {
+    static const char SIX[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    Buf list = { 0 };
+    for (int i = 0; i < (int)(sizeof FEW / sizeof *FEW); i++) { /* as it is in the model file */
+        uint32_t v = 0; int bits = 0;
+        for (const char *p = FEW[i]; *p; p++) for (v = v << 8 | (unsigned char)*p, bits += 8; bits >= 6; bits -= 6) buf_add(&list, SIX + (v >> (bits - 6) & 63), 1);
+        if (bits) buf_add(&list, SIX + (v << (6 - bits) & 63), 1);
+        buf_fmt(&list, " %d\n", i);
+    }
+    words_open(list.s, list.n);
+    float *row = xmalloc(sizeof(float) * VOCAB);
+    for (size_t i = 0; i < sizeof FORM / sizeof *FORM; i++) {
+        Job j = { .lock = PTHREAD_MUTEX_INITIALIZER, .state = CALLING, .may_call = 1, .among = 20, .sure = 1, .all_calls = json_arr() };
+        pthread_cond_init(&j.wake, NULL);
+        buf_str(&j.call, FORM[i].call); call_step(&j, 0);
+        for (int t = 0; t < VOCAB; t++) row[t] = 0;
+        row[few(FORM[i].best)] = 3; row[few(FORM[i].second)] = 2; row[few(FORM[i].third)] = 1;
+        int got = next_token(&j, row);
+        if (got != few(FORM[i].want)) printf("after %s he takes token %d and not %s\n", FORM[i].call, got, FORM[i].want);
+        json_free(j.all_calls); buf_free(&j.call); buf_free(&j.out);
+    }
+    free(row); buf_free(&list);
+}
+
 static int tokens_of(const char *model) {
     static char in[1 << 24];
     size_t n = fread(in, 1, sizeof in - 1, stdin), size;
@@ -132,5 +175,6 @@ int main(int argc, char **v) {
         json_free(j.in); json_free(j.all_calls); buf_free(&j.call); buf_free(&j.out); buf_free(&j.text); buf_free(&j.half); buf_free(&got);
     }
     picks();
+    forms();
     return 0;
 }
