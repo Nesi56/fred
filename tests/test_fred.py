@@ -274,6 +274,18 @@ class TestFiles(Server):
         # a real change in between, and the same steps are worth taking again
         Engine.seen, Engine.script = [], [[c] for c in (round_[0], ("edit_file", {"path": "planets.csv", "old_text": "Mars,3390", "new_text": "Mars,3389"}), round_[0], round_[2], round_[0])] + ["Done."]
         ev = self.send("go", chat=chat); self.assertFalse([d["result"] for t, d in ev if t == "result" and "Not run" in d["result"]])
+    def test_a_visual_nobody_asked_for(self):
+        """Once he had looked into another chat, the small model answered "which key makes the car jump?" with a visual in two of three tries."""
+        page = [("show_visual", {"title": "Car", "html": "<script>\n" + "".join(f"fred.slider('Speed {i * i}', 1, {i + 2}, {i % 2 + 1});\n" for i in range(40)) + "</script>"})]; chat = self.chat({"car.js": "const jump = 'KeyJ';\n"})
+        def go(text, *script, **kw):
+            Engine.seen, Engine.script = [], list(script); ev = self.send(text, **kw)
+            return [(d["name"], d["arguments"], d["result"]) for t, d in ev if t == "result"], "".join(d["text"] for t, d in ev if t == "text")
+        got, said = go("Which key makes the car jump in car.js?", page, "It is J.", chat=chat)
+        self.assertEqual((got[0][:2], said), (("show_visual", "{}"), "It is J.")); self.assertIn("did not ask to see anything", got[0][2]); self.assertLess(len(json.dumps(Engine.seen[1]["messages"][-2:])), 500) # stopped as it began
+        for text in ("How does a hash table work?", "Explain car.js to me", "Draw a chart of the numbers in planets.csv", "Make me a slider for the list", "How does a gearbox work?", "Show me the code as a diagram", "Plot the table"):
+            with self.subTest(text=text): self.assertIn("It is in the chat now", go(text, page, "There.")[0][0][2])
+        # he has one in front of him, so it may be about that
+        there = self.chat({}); go("Draw a car", page, "There.", chat=there); self.assertIn("It is in the chat now", go("The words in it are wrong, use other text", page, "There.", chat=there)[0][0][2])
     def test_in_code_mode_the_copy_goes_into_the_project(self):
         other = self.chat({"race.js": "let speed = 88;\n"}); chat = self.chat({"sent/a.txt": "one\n"}, mode="code", project="Home")
         race = ("edit_file", {"path": f"chats/{other}/race.js", "old_text": "88", "new_text": "99"})

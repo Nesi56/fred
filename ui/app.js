@@ -258,7 +258,7 @@ function toolTitle(name, a) {
     github_issues: a.number ? `Read issue ${a.number} on GitHub` : "Looked at the issues on GitHub", save_to_github: `Save to GitHub: ${a.message}`,
     list_chats: a.query ? `Looked for other chats about “${a.query}”` : "Looked at your other chats", read_chat: other ? `Read the chat “${other.title}”` : "Read another chat",
     show_picture: a.about ? `Showed a picture: ${a.about}` : `Showed ${a.path ? file : "a picture"}`,
-    show_visual: a.ready && !a.html ? `Opened a visual${a.title ? `: ${a.title}` : ""}` : (a.old_text && !a.html ? "Changed it" : "Made something to try") + (a.title ? `: ${a.title}` : "") }[name] || name;
+    show_visual: !a.title && !a.ready && !a.html && !a.old_text ? "Wanted to show something" : a.ready && !a.html ? `Opened a visual${a.title ? `: ${a.title}` : ""}` : (a.old_text && !a.html ? "Changed it" : "Made something to try") + (a.title ? `: ${a.title}` : "") }[name] || name;
 }
 function toolBox(name, args) { const d = el("details"), s = el("summary", "", toolTitle(name, parse(args))); d.dataset.tool = name; if (name === "show_picture") d.dataset.args = args; d.append(s); return add(d); }
 function toolResult(d, r) { d.append(el("pre", "", r)); if (/^(Error|The user refused|Exit code [1-9]|Stopped|Not run)/.test(r)) d.firstChild.textContent += ` — ${r.split("\n")[0].slice(0, 120)}`; }

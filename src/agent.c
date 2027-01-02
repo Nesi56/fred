@@ -505,7 +505,7 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circle
     Buf req = { 0 }, line = { 0 }, text = { 0 }, think = { 0 };
     struct { Buf id, name, args; } call[8];
     memset(call, 0, sizeof call);
-    int ncall = 0, begun = 0, ok = 0, caught = 0, full = 0, fd = dial(t->engine, 5000);
+    int ncall = 0, begun = 0, ok = 0, caught = 0, full = 0, needless = 0, fd = dial(t->engine, 5000);
     size_t looked = 0;
     int muse = tools && !task && t->own_engine && !t->mull; /* when he begins a visual without having thought, he is asked again */
     double tokens = 0;
@@ -560,6 +560,11 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circle
             if (!call[i].name.n) buf_str(&call[i].name, json_str(f, "name", ""));
             buf_str(&call[i].args, json_str(f, "arguments", ""));
             if (begun) continue;
+            if (t->words && !task && !strcmp(call[i].name.s ? call[i].name.s : "", "show_visual")) { /* before he spends a minute on writing it */
+                call[i].args.n = 0; buf_str(&call[i].args, "{}");
+                ok = needless = 1;
+                break;
+            }
             const char *so_far = call[0].args.s ? call[0].args.s : "";
             if (muse && ncall == 1 && !think.n && !strcmp(call[0].name.s ? call[0].name.s : "", "show_visual") && !strstr(so_far, "\"old_text\"") && !strstr(so_far, "\"ready\"")) {
                 if (!strstr(so_far, "\"html\"") && call[0].args.n < 400) continue; /* a whole page, or a change to one? */
@@ -569,6 +574,7 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circle
             begun = 1;
             live = note(t, "writing", NULL, NULL) && live;
         }
+        if (needless) { json_free(j); break; }
         if (again && muse && !think.n) {
             t->mull = 1; text.n = ncall = 0;
             note(t, "said", "text", "");
@@ -612,7 +618,7 @@ done:;
                 Json *c = json_obj(), *f = json_obj();
                 char id[48];
                 snprintf(id, sizeof id, "call_%d_%ld", i, (long)time(NULL));
-                json_set_str(c, "id", call[i].id.n && !caught ? call[i].id.s : id); /* the engine knows what it wrote by this */
+                json_set_str(c, "id", call[i].id.n && !caught && !(needless && i == ncall - 1) ? call[i].id.s : id); /* the engine knows what it wrote by this */
                 json_set_str(c, "type", "function");
                 json_set_str(f, "name", call[i].name.s ? call[i].name.s : "");
                 json_set_str(f, "arguments", call[i].args.n && !caught ? call[i].args.s : "{}");
@@ -2103,7 +2109,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     const Ready *one = NULL; /* of the finished visuals: the one that the message asks for, and for nothing else */
     Buf begin = { 0 }; /* and what it says of its controls */
     t->fits = NULL;
-    t->unfit = t->shows = t->hush = t->see = 0;
+    t->unfit = t->shows = t->hush = t->see = t->words = 0;
     if (!t->expert && !images->child && !(t->files && t->files->type == J_ARR && t->files->child)) {
         Buf near = { 0 };
         const Ready *v_last;
@@ -2136,6 +2142,10 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         if (near.n) buf_fmt(&full, "\n\n(From a table, and certain. Pins by number: %s.)", near.s);
         if (full.n > said && !json_get(u, "display")) json_set_str(u, "display", text);
         buf_free(&near);
+    }
+    if (!t->expert && !t->see && !t->fits && !one) {
+        t->words = ready_words(text);
+        for (const Json *m = messages->child; m; m = m->next) if (json_get(m, "visuals")) t->words = 0; /* it may be about that one */
     }
     if (sources->child) {
         json_set(u, "sources", json_copy(sources));
@@ -2221,6 +2231,9 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
                 out.n = 0; firm = t->expert && looking >= LOOKING;
                 buf_str(&out, t->code ? "Not run: you already did exactly this and have the result above. Decide what it means. If something needs fixing, call edit_file now. If you are done, answer the user."
                                       : "Not run: you already did exactly this and have the result above. Answer the user now.");
+            } else if (t->words && !strcmp(name, "show_visual")) { /* after reading in another chat the small model began one in two of three tries: "which key makes the car jump?" */
+                out.n = 0; loop.refused++;
+                buf_str(&out, "Not run: the user did not ask to see anything. Go on without it, and answer in words.");
             } else if (fine && !strcmp(name, "show_visual") && shown_enough(t, args)) {
                 out.n = 0; loop.refused++; t->hush = !t->code; /* there may be more to do in a project */
                 buf_str(&out, "Not run: the user has it, and it stays as it is. Answer the user now, in words.");

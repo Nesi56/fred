@@ -41,6 +41,7 @@ typedef struct Turn {
     int unfit;             /* how often in this turn one that came with Fred was sent back before the user saw it: what he described cannot work */
     const Ready *fits;     /* the finished visual that the message seems to be about, or NULL */
     int see;               /* the message asks for something to be seen */
+    int words;             /* it is about a file or a chat, and asks for nothing to be seen: a visual is stopped as it begins */
     int mull;              /* a visual comes out right more often if he reasons first. He did not: 1 ask again, 2 this reply, 3 done. 4: in this reply he checks what it says */
     int vision;            /* the engine can see pictures; set by turn_run */
     int own_engine;        /* it is Fred's own, which takes the reasoning effort as a setting; set by turn_run */

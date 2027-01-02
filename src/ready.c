@@ -104,7 +104,7 @@ const Ready *ready_find(const char *said, Buf *near) {
 }
 
 /* ---- what a message asks for ---- */
-typedef struct { char w[24][TLEN]; int n, show, picture, wire, more, text; } Words; /* those that say what it is about; more: a number, or too much to be a plain request */
+typedef struct { char w[24][TLEN]; int n, show, picture, wire, more, text, file, play; } Words; /* those that say what it is about; more: a number, or too much to be a plain request */
 static int among(const char *t, const char *list) {
     char k[TLEN + 2];
     snprintf(k, sizeof k, " %s ", t);
@@ -123,8 +123,10 @@ static void words_in(const char *s, size_t len, Words *a) { /* all without their
         if (!n || (n < 3 && (size_t)(p - part) > n && p[-(long)n - 1] == '\'')) continue; /* the s of what's, but not that of an s orbital */
         int show = among(t, SHOW) ? 3 : among(t, " show shown ") ? 2 : among(t, " see seen view look play display watch ");
         if (!strcmp(t, "look") && !strncasecmp(p + strspn(p, " "), "like", 4)) show = 3; /* what does it look like? */
+        if (among(t, " graph plot plott chart curv sketch histogram pie bar slid slider calculator gam map timelin play display watch mov drag work explain understand learn teach ")) a->play = 1; /* may be met by a visual, too */
         if (show) { if (show > a->show) a->show = show; continue; }
         if (among(t, " fil csv json cod script python javascript java rust html css sql bash program regex list tabl chat text log command answer document paragraph error messag word nam ")) a->text = 1;
+        if (among(t, " fil csv json chat conversation document js ts py md txt pdf docx xlsx xml yaml cpp ")) a->text = a->file = 1;
         if (among(t, " pictur photo photograph imag screenshot video gif wallpaper ")) a->picture = 1;
         if (among(t, " pin pinout pcb board breadboard circuit schematic layout wir connect solder amplifier chip ")) a->wire = 1;
         if (stop_word(t) || among(t, EMPTY)) continue;
@@ -195,6 +197,12 @@ int ready_asked(const char *said, const Ready **one, Buf *near, Buf *start) {
     for (int i = 0; i < same; i++) buf_fmt(near, "%s%s", i ? ", " : "", found[i]->name);
     if (same) sets(found[0], &a, &by, start);
     return to_see(&a);
+}
+
+int ready_words(const char *said) {
+    Words a;
+    words_in(said, strlen(said), &a);
+    return a.file && a.show < 2 && !a.play;
 }
 
 int ready_touched(const Ready *v, const char *said) {

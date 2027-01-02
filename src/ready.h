@@ -25,6 +25,10 @@ const Ready *ready_find(const char *said, Buf *near);
  * anything is to be shown at all, other than a picture. */
 int ready_asked(const char *said, const Ready **one, Buf *near, Buf *start);
 
+/* Whether a message wants words and nothing else: it is about a file or a chat, and no word in it asks for something to look
+ * at or to play with, or how something works. */
+int ready_words(const char *said);
+
 /* Whether a message may be about the values of this one: it names one of its controls, or a number. */
 int ready_touched(const Ready *v, const char *said);
 
