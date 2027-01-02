@@ -172,6 +172,10 @@ fit, with a short piece of each and how many files it has, and `read_chat` reads
 with the names of its files, which he can then open. He does that only when what you ask points
 to another chat. He never changes another chat or its files, only reads them.
 
+Where the message says so plainly ("in another chat", or as the first one in its chat "what did I
+tell you about my garden?"), the program looks before the model says a word. Left to itself, the
+small model file once made up a chat that never was.
+
 ## Online
 
 Fred is offline until you press "Online" under the message box. Then he can search the web and read pages, PDF files included, and tells you which addresses his answer comes from. Press it again and he has no way to look anything up.

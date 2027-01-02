@@ -311,7 +311,7 @@ class TestFiles(Server):
         old(milk, "Grocery list", [("user", "remind me to buy milk")], 9999999999992, {"list.txt": b"milk\n", "pictures/cow.png": PNG})
         old(bare, "Who I am", [("user", "I am Sam, and " + "word " * 900 + "I keep otters in the shed."), ("assistant", "Noted.")], 9999999999993)
         try:
-            got, ev = self.ask(("list_chats", {}), text="continue the racing game we made"); me = ev[0][1]["id"]
+            got, ev = self.ask(("list_chats", {}), text="continue the racing game"); me = ev[0][1]["id"]
             self.assertIn("leave them alone until the user refers to one", Engine.seen[0]["messages"][0]["content"])
             lines = got[0].split("\n"); self.assertRegex(lines[0], f'^{bare}: "Who I am", \\d+ .*, 1 message$'); self.assertTrue(lines[2].startswith(f'{milk}: "Grocery list"') and lines[2].endswith(", 1 message, 2 files"), lines[2])
             self.assertIn(f'{game}: "Racing game"', got[0]); self.assertNotIn(me, got[0])       # of every project, and this chat is not one of the others
@@ -330,6 +330,28 @@ class TestFiles(Server):
             got, _ = self.ask(("list_chats", {"query": "racing"}), ("read_file", {"path": f"chats/{milk}/list.txt"}), mode="code"); self.assertIn("Racing game", got[0]); self.assertIn("milk", got[1]) # in Code mode too
         finally:
             for id in (game, milk, bare): self.req("DELETE", "/api/chat", id=id)
+
+    def test_another_chat_is_looked_up_before_he_says_a_word(self):
+        """Asked what he had been told about a garden, the small model made it all up: a chat, its number, and a garden in Scotland."""
+        def looked(text, chat=None, **kw):
+            Engine.seen, Engine.script = [], ["Well."]
+            ev = self.send(text, chat=chat, **kw)
+            return [(d["name"], json.loads(d["arguments"]).get("query")) for t, d in ev if t == "result"], ev
+        _, ev = looked("I planted tomatoes in the garden today"); there = next(d["id"] for t, d in ev if t == "chat")
+        got, ev = looked("What did I tell you about my garden?"); here = next(d["id"] for t, d in ev if t == "chat")
+        self.assertEqual((got, len(Engine.seen)), ([("list_chats", "garden")], 1)) # the model has not been asked yet, and then it has it in front of it
+        roles = [(m["role"], m["content"]) for m in Engine.seen[0]["messages"][-3:]]
+        self.assertEqual([r for r, c in roles], ["user", "assistant", "tool"]); self.assertIn(f'{there}: "I planted tomatoes in the garden today"', roles[2][1])
+        for text, want in (("In another chat you made me a CSV of the planets. Which planet in it is the largest?", "CSV planets largest"), ("in a seperate chat i asked you for a pancake list, what was on it", "pancake list"),
+                           ("Continue the racing game we made", "racing game"), ("Do you remember the letter to my landlord?", "letter landlord"), ("I told you about my dog, what is it called?", "dog called"), ("open the chat about tomatoes", "tomatoes"),
+                           ("Have I told you my name?", "name"), ("the one from before, but in blue", "blue"), ("look at my other chats and find the recipe", "recipe"), ("What did we talk about last time?", None)):
+            with self.subTest(text=text): self.assertEqual(looked(text)[0], [("list_chats", want)])
+        for text in ("Can you create a CSV of the planets", "Did you know that honey does not go bad?", "Remember that I like tea", "Write an app for other users to chat", "I made a cake and it fell, what did I do wrong?", "Is this chat saved?",
+                     "My last job was awful, how do I write a letter about it?", "I told my boss that I quit, was that smart?", "Import my chats from ChatGPT", "Have you heard of the double slit experiment?", "we need a plan for the weekend"):
+            with self.subTest(text=text): self.assertEqual(looked(text)[0], [])
+        self.assertEqual(looked("What did I tell you about it?", here)[0], [])                        # that may well have been said right here
+        self.assertEqual(looked("In the other chat you made a list", here)[0], [("list_chats", "list")])
+        self.assertEqual(looked("Continue the racing game we made", mode="code")[0], [("list_chats", "racing game")])
 
 class TestAgent(Server):
     def test_edit_needs_permission(self):

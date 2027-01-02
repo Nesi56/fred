@@ -1930,6 +1930,46 @@ static int left_out(const Turn *t, Json *m, const char *asked) {
     return tool != NULL;
 }
 
+/* The message speaks of another chat or, when it is the first in its own, of anything from before: "in another chat you made
+ * me a list", "what did I tell you about my garden?" The small model made it all up once, down to the number of the chat. So
+ * Fred looks for it before the model says a word, with the words of the message that say something. NULL: it does not. */
+static Json *look_back(const char *text, int first) {
+    static const char OTHER[] = " other another previou earlier last old older past separat seperat different ", BETWEEN[] = " of my our your the one thos thes ", TALK[] = " chat conversation ";
+    static const char WHO[] = " i we you ", PAST[] = " told said spok gav mad wrot built sent ", ALIKE[] = " talk discuss mention show ask creat suggest recommend explain start work plan "; /* alike: with -ed these are of the past */
+    static const char NOW[] = " tell say speak giv given mak writ written build send shown ", EMPTY[] = " look find found remember tim left off befor again continu carry go open use know want need help one many his her fred ";
+    char w[TLEN], a[TLEN] = "", b[TLEN] = ""; /* a: the word before, b: and the one before that */
+    int other = 0, yes = 0, n = 0;
+    Buf words = { 0 }, known = { 0 };
+    buf_str(&known, " ");
+    for (const char *s = text, *from; *s; strcpy(b, a), strcpy(a, w)) {
+        while (*s && !isalnum((unsigned char)*s) && !((unsigned char)*s & 0x80)) s++;
+        from = s;
+        size_t k = next_term(&s, w);
+        if (!k) break;
+        int talk = listed(TALK, w, k), alike = listed(ALIKE, w, k), past = listed(PAST, w, k) || (alike && s - from > 2 && s[-2] == 'e' && s[-1] == 'd'), verb = past || alike || listed(NOW, w, k);
+        int is_other = listed(OTHER, w, k), who = listed(WHO, a, strlen(a));
+        if (is_other) other = 2; else if (other && !talk && !listed(BETWEEN, w, k)) other--; /* "other Fred chats", but not "other users to chat" */
+        yes |= (talk && other) || (!strcmp(b, "the") && listed(TALK, a, strlen(a)) && listed(" about wher when with ", w, k));
+        if (first) yes |= (past && who && strcmp(a, "i")) || (!strcmp(b, "i") && !strcmp(w, "you") && listed(PAST, a, strlen(a))) /* "we talked", "you made", "I told you" */
+            || (verb && who && listed(" did hav had ", b, strlen(b))) || (!strcmp(w, "remember") && !strcmp(a, "you")) || (!strcmp(a, "remember") && listed(" when what how wher ", w, k))
+            || (!strcmp(a, "last") && !strcmp(w, "tim")) || (!strcmp(a, "left") && !strcmp(w, "off")) || (!strcmp(a, "from") && listed(" befor earlier ", w, k));
+        if (n < 12 && !stop_word(w) && !talk && !is_other && !verb && !listed(EMPTY, w, k) && !listed(known.s, w, k)) {
+            buf_fmt(&words, "%s%.*s", n++ ? " " : "", (int)(s - from), from);
+            buf_fmt(&known, "%s ", w);
+        }
+    }
+    Json *m = NULL;
+    if (yes) {
+        Json *q = json_obj();
+        if (words.n) json_set_str(q, "query", words.s);
+        m = json_obj();
+        json_set_str(m, "role", "assistant"); json_set_str(m, "content", "");
+        own_call(m, "list_chats", q);
+    }
+    buf_free(&words); buf_free(&known);
+    return m;
+}
+
 Json *ready_call(const Ready *v, const char *start) {
     Json *m = json_obj(), *a = json_obj();
     json_set_str(a, "title", v->title); json_set_str(a, "ready", v->name);
@@ -2015,7 +2055,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         buf_fmt(&full, "\n\n(What stands in the block in your last answer is saved in this chat as %s. To change it, use edit_file.)", json_get(before, "made")->child->str);
         if (!json_get(u, "display")) json_set_str(u, "display", text);
     }
-    int owed = 0; /* 1: he had only announced it, 2: and has been told so */
+    int owed = 0, first = !before; /* owed: 1: he had only announced it, 2: and has been told so */
     const Ready *one = NULL; /* of the finished visuals: the one that the message asks for, and for nothing else */
     Buf begin = { 0 }; /* and what it says of its controls */
     t->fits = NULL;
@@ -2069,8 +2109,8 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         if (!t->step(t->user, used(view(messages), NULL))) { loop_clear(&loop); return 0; }
         if (!step) shorten(t, messages, n);
         int room = 0; /* times the engine said it was too long after all */
-        Json *m = !step && one ? ready_call(one, begin.s) : NULL; /* there is nothing to think about, and the user has it at once */
-        if (m) t->again = 3;
+        Json *m = step ? NULL : one ? ready_call(one, begin.s) : cross_chats(t) ? look_back(text, first) : NULL; /* there is nothing to think about, and it is there at once */
+        if (m && one) t->again = 3;
         buf_free(&begin);
         for (t->rejected = 0; !m;) {
             int full = t->rejected == 2, passes = 0;

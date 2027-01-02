@@ -227,7 +227,7 @@ class TestReady(Server):
                      "hi", "write a poem about a pendulum", "show me a picture of a black hole", "find me photos of a pendulum and show them", "how tall is the Eiffel Tower?", "show me the transformer. " + "It is a long story. " * 40):
             with self.subTest(text=text[:60]):
                 got, times, ev = self.asked(text)
-                self.assertEqual((said(got), times, [t for t, d in ev if t == "result"]), (text, 1, []))
+                self.assertEqual((said(got), times, [d["name"] for t, d in ev if t == "result"]), (text, 1, ["list_chats"] * text.startswith("In another chat")))
         chat = self.chat({"notes.txt": b"abc"}) # with a file, that is what it is about
         got = self.asked("show me the spring", chat=chat, files=["sent/notes.txt"])
         self.assertNotIn("visual", got[0]); self.assertEqual([t for t, d in got[2] if t == "result"], [])
