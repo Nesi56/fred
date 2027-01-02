@@ -151,7 +151,9 @@ class TestReady(Server):
         _, shown, own, _ = self.show({"title": "x", "ready": "lens"})
         title = 'fred.slider("Focal length"'; self.assertIn(title, PAGES["lens"])
         told, now, _, _ = self.show({"title": "x", "old_text": title, "new_text": 'fred.slider("Length to the focus"'}, chat=own.name, wrong=["No."])
-        self.assertIn("it was tried in the browser first", told[0])                          # like any page of his own
+        told = [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"][-2:]; self.assertIn("it was tried in the browser first", told[0]) # like any page of his own
+        self.assertIn("It is in the chat now", told[1])                                      # he did not go on with it, so it is shown as it is
+        _, shown, own, _ = self.show({"title": "x", "ready": "lens"})
         _, now, _, _ = self.show({"title": "My lens", "old_text": title, "new_text": 'fred.slider("Length to the focus"'}, chat=own.name)
         served = self.page(own.name, now[0])
         self.assertEqual((now, served.count('content="ready"'), 'content="changed"' in served, "Length to the focus" in served), (["visuals/my-lens.html"], 0, True, True))

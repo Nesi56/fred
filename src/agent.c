@@ -1044,8 +1044,9 @@ static int shown_enough(const Turn *t, const char *args) { /* a small model goes
 }
 static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fred's look goes in when it is served */
     const char *title = json_str(a, "title", ""), *html = json_str(a, "html", ""), *old = json_str(a, "old_text", "");
+    const int bring = t->best && !t->made && t->page && !*html && !*old && !*json_str(a, "ready", ""); /* turn_run asks for what there is */
     if (*json_str(a, "ready", "") && !*old && (!*html || ready_named(json_str(a, "ready", "")))) { ready_visual(t, a, out, result); return; }
-    if (!*json_str(a, "ready", "") && !*old && !*html) { /* he says how it is to begin, and forgets which one it is */
+    if (!bring && !*json_str(a, "ready", "") && !*old && !*html) { /* he says how it is to begin, and forgets which one it is */
         const Ready *v = json_get(a, "start") ? t->fits ? t->fits : ready_find(title, NULL) : NULL;
         if (!v) { buf_fmt(out, "Error: html is missing. Say which of the finished ones in ready%s%s, or give a whole page of your own in html.", t->fits ? ", such as " : "", t->fits ? t->fits->name : ""); return; }
         Json *b = json_copy(a);
@@ -1055,9 +1056,18 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
         return;
     }
     int part = !*html && *old;
-    if (part) {
-        char *now = changed_visual(t, old, json_str(a, "new_text", ""), out);
+    if (bring) { html = t->page; t->flaws = 4; }
+    else if (part) {
+        char *was = last_visual(t), *now = changed_visual(t, old, json_str(a, "new_text", ""), out);
+        int same = now && was && !strcmp(was, now);
+        free(was);
         if (!now) return;
+        if (same && (t->made || !t->best)) {
+            free(now);
+            buf_str(out, t->made ? "Nothing has changed: new_text says what is there already. The user has it as it was. Answer now, in words." : "Error: nothing has changed, because new_text says what is there already. Write that line as it should be.");
+            return;
+        }
+        if (same) t->flaws = 4; /* he knows no better */
         free(t->page); html = t->page = now;
     }
     size_t n = strlen(html);
@@ -1070,7 +1080,7 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     size_t at = page_head(html);
     buf_add(&page, html, at); buf_str(&page, at ? "\n" : ""); buf_str(&page, VISUAL_RULE);
     buf_fmt(&page, bare ? "<script>\n%s\n</script>\n" : "%s", html + at);
-    if (!part) { free(t->page); t->page = xstrdup(html); }
+    if (html != t->page) { free(t->page); t->page = xstrdup(html); }
 
     Buf rel = { 0 };
     char *words = file_named(*title ? title : "a thing to try");
@@ -1081,7 +1091,7 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     int same = t->made && (part || made_as(t->made, words));
     buf_free(&rel); free(words);
     int last = t->flaws >= 4; /* then it is shown as it is: the best one he had. A slider that does nothing is better than a script that broke off */
-    if (wrong && !strstr(wrong, "Error: ")) { free(t->best); free(t->lacks); t->best = xstrdup(page.s); t->lacks = xstrdup(wrong); }
+    if (wrong && !strstr(wrong, "Error: ")) { free(t->best); free(t->lacks); free(t->called); t->best = xstrdup(page.s); t->lacks = xstrdup(wrong); t->called = xstrdup(*title ? title : "A thing to try"); }
     else if (wrong && last && t->best) {
         ok = file_write(full, t->best, strlen(t->best));
         free(wrong); wrong = xstrdup(t->lacks);
@@ -1089,10 +1099,11 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     }
     if (wrong && !last) remove(full);
     free(full); buf_free(&page);
-    if (!ok) { buf_str(out, "Error: the page could not be saved."); free(wrong); free(says); free(name); return; }
+    if (!ok) { buf_str(out, "Error: the page could not be saved."); free(wrong); free(says); free(name); free(t->best); t->best = NULL; return; }
     if (wrong && !last) {
         t->flaws += part ? 1 : 2;
-        buf_fmt(out, "Error: it was tried in the browser first, and does not work yet: %s The user has not seen it. Call show_visual again with old_text, the line that is wrong exactly as you wrote it, and new_text, what goes in its place: that line alone. Give the whole page, in html, only if most of it is wrong.", wrong);
+        buf_fmt(out, "Error: it was tried in the browser first, and does not work yet: %s%s The user has not seen it. Call show_visual again with old_text, the line that is wrong exactly as you wrote it, and new_text, what goes in its place: that line alone. Give the whole page, in html, only if most of it is wrong.",
+            wrong, strstr(wrong, " changes nothing.") ? " Use it in a formula or in the drawing, or leave it out." : "");
         free(wrong); free(says); free(name);
         return;
     }
@@ -2205,8 +2216,13 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             int cut_off = json_true(m, "full"); /* his answer reached its longest length */
             int done = t->code || cut_off || json_true(m, "cut") || (!t->writes && save_block(t, m, text));
             if (cut_off) note(t, "full", NULL, NULL);
-            if (done || owed || !left_out(t, m, text)) { loop_clear(&loop); return 1; }
-            owed = 1; calls = json_get(m, "tool_calls");
+            if (t->best && !t->made && !json_true(m, "cut") && !(t->stop && *t->stop)) { /* he gave up on it. It is better than nothing, and he is told what to say of it */
+                Json *a = json_obj();
+                json_set_str(a, "title", t->called);
+                own_call(m, "show_visual", a);
+            } else if (done || owed || !left_out(t, m, text)) { loop_clear(&loop); return 1; }
+            else owed = 1;
+            calls = json_get(m, "tool_calls");
         }
         int cut = json_true(m, "cut"), shown = 0;
         circles += cut;
@@ -2215,6 +2231,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             Buf out = { 0 };
             int fine = name_arguments(f, &out), writes = t->writes, again = 0;
             const char *name = json_str(f, "name", ""), *args = json_str(f, "arguments", "{}");
+            const int unseen = fine && !strcmp(name, "show_visual") && t->best && !t->made; /* the same page once more: he knows no better, so the user gets that one */
             if (strcmp(args, json_str(json_get(c, "function"), "arguments", "{}"))) { /* Fred's own engine would have to read a call again that is not as it wrote it, and some are long */
                 if (t->own_engine) json_set_str(r, "args", args); else json_set(c, "function", json_copy(f));
             }
@@ -2227,7 +2244,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
                 const char *file = w && w->child ? w->child->str : "", *slash = strrchr(file, '/');
                 out.n = 0; loop.refused++;
                 buf_fmt(&out, "Not run: you have looked at enough. Write your results first: call write_file with the path %s/output/%s and all you have found so far. After that you can look at more and add to it.", json_str(t->expert, "path", ""), slash ? slash + 1 : file);
-            } else if (!(again = loop.less && fine && !strcmp(name, "read_file") && !strcmp(loop.less, args) && !(t->expert && looking >= LOOKING)) && looping(&loop, name, args)) {
+            } else if (!(again = loop.less && fine && !strcmp(name, "read_file") && !strcmp(loop.less, args) && !(t->expert && looking >= LOOKING)) && looping(&loop, name, args) && !(unseen && (t->flaws = 4))) {
                 out.n = 0; firm = t->expert && looking >= LOOKING;
                 buf_str(&out, t->code ? "Not run: you already did exactly this and have the result above. Decide what it means. If something needs fixing, call edit_file now. If you are done, answer the user."
                                       : "Not run: you already did exactly this and have the result above. Answer the user now.");
@@ -2247,7 +2264,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
                     buf_fmt(&out, "\n\n[This is what you found before. Other words will not find more, so stop searching. %s]", t->code ? "Go on with what you have, or ask the user for what is missing." : "Answer the user now from what you know, or ask for what is missing.");
                 }
             }
-            if (owed == 1) { owed = 2; buf_str(&out, " So far you have only said it, and the user has nothing. Make it now."); }
+            if (owed == 1) { owed = 2; if (!json_get(r, "visuals")) buf_str(&out, " So far you have only said it, and the user has nothing. Make it now."); }
             looking = t->writes > writes ? 0 : looking + 1;
             if (!looking) firm = 0; else if (t->expert && looking >= LOOKING + 4) firm = 1;
             if (t->expert && looking == LOOKING) buf_fmt(&out, "\n\n[You have taken %d steps without writing anything. Stop looking around. Write your results now from what you know, or say what is missing.]", looking);

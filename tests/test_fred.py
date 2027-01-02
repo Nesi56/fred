@@ -1104,6 +1104,28 @@ class TestVision(Server):
         self.assertIn(good, shown[0].read_text())
         self.assertIn("One thing still does not work: Moving Mass changes nothing. Tell", told[3])
 
+    def test_what_he_cannot_mend_is_shown_all_the_same(self):
+        """The mass fell out of his formula. He sent the same lines back twice, gave up, and wrote about a red line and a green circle that nobody saw."""
+        page = "<script>\nfred.slider('Mass', 1, 9, 5);\nfred.number('a', 'N', () => 1);\n</script>"; flaw = "Moving Mass changes nothing."
+        first = [("show_visual", {"title": "Gyroscope", "html": page})]; same = [("show_visual", {"title": "Gyroscope", "old_text": "=> 1)", "new_text": "=> 1)"})]
+        def go(says, script, **kw):
+            Engine.seen, Engine.script = [], script; ev = self.send("show me a gyroscope", wrong=says, **kw); own = self.own(ev)
+            return [own / v for t, d in ev if t == "result" for v in d.get("visuals", [])], [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"], sum(t == "try" for t, d in ev), [d["titles"] for t, d in ev if t == "result" and d.get("titles")], ev
+        for says, script, tries in (([flaw] * 2, [first, same, "The mass does nothing here."], 2),             # a change that changes nothing
+                                    ([flaw] * 2, [first, first, "The mass does nothing here."], 2),             # the same page once more
+                                    ([flaw] * 2, [first, "Look at the red line.", "The mass does nothing here."], 2)): # words, as if it were there
+            with self.subTest(script=script[1]):
+                shown, told, tried, titles, ev = go(says, [*script])
+                self.assertEqual((len(shown), tried, titles), (1, tries, [["Gyroscope"]])); self.assertIn("fred.slider('Mass'", shown[0].read_text())
+                self.assertIn("Moving Mass changes nothing. Use it in a formula or in the drawing, or leave it out. The user has not seen it.", told[0]); self.assertIn("It is in the chat now", told[1]); self.assertIn(f"One thing still does not work: {flaw} Tell the user so", told[1]); self.assertNotIn("you have only said it", told[1])
+                self.assertEqual([d["text"] for t, d in ev if t == "text"][-1].split()[-1], "here.")
+        self.assertEqual(go([flaw] * 2, [first, "Look at the red line.", "Done."], mode="code")[2], 2)
+        # a script that broke off is no use to anyone. He is told that his change changes nothing, and it is not tried again
+        shown, told, tried, _, _ = go(["ReferenceError: b is not defined. Error: no."] * 2, [first, same, "I could not make it."])
+        self.assertEqual((shown, tried), ([], 1)); self.assertIn("Error: nothing has changed, because new_text says what is there already.", told[1])
+        # and what works stays as it is
+        shown, told, tried, _, _ = go([""], [first, same, "There."]); self.assertEqual((len(shown), tried), (1, 1)); self.assertIn("The user has it as it was. Answer now", told[1]); self.assertTrue(shown[0].exists())
+
     def test_a_page_he_did_not_end(self):
         """He went on talking inside the page, so the call could not be read, and he wrote all of it once more."""
         raw = json.dumps({"title": "Ball", "html": "<script>fred.number('a', 'N', () => 1)</script>\n\nMove it."})[:-2]
