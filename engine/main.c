@@ -277,9 +277,11 @@ static int choose_from(Job *j, float *o) {
     struct { float p; int t; } c[CHOICES];
     int n = 0, k = j->among > 0 && j->among < CHOICES ? j->among : CHOICES;
     for (int i = END_TEXT; i < VOCAB; i++) if (i != END_TEXT && i != TURN_END && i != THINK_END && i != CALL_END && !(i == CALL_START && j->may_call)) o[i] = -INFINITY;
-    int soon = j->state == THINKING && j->wrote < j->think_least;
+    int soon = j->state == THINKING && j->wrote < j->think_least, open = j->state == CALLING && j->call_stage < 3;
     if (j->state != THINKING || soon) o[THINK_END] = -INFINITY;
-    if (soon) o[TURN_END] = o[END_TEXT] = -INFINITY;
+    /* Only its own end ends a call. Behind a long page the small model forgets that it is still writing one: it put up to 66% on
+     * beginning the next and up to 20% on ending its turn, and 3 pages of 11 never came to their end. */
+    if (soon || open) o[CALL_START] = o[TURN_END] = o[END_TEXT] = -INFINITY;
     if (j->state != CALLING) o[CALL_END] = -INFINITY;
     if (j->heat <= 0) k = 1;
     for (int i = 0; i < VOCAB; i++) {
@@ -475,7 +477,7 @@ static void write_out(Job *j, int token) {
     int n;
     const char *s = word(token, &n);
     if (token == THINK_END) { j->state = SAYING; buf_free(&j->half); }
-    else if (token == CALL_START) { write_rest(j); j->state = CALLING; buf_free(&j->call); j->call_at = 0; j->call_stage = 0; j->spelt = 0; }
+    else if (token == CALL_START) { if (j->state == CALLING) call_step(j, 1); write_rest(j); j->state = CALLING; buf_free(&j->call); j->call_at = 0; j->call_stage = 0; j->spelt = 0; }
     else if (token == CALL_END) { call_step(j, 1); j->state = SAYING; j->spelt = 0; }
     else write_text(j, s, (size_t)n);
 }
@@ -771,6 +773,11 @@ static int worth(int alike, int n) { /* of n guesses, as many as give the most w
 static int next_token(Job *j, float *row) { /* row: how likely each token is to follow */
     if (j->lasts && j->lasts < j->last.n) return j->last.t[j->lasts++];
     int token = choose_from(j, row), over = j->state == THINKING && j->think_most > 0 ? j->wrote - j->think_most : -1, n;
+    if (j->state == THINKING && (token == CALL_START || token == TURN_END || token == END_TEXT)) { /* the thought ends first */
+        token_add(&j->last, THINK_END);
+        if (token == CALL_START) token_add(&j->last, CALL_START);
+        return j->last.t[j->lasts++];
+    }
     if (over < 0 || token == THINK_END) return token;
     const char *s = word(token, &n), *line = memchr(s, '\n', (size_t)n), *say = json_str(j->in, "thinking_end", "That is enough thinking. Now I answer.");
     int begins = j->thought.n && j->thought.s[j->thought.n - 1] == '\n';

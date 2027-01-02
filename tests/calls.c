@@ -1,4 +1,4 @@
-/* calls: what the engine makes of a tool call, however the text of it is cut into tokens. Prints what is wrong.
+/* calls: what the engine makes of a tool call, however the text of it is cut into tokens, and where one may begin and end. Prints what is wrong.
  * calls MODEL < REQUEST: the tokens the engine makes of that request, so that they can be held against those of the model's own encoder. */
 #define main engine_main
 #include "../engine/main.c"
@@ -51,6 +51,34 @@ static void wrote(Buf *out, const Job *j) { /* what the other program gets, put 
     buf_free(&text);
 }
 
+/* What he may write where: in a call only its own end ends it, and a thought ends before a call or an answer begins. {best} {second} {third best} */
+static const struct { const char *where; int state, stage, wrote, best, second, third, want, then; } PICKS[] = {
+    { "a call in the middle of a call", CALLING, 2, 9, CALL_START, TURN_END, 7, 7, 0 },
+    { "a call between two arguments", CALLING, 1, 9, CALL_START, CALL_END, 7, CALL_END, 0 },
+    { "the end of the answer in a call", CALLING, 2, 9, END_TEXT, TURN_END, 7, 7, 0 },
+    { "the end of a call in an argument", CALLING, 2, 9, CALL_END, 7, 8, CALL_END, 0 },
+    { "the end of a call that is whole", CALLING, 3, 9, CALL_END, 7, 8, CALL_END, 0 },
+    { "a call in an answer", SAYING, 0, 9, CALL_START, 7, 8, CALL_START, 0 },
+    { "the end of an answer", SAYING, 0, 9, TURN_END, 7, 8, TURN_END, 0 },
+    { "the end of no call", SAYING, 0, 9, CALL_END, THINK_END, 7, 7, 0 },
+    { "a call in a thought", THINKING, 0, 99, CALL_START, 7, 8, THINK_END, CALL_START },
+    { "the end of the answer in a thought", THINKING, 0, 99, TURN_END, 7, 8, THINK_END, 0 },
+    { "a call before there is a thought", THINKING, 0, 9, CALL_START, THINK_END, 7, 7, 0 },
+    { "the end of a thought", THINKING, 0, 99, THINK_END, 7, 8, THINK_END, 0 },
+};
+static void picks(void) {
+    float *row = xmalloc(sizeof(float) * VOCAB);
+    for (size_t i = 0; i < sizeof PICKS / sizeof *PICKS; i++) {
+        Job j = { .state = PICKS[i].state, .call_stage = PICKS[i].stage, .wrote = PICKS[i].wrote, .may_call = 1, .think_least = THINK_LEAST, .among = 20, .sure = 1 };
+        for (int t = 0; t < VOCAB; t++) row[t] = 0;
+        row[PICKS[i].best] = 3; row[PICKS[i].second] = 2; row[PICKS[i].third] = 1;
+        int got = next_token(&j, row), then = j.lasts < j.last.n ? next_token(&j, row) : 0;
+        if (got != PICKS[i].want || then != PICKS[i].then) printf("%s: %d, then %d\ninstead of %d, then %d\n", PICKS[i].where, got, then, PICKS[i].want, PICKS[i].then);
+        free(j.last.t);
+    }
+    free(row);
+}
+
 static int tokens_of(const char *model) {
     static char in[1 << 24];
     size_t n = fread(in, 1, sizeof in - 1, stdin), size;
@@ -94,5 +122,6 @@ int main(int argc, char **v) {
         if (strcmp(got.s, WROTE[i].want)) printf("%zu characters at a time: %s\ngives %s\ninstead of %s\n", step, s, got.s, WROTE[i].want);
         json_free(j.in); json_free(j.all_calls); buf_free(&j.call); buf_free(&j.out); buf_free(&j.text); buf_free(&j.half); buf_free(&got);
     }
+    picks();
     return 0;
 }
