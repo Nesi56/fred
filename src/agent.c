@@ -2,6 +2,7 @@
  * hand results back, until it answers. */
 #include "agent.h"
 #include "experts.h"
+#include "ready.h"
 #include "files.h"
 #include "github.h"
 #include "seen.h"
@@ -106,16 +107,25 @@ static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is
 /* Putting a picture in the chat: one he found on the web, or a file, such as a screenshot
  * of a program he just ran. He sees it too, so he can say whether it is the right one. */
 #define VISUAL_BYTES (256u << 10) /* the biggest page show_visual will keep */
+/* Those of visuals/, in the order of ready.h. A test compares the two. */
+#define READY_NAMES \
+    "hohmann-transfer, kepler-orbit, rocket-equation, black-hole-light, black-hole-look, black-hole-fall, black-hole-merger, " \
+    "projectile, slope, lever, collision, spring, pendulum, double-pendulum, resonance, standing-waves, ripples, doppler, lens, refraction, double-slit, electric-field, charge-in-magnet, gas, heat-engine, relativity, decay, tunneling, orbitals, " \
+    "voltage-divider, led-resistor, capacitor-charging, filter, rlc-resonance, ac-power, three-phase, transformer, rectifier, transistor, op-amp, buck-converter, induction, dc-motor, fourier-series, sampling, logic-gates, binary-adder, pid-control, " \
+    "unit-circle, trig-identities, sine-cosine-squares, angle-sum, double-angle, sum-of-waves, triangle, " \
+    "board-layout (any circuit on a circuit board), board-layers, trace-width, trace-impedance, return-path, decoupling, reflections."
 /* The parts are in ui/visual.html. They place, size and redraw themselves, so what he writes is the idea and little else. */
-#define VISUAL_TOOL FN("show_visual", "Put a small working thing in the chat that the user can take hold of and change. Use it whenever showing beats telling, above all for how something works, a shape, a force, a circuit, a rate, a trade-off. Only a call to this runs: a page or code in your answer does not.\\n" \
-    "Its parts are ready, so a short script is enough:\\n" \
+#define VISUAL_TOOL FN("show_visual", "Put a small working thing in the chat that the user can take hold of and change. Use it whenever showing beats telling, above all for how something works, a shape, a force, a circuit, a rate, a trade-off. The user sees nothing until you have called this, so call it first and write about it after. A page or code in your answer does not run.\\n" \
+    "Some come with Fred, with formulas that were checked. If one of them shows what is asked for, always take it: call this with its name in ready, and no html. They are:\\n" READY_NAMES "\\n" \
+    "For anything else write one. Its parts are there already, so a short script is enough:\\n" \
     "const m = fred.slider('Mass', 1, 50, 10, 'kg'); a slider from 1 to 50 that starts at 10. m.value is its number.\\n" \
     "fred.number('Weight', 'N', () => m.value * 9.81); a result, rounded.\\n" \
     "fred.graph({ x: 'Time, s', from: 0, to: 5, y: 'Height, m', curve: x => ... }); a graph, which finds its own scale upward. to can be a function, when how far it goes depends on a slider.\\n" \
     "fred.drawing(260, (ctx, width, height) => { ... }); a drawing on a canvas 260 pixels high. y grows downward: what falls, sags or hangs lower gets a larger y. For something that moves by itself take a fourth, (ctx, width, height, seconds): the time since it began.\\n" \
     "const k = fred.fit(bend, 80); in a drawing, the scale for a size that a slider changes, such as how far a beam bends: the pixels for each unit, so that bend * k is 80 at most. It is picked once and kept as long as everything fits, so a change still shows. This is the only place to make something look bigger: the formulas keep real values, such as the stiffness of a steel beam, so that the numbers are right as well. What never changes, such as the length of a beam, takes the whole width.\\n" \
+    "const k = fred.choice('Metal', { steel: 7.85, gold: 19.3 }); one of several. k.value is what the chosen word stands for.\\n" \
     "fred.button('Shuffle', () => { ... }); a button.\\n" \
-    "They label and place themselves, look like the rest of Fred, light or dark, and are worked out and drawn again after every change. So write no elements, styles, layout or events of your own. To draw, the colors are 'var(--ink)', 'var(--mute)', 'var(--green)', 'var(--blue)', 'var(--red)', 'var(--orange)' and 'var(--violet)'. Keep it small: one drawing or graph, and the controls that were asked for. Write each formula once, as a function, and use that everywhere. No address is fetched. Call this first, and say after it, in a sentence or two, what to try.", S("title", "one line saying what it shows") "," S("html", "the page: a <script> that uses these parts") "," S("old_text", "to change a line or two of the last one, in place of html: those lines alone, exactly as you wrote them, never the whole page") "," S("new_text", "what goes in their place, everywhere they stand"), "\"title\"")
+    "They label and place themselves, look like the rest of Fred, light or dark, and are worked out and drawn again after every change. So write no elements, styles, layout or events of your own. To draw, the colors are 'var(--ink)', 'var(--mute)', 'var(--green)', 'var(--blue)', 'var(--red)', 'var(--orange)' and 'var(--violet)'. Keep it small: one drawing or graph, and the controls that were asked for. Write each formula once, as a function, and use that everywhere. No address is fetched. Call this first, and say after it, in a sentence or two, what to try.", S("title", "one line saying what it shows") "," S("ready", "the name of a finished one, in place of html") "," S("start", "optional, for a finished one: what its controls begin with, such as Mass=3; Length=2") "," S("html", "the page: a <script> that uses these parts") "," S("old_text", "to change a line or two of the last one, in place of html: those lines alone, exactly as you wrote them, never the whole page") "," S("new_text", "what goes in their place, everywhere they stand"), "\"title\"")
 #define SHOW_TOOL FN("show_picture", "Put a picture in the chat, where the user sees it and you can look at it yourself. Use it whenever the user asks to be shown something rather than told about it: a picture from the web, or a file, such as a screenshot of a program you ran. Never answer with the address of a picture when you could show it.", S("path", "a file, or a web address ending in .png, .jpg and so on") "," S("about", "optional: one line saying what it shows"), "\"path\"")
 
 /* The user's other chats, read-only, for when one of them is meant. */
@@ -125,7 +135,7 @@ static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is
 
 /* Other names the model gives an argument. It knows many programs' tools, and after a few steps it mixes them up. */
 static const char *const ALSO[][2] = {
-    { "path", " file file_path filepath filename file_name url image picture " }, { "html", " page code " }, { "content", " contents text file_text " },
+    { "path", " file file_path filepath filename file_name url image picture " }, { "html", " page code " }, { "ready", " name ready_made finished " }, { "content", " contents text file_text " },
     { "old_text", " old old_string old_str find search " }, { "new_text", " new new_string new_str replace replacement " },
     { "query", " query_str query_string pattern text words keywords " }, { "command", " cmd " }, { "folder", " path dir directory " },
     { "start", " start_line line offset " }, { "lines", " limit count num_lines " }, { "url", " address link " }, { "message", " commit_message " }, { "branch", " branch_name " },
@@ -519,7 +529,7 @@ static Json *ask(Turn *t, const Json *messages, int tools, int stuck, int circle
             buf_str(&call[i].args, json_str(f, "arguments", ""));
             if (begun) continue;
             const char *so_far = call[0].args.s ? call[0].args.s : "";
-            if (muse && ncall == 1 && !think.n && !strcmp(call[0].name.s ? call[0].name.s : "", "show_visual") && !strstr(so_far, "\"old_text\"")) {
+            if (muse && ncall == 1 && !think.n && !strcmp(call[0].name.s ? call[0].name.s : "", "show_visual") && !strstr(so_far, "\"old_text\"") && !strstr(so_far, "\"ready\"")) {
                 if (!strstr(so_far, "\"html\"") && call[0].args.n < 400) continue; /* a whole page, or a change to one? */
                 again = 1;
                 break;
@@ -903,11 +913,19 @@ static char *changed_visual(const Turn *t, const char *old, const char *with, Bu
     if (strstr(was, old)) for (; (hit = strstr(from, old)); from = hit + n) { buf_add(&now, from, (size_t)(hit - from)); buf_str(&now, with); }
     else { /* it may only be set in by more or less */
         long at = seen_find(was, old, with, &n, &better, &near);
-        if (at < 0) buf_fmt(out, "Error: old_text is not in that page. %s%s%s", near.n ? "The lines that come closest are:\n" : "", near.n ? near.s : "", "Copy it exactly, or give the whole page in html.");
+        if (at < 0 && strstr(was, READY_MARK)) buf_str(out, "Error: old_text is not in that page. It came with Fred, and you have not seen its script. To set its controls, call show_visual with its name in ready and the values in start. Only to change how it works, read it first.");
+        else if (at < 0) buf_fmt(out, "Error: old_text is not in that page. %s%s%s", near.n ? "The lines that come closest are:\n" : "", near.n ? near.s : "", "Copy it exactly, or give the whole page in html.");
         else { buf_add(&now, was, (size_t)at); buf_str(&now, better); from = was + at + n; }
     }
     if (now.n || from != was) buf_str(&now, from);
     free(was); free(better); buf_free(&near);
+    char *mark = now.s ? strstr(now.s, READY_MARK) : NULL;
+    if (mark) { /* one that came with Fred is now his own */
+        char *page = buf_take(&now);
+        mark = strstr(page, READY_MARK);
+        buf_add(&now, page, (size_t)(mark - page)); buf_str(&now, READY_CHANGED); buf_str(&now, mark + strlen(READY_MARK));
+        free(page);
+    }
     return now.s ? buf_take(&now) : NULL;
 }
 static void take_back(Turn *t, Json *result) { /* what he corrects takes the place of what the user was shown before */
@@ -920,8 +938,72 @@ static void take_back(Turn *t, Json *result) { /* what he corrects takes the pla
     free(full);
     json_set_str(result, "instead", t->made);
 }
+char *ready_put(const Ready *v, const char *start, const char *kept) { /* its file, in the folder of the chat, or NULL */
+    Buf page = { 0 }, rel = { 0 };
+    buf_str(&page, VISUAL_RULE);
+    ready_page(v, start, &page);
+    buf_fmt(&rel, "visuals/%s.html", v->name);
+    char *name = file_unused(kept, rel.s), *full = project_path(kept, name, 1);
+    if (!full || !file_write(full, page.s, page.n)) { free(name); name = NULL; }
+    free(full); buf_free(&page); buf_free(&rel);
+    return name;
+}
+#define NO_FILE " %s is no file: it is a visual that comes with Fred. To show it, call show_visual with that name in ready."
+static void ready_visual(Turn *t, const Json *a, Buf *out, Json *result) { /* one of those that come with Fred */
+    Buf near = { 0 }, start = { 0 };
+    const Ready *v = ready_find(json_str(a, "ready", ""), &near);
+    if (!v) {
+        buf_fmt(out, "Error: none of the finished ones is called that. %s%s%s", near.n ? "The closest are " : "", near.n ? near.s : "", near.n ? ". Take one of them if it fits, or write one yourself, in html." : "Write one yourself, in html.");
+        buf_free(&near);
+        return;
+    }
+    const Json *s = json_get(a, "start");
+    if (s && s->type == J_STR) buf_str(&start, s->str);
+    for (const Json *x = s && s->type == J_OBJ ? s->child : NULL; x; x = x->next) if (x->type == J_STR) buf_fmt(&start, "%s=%s; ", x->key, x->str); else if (x->type == J_NUM) buf_fmt(&start, "%s=%.12g; ", x->key, x->num);
+    int values = start.n > 0, plain = t->again == 3, aims = *v->goal && start.n && strcasestr(start.s, v->goal);
+    char *name = ready_put(v, start.s, t->kept), *says = NULL, *wrong = name && t->try ? t->try(t->user, name, &says) : NULL;
+    const char *flaw = says ? strstr(says, "\nNot right yet: ") : NULL;
+    buf_free(&start); buf_free(&near);
+    if (!name) { buf_str(out, "Error: it could not be saved. Is the disk full?"); return; }
+    if (flaw && t->unfit < 2) { /* a circuit that cannot work is not shown: he gets two more tries */
+        char *full = project_path(t->kept, name, 0);
+        t->unfit++;
+        if (full) remove(full);
+        buf_fmt(out, "Error: this cannot work, so the user has not seen it. %s\nCall show_visual once more with ready, and with all of start put right, before you write anything.", flaw + 1);
+        free(full); free(name); free(says); free(wrong);
+        return;
+    }
+    Json *l = json_arr(), *titles = json_arr();
+    json_push(l, json_new_str(name)); json_push(titles, json_new_str(v->title));
+    json_set(result, "visuals", l); json_set(result, "titles", titles);
+    size_t n = strlen(v->name);
+    if (t->made && (t->again == 1 || (t->again == 2 && aims)) && !strncmp(t->made, "visuals/", 8) && !strncmp(t->made + 8, v->name, n) && (t->made[8 + n] == '.' || (t->made[8 + n] == '-' && isdigit((unsigned char)t->made[9 + n])))) take_back(t, result); /* the same one, now with the values that were asked for */
+    t->again = plain || !values || v->hint[0] || (says && (strstr(says, "It has no control called") || strstr(says, "It cannot reach"))) ? 1 : *v->goal && !aims ? 2 : 0;
+    buf_fmt(out, "It is in the chat now, as %s, for the user to take hold of: %s. %s", name, v->title, v->about);
+    if (says) buf_fmt(out, "\n%s", says);
+    if (wrong) buf_fmt(out, "\nThe browser says that something in it does not work: %s", wrong);
+    if (plain) { /* and nothing that could be set */ }
+    else if (!values) buf_fmt(out, "\nIf the user named values of their own, call show_visual once more with ready and start, such as %s: that takes the place of this one.", v->hint[0] ? "Parts=...; Nets=..." : "Mass=3; Length=2, with the names of its controls");
+    else if (t->again == 2) buf_fmt(out, "\nIf the user wanted a certain result (%s) and this is not it, call show_visual once more with %s=... in start, and the page finds what gives it: that takes the place of this one.", v->goal, v->goal);
+    buf_str(out, "\nThen say in a few sentences what it shows and what to try, with the numbers that are given here. You cannot see it yourself, so do not say how it looks.");
+    if (flaw) buf_str(out, "\nSay plainly what is not right yet.");
+    else if (v->hint[0]) buf_fmt(out, "\n%s", v->hint);
+    free(wrong); free(says); free(t->made); free(t->page);
+    t->page = NULL; /* if he is to change it, he goes on from the file */
+    t->made = name;
+}
 static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fred's look goes in when it is served */
     const char *title = json_str(a, "title", ""), *html = json_str(a, "html", ""), *old = json_str(a, "old_text", "");
+    if (*json_str(a, "ready", "") && !*old && (!*html || ready_named(json_str(a, "ready", "")))) { ready_visual(t, a, out, result); return; }
+    if (!*json_str(a, "ready", "") && !*old && !*html) { /* he says how it is to begin, and forgets which one it is */
+        const Ready *v = json_get(a, "start") ? t->fits ? t->fits : ready_find(title, NULL) : NULL;
+        if (!v) { buf_fmt(out, "Error: html is missing. Say which of the finished ones in ready%s%s, or give a whole page of your own in html.", t->fits ? ", such as " : "", t->fits ? t->fits->name : ""); return; }
+        Json *b = json_copy(a);
+        json_set_str(b, "ready", v->name);
+        ready_visual(t, b, out, result);
+        json_free(b);
+        return;
+    }
     int part = !*html && *old;
     if (part) {
         char *now = changed_visual(t, old, json_str(a, "new_text", ""), out);
@@ -1029,6 +1111,7 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
         int hits = project_search(t->root, NULL, query, 6, 900, out, NULL);
         if (both) hits += project_search(t->kept, "visuals/", query, 2, 900, out, NULL);
         if (!hits) buf_str(out, "Nothing matched.");
+        if (!hits && ready_named(query)) buf_fmt(out, NO_FILE, query);
         goto end;
     }
     if (!strcmp(name, "list_chats") || !strcmp(name, "read_chat")) {
@@ -1083,8 +1166,13 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
         if (!edit) {
             char *text = file_text(full, &why);
             int start = (int)json_num(a, "start", 1), last = (int)json_num(a, "end", json_num(a, "end_line", 0)), lines = last >= start ? last - start + 1 : (int)json_num(a, "lines", 0);
-            if (!text) buf_fmt(out, "Error: cannot read %s: %s.", path, why);
-            else less = seen_show(t->messages, result, file, text, start, lines, again, TOOL_CHARS, out);
+            if (!text) {
+                const char *base = strrchr(path, '/') ? strrchr(path, '/') + 1 : path;
+                char *bare = xstrndup(base, strcspn(base, "."));
+                buf_fmt(out, "Error: cannot read %s: %s.", path, why);
+                if (ready_named(bare)) buf_fmt(out, NO_FILE, bare);
+                free(bare);
+            } else less = seen_show(t->messages, result, file, text, start, lines, again, TOOL_CHARS, out);
             free(text);
             goto end;
         }
@@ -1658,6 +1746,41 @@ static int meant_visual(Json *m, int alone) {
     return 1;
 }
 
+static void start_names(Buf *out, const Ready *v) { /* so that he sets it right the first time */
+    if (!v->controls[0]) return;
+    buf_fmt(out, " If the user named values, put them in start, such as %.*s=...", (int)strcspn(v->controls, "(") - 1, v->controls);
+    if (*v->goal) buf_fmt(out, "; %s=.... Do not work out a part yourself: a result that is wanted, such as %s, goes in as it is, and the page finds what gives it.", v->goal, v->goal);
+    buf_fmt(out, "%s The names of its controls are: %s.", *v->goal ? "" : ".", v->controls);
+}
+static const Ready *last_ready(const Json *messages, const char **start) { /* the last thing shown, if it came with Fred, and what it was begun with */
+    const Json *last = NULL;
+    for (const Json *m = messages->child; m; m = m->next) for (const Json *c = json_get(m, "tool_calls") ? json_get(m, "tool_calls")->child : NULL; c; c = c->next)
+        if (!strcmp(json_str(json_get(c, "function"), "name", ""), "show_visual")) last = c;
+    static _Thread_local char with[400];
+    Json *a = last ? json_parse(json_str(json_get(last, "function"), "arguments", "")) : NULL;
+    const Ready *v = a ? ready_named(json_str(a, "ready", "")) : NULL;
+    snprintf(with, sizeof with, "%s", json_str(a, "start", ""));
+    *start = with;
+    json_free(a);
+    return v;
+}
+
+Json *ready_call(const Ready *v, const char *start) {
+    Json *m = json_obj(), *calls = json_arr(), *call = json_obj(), *f = json_obj(), *a = json_obj();
+    Buf args = { 0 };
+    char id[40];
+    snprintf(id, sizeof id, "call_0_%ld", (long)time(NULL));
+    json_set_str(a, "title", v->title); json_set_str(a, "ready", v->name);
+    if (start && *start) json_set_str(a, "start", start);
+    json_write(&args, a);
+    json_set_str(f, "name", "show_visual"); json_set_str(f, "arguments", args.s);
+    json_set_str(call, "id", id); json_set_str(call, "type", "function"); json_set(call, "function", f);
+    json_push(calls, call);
+    json_set_str(m, "role", "assistant"); json_set_str(m, "content", ""); json_set(m, "tool_calls", calls);
+    json_free(a); buf_free(&args);
+    return m;
+}
+
 int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     Loop loop = { 0 };
     char model[8];
@@ -1728,6 +1851,43 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         for (const Json *m = messages->child; m; m = m->next) told |= !strcmp(json_str(m, "role", ""), "user") && strstr(json_str(m, "content", ""), day);
         if (!told) { buf_fmt(&full, "\n\n%s", day); if (!json_get(u, "display")) json_set_str(u, "display", text); }
     }
+    const Ready *one = NULL; /* of the finished visuals: the one that the message asks for, and for nothing else */
+    Buf begin = { 0 }; /* and what it says of its controls */
+    t->fits = NULL;
+    t->unfit = 0;
+    if (!t->expert && !images->child && !(t->files && t->files->type == J_ARR && t->files->child)) {
+        Buf near = { 0 };
+        const Ready *v_last;
+        const char *begun = "";
+        size_t said = full.n;
+        int show = ready_asked(text, &one, &near, &begin);
+        if (t->code && one) { buf_str(&near, one->name); one = NULL; } /* there it can be the name of something in the project */
+        if (near.n) {
+            char *first = xstrndup(near.s, strcspn(near.s, ","));
+            const Ready *v = ready_named(first); /* so that he can have its values right the first time */
+            int more = strcmp(first, near.s) != 0;
+            t->fits = v;
+            if (more) buf_fmt(&full, "\n\n(Finished visuals that may fit: %s. If one does, call show_visual with its name in ready", near.s);
+            else buf_fmt(&full, "\n\n(A finished visual may fit: %s. If so, call show_visual with \"ready\": \"%s\"", near.s, first);
+            if (begin.n) buf_fmt(&full, "%s%s and \"start\": \"%s\"", more ? ", for " : "", more ? first : "", begin.s); /* all of it, as he has to write it: he leaves out what he is only told of */
+            buf_str(&full, " before you write anything. The user sees nothing of it until then.");
+            if (v->hint[0] && begin.n) buf_str(&full, " All of that circuit is there and right. Describe one of your own only if the user wants another.");
+            else if (v->hint[0]) buf_fmt(&full, " %s%s%s%s", more ? "Of " : "", more ? first : "", more ? ": " : "", v->hint);
+            else if (!more) start_names(&full, v);
+            buf_str(&full, ")");
+            free(first);
+        } else if (!one && (v_last = last_ready(messages, &begun)) && ready_touched(v_last, text)) { /* "and now with 2 kg" */
+            t->fits = v_last;
+            buf_fmt(&full, "\n\n(The visual above is %s%s%s. If the user wants to see it with other values, call show_visual with ready and with all of its values in start. Change no file for that.", v_last->name, *begun ? ", begun with " : "", begun);
+            start_names(&full, v_last);
+            buf_str(&full, ")");
+        } else if (show && !one && !t->code) buf_str(&full, "\n\n(If a visual helps here, call show_visual before you write anything. The user sees nothing of it until then.)");
+        near.n = 0;
+        ready_pins(text, &near);
+        if (near.n) buf_fmt(&full, "\n\n(From a table, and certain. Pins by number: %s.)", near.s);
+        if (full.n > said && !json_get(u, "display")) json_set_str(u, "display", text);
+        buf_free(&near);
+    }
     if (sources->child) {
         json_set(u, "sources", json_copy(sources));
         Json *o = json_obj();
@@ -1744,8 +1904,10 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         if (!t->step(t->user, used(view(messages), NULL))) { loop_clear(&loop); return 0; }
         if (!step) shorten(t, messages, n);
         int room = 0; /* times the engine said it was too long after all */
-        Json *m = NULL;
-        for (t->rejected = 0;;) {
+        Json *m = !step && one ? ready_call(one, begin.s) : NULL; /* there is nothing to think about, and the user has it at once */
+        if (m) t->again = 3;
+        buf_free(&begin);
+        for (t->rejected = 0; !m;) {
             int full = t->rejected == 2, passes = 0;
             while (full || used(view(messages), NULL) > limit(t)) {
                 if (++passes > 200 || !compact(t, messages)) { loop_clear(&loop); return 0; }

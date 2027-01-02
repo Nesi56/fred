@@ -339,7 +339,10 @@ static void handle_visual(Req *r) {
     size_t at = page_head(t);
     if (strncasecmp(t + strspn(t, " \t\r\n"), "<!doctype", 9)) buf_str(&page, "<!DOCTYPE html>\n"); /* without it a browser lays pages out as in the nineties */
     buf_add(&page, t, at);
-    if (fixed_colors(t)) buf_str(&page, "\n<meta name=\"fred\" content=\"fixed\">\n");
+    const char *mark = strstr(t, READY_MARK) ? READY_MARK : strstr(t, READY_CHANGED) ? READY_CHANGED : fixed_colors(t) ? "<meta name=\"fred\" content=\"fixed\">" : NULL;
+    const char *start = strstr(t, "<meta name=\"start\" content=\""), *stop = start ? strchr(start, '>') : NULL;
+    if (mark) buf_fmt(&page, "\n%s\n", mark);
+    if (stop) buf_add(&page, start, (size_t)(stop + 1 - start)); /* before the parts, which read it */
     buf_add(&page, ui_visual_start, (size_t)(ui_visual_end - ui_visual_start)); buf_add(&page, t + at, n - at);
     reply_head(r->fd, there ? 200 : 404, "text/html; charset=utf-8", page.s, page.n, SAFE_VISUAL, NULL);
     buf_free(&page); free(t);
@@ -1003,6 +1006,53 @@ static void handle_new_chat(Req *r) {
     free(title); free(root); json_free(in); json_free(c); json_free(o);
 }
 
+/* The ready-made visuals: the list of them, or one of them put into a chat, as if the user had asked and Fred had shown it. */
+static void handle_ready(Req *r) {
+    if (!strcmp(r->method, "GET")) {
+        int n;
+        const Ready *v = ready_all(&n);
+        Json *all = json_arr();
+        for (int i = 0; i < n; i++) {
+            Json *o = json_obj();
+            json_set_str(o, "name", v[i].name); json_set_str(o, "title", v[i].title); json_set_str(o, "group", v[i].group); json_set_str(o, "about", v[i].about); json_set_str(o, "also", v[i].also);
+            json_push(all, o);
+        }
+        reply_json(r->fd, 200, all);
+        json_free(all);
+        return;
+    }
+    Json *in = json_parse(r->body);
+    const char *id = json_str(in, "chat", "");
+    const Ready *v = ready_named(json_str(in, "name", ""));
+    Run *run = id_ok(id) ? run_new(id) : NULL; /* so that nothing else writes to this chat meanwhile */
+    Json *c = run ? chat_load(id) : NULL;
+    char *own = chat_folder(id), *name = NULL;
+    if (!v) fail(r->fd, 404, "There is no such visual.");
+    else if (id_ok(id) && !run) fail(r->fd, 409, "Fred is still busy in this chat.");
+    else if (!c) fail(r->fd, 404, "That chat no longer exists.");
+    else if (!make_dirs(own) || !(name = ready_put(v, NULL, own))) fail(r->fd, 500, "It could not be saved. Is the disk full?");
+    else {
+        Json *m = json_get(c, "messages"), *ask = json_obj(), *call = ready_call(v, NULL), *shown = json_obj(), *paths = json_arr(), *titles = json_arr(), *say = json_obj(), *o = json_obj();
+        if (!m || m->type != J_ARR) { m = json_arr(); json_set(c, "messages", m); }
+        Buf b = { 0 };
+        buf_fmt(&b, "Show me: %s", v->title);
+        json_set_str(ask, "role", "user"); json_set_str(ask, "content", b.s);
+        json_set_str(o, "asked", b.s);
+        b.n = 0;
+        buf_fmt(&b, "It is in the chat now, as %s, for the user to take hold of: %s.", name, v->title);
+        json_set_str(shown, "role", "tool"); json_set_str(shown, "tool_call_id", json_str(json_get(call, "tool_calls")->child, "id", "")); json_set_str(shown, "content", b.s);
+        json_push(paths, json_new_str(name)); json_push(titles, json_new_str(v->title));
+        json_set(shown, "visuals", paths); json_set(shown, "titles", titles);
+        json_set_str(say, "role", "assistant"); json_set_str(say, "content", v->about);
+        json_push(m, ask); json_push(m, call); json_push(m, shown); json_push(m, say);
+        json_set_str(o, "path", name); json_set_str(o, "title", v->title); json_set_str(o, "text", v->about);
+        if (chat_save(c, time(NULL))) reply_json(r->fd, 200, o); else fail(r->fd, 500, "This chat could not be saved. Is the disk full?");
+        json_free(o); buf_free(&b);
+    }
+    if (run) { run_done(run); run_leave(run); }
+    free(own); free(name); json_free(c); json_free(in);
+}
+
 /* The list needs three facts from each chat. They are remembered, because
  * there may be hundreds of chats and some are large. */
 typedef struct { char id[17]; struct timespec changed; off_t size; Json *facts; } Known;
@@ -1408,6 +1458,7 @@ static void route(Req *r) {
     } else if (get && !strcmp(p, "/api/files")) get_files(r);
     else if (!strcmp(p, "/api/file")) handle_file(r);
     else if (get && !strcmp(p, "/api/visual")) handle_visual(r);
+    else if (!strcmp(p, "/api/ready")) handle_ready(r);
     else if (get && !strcmp(p, "/api/chats")) get_chats(r->fd);
     else if (post && !strcmp(p, "/api/chats")) handle_new_chat(r);
     else if (post && !strcmp(p, "/api/again")) handle_again(r);

@@ -1,5 +1,6 @@
 /* Project files: safe paths, text extraction and ranked search (BM25). */
 #include "files.h"
+#include "ready.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -297,8 +298,7 @@ void files_free(FileInfo *f, int n) { for (int i = 0; i < n; i++) free(f[i].path
 
 /* ---- search ---- */
 #define TERMS 24
-#define TLEN 32
-static size_t next_term(const char **s, char *t) { /* lowercase word, camelCase split, light stemming */
+size_t next_term(const char **s, char *t) { /* lowercase word, camelCase split, light stemming */
     const char *p = *s;
     while (*p && !isalnum((unsigned char)*p) && !((unsigned char)*p & 0x80)) p++;
     size_t n = 0;
@@ -317,7 +317,7 @@ static size_t next_term(const char **s, char *t) { /* lowercase word, camelCase 
     if (n > 3 && t[n - 1] == 'e') t[--n] = 0;
     return n;
 }
-static int stop_word(const char *t) {
+int stop_word(const char *t) {
     static const char S[] = " a an and are as at be been but by can could did do does for from had has hav how i if in into is it its just me my of on or our pleas should so tell than that th the their them then ther these they this to us was we wer what when wher which who why will with would you your about fil document say explain show summariz http https www com ";
     char k[TLEN + 2];
     snprintf(k, sizeof k, " %s ", t);
@@ -399,8 +399,9 @@ int project_search(const char *root, const char *skip, const char *query, int hi
         char *text = file_text(path.s, NULL);
         buf_free(&path);
         if (!text) continue;
-        scanned += strlen(text);
-        index_text(&x, i, text, each, f[i].path, q, nq);
+        size_t n = strlen(text);
+        scanned += n;
+        if (!memmem(text, n < 600 ? n : 600, READY_MARK, sizeof READY_MARK - 1)) index_text(&x, i, text, each, f[i].path, q, nq); /* a visual that came with Fred is nobody's work here */
         free(text);
     }
     rank(&x, nq);

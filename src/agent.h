@@ -1,5 +1,6 @@
 #ifndef FRED_AGENT_H
 #define FRED_AGENT_H
+#include "ready.h"
 #include "util.h"
 
 typedef struct {
@@ -33,6 +34,9 @@ typedef struct Turn {
     int skip;              /* this reply only: answer without reasoning */
     char *made;            /* the last visual the user was shown in this turn; the caller frees it */
     int told;              /* he was asked whether what it says can be right */
+    int again;             /* it came with Fred. 1: if he shows the same one once more, that takes its place. 2: only if he then names the result that is wanted. 3: the message asks for just this, as it is */
+    int unfit;             /* how often in this turn one that came with Fred was sent back before the user saw it: what he described cannot work */
+    const Ready *fits;     /* the finished visual that the message seems to be about, or NULL */
     int mull;              /* a visual comes out right more often if he reasons first. He did not: 1 ask again, 2 this reply, 3 done. 4: in this reply he checks what it says */
     int vision;            /* the engine can see pictures; set by turn_run */
     int own_engine;        /* it is Fred's own, which takes the reasoning effort as a setting; set by turn_run */
@@ -60,6 +64,11 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures);
 /* Has an expert's results checked in the way its contract says: 1 good, 0 not,
  * -1 if the user is to decide. why gets the reason, notes what the check found. */
 int turn_check(Turn *t, const Json *expert, Buf *why, Buf *notes);
+
+/* Puts one of the ready-made visuals (ready.h) into a chat's folder. Returns its path there, or NULL. */
+char *ready_put(const Ready *v, const char *start, const char *kept);
+/* The message with the call that shows it, as Fred would write it. start can be NULL. */
+Json *ready_call(const Ready *v, const char *start);
 
 /* What the engine answers to a plain request such as /tarkh/telemetry, or NULL. */
 char *engine_get(const EngineConfig *e, const char *path);

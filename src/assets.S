@@ -26,4 +26,5 @@ asset set_software "experts/software.txt"
 asset set_writing "experts/writing.txt"
 asset set_security "experts/security.txt"
 asset set_guide "experts/guide.md"
+asset visuals "visuals.pack"
 #endif

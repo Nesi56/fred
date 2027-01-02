@@ -13,7 +13,11 @@ HEAD    = $(wildcard src/*.h) src/assets.S voice/lexicon.txt
 
 all: fred fred-say fred-engine
 
-fred: src/main.c src/agent.c src/experts.c src/files.c src/github.c src/seen.c src/syntax.c src/util.c src/web.c $(VOICE) $(HEAD) $(wildcard ui/* experts/*)
+# Everything in visuals/ in one piece, each behind a byte 1 and its name (src/ready.c takes it apart).
+visuals.pack: $(sort $(wildcard visuals/*.html))
+	for f in $^; do printf '\001%s\n' "$${f##*/}"; cat "$$f"; done > $@
+
+fred: src/main.c src/agent.c src/experts.c src/files.c src/github.c src/ready.c src/seen.c src/syntax.c src/util.c src/web.c $(VOICE) $(HEAD) $(wildcard ui/* experts/*) visuals.pack
 	$(CC) $(FLAGS) $(CFLAGS) -DLEXICON -DUI $(filter %.c,$^) src/assets.S -lm -o $@
 
 fred-say: src/fred-say.c $(VOICE) $(HEAD)
@@ -39,6 +43,6 @@ install: all
 	install -m 755 fred fred-say $(PREFIX)/bin
 
 clean:
-	rm -f fred fred-say fred-engine
+	rm -f fred fred-say fred-engine visuals.pack
 
 .PHONY: all test install clean

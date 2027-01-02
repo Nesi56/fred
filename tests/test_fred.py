@@ -934,7 +934,7 @@ class TestVision(Server):
         # nothing to mark it off, so all of it was shown as text. The words before and after are his answer.
         spring = (Path(__file__).parent / "spring.txt").read_text()
         Engine.seen = []; Engine.script = [spring, "It swings."]
-        ev = self.send("show me a spring")
+        ev = self.send("show me one of your own")
         got = [d for t, d in ev if t == "result"]
         self.assertEqual([d["name"] for d in got], ["show_visual"])
         page = (self.own(ev) / got[0]["visuals"][0]).read_text()

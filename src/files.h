@@ -46,6 +46,11 @@ int project_search(const char *root, const char *skip, const char *query, int hi
  * of it that fits best begins and how long it is into at and len. names may be NULL. Returns how many. */
 int texts_best(const char *const *names, const char *const *texts, int n, const char *query, size_t each, int *order, size_t *at, size_t *len);
 
+/* The next word of a text, in small letters and without its ending, as it is searched for, into t. Moves *s behind it. 0 if there is none. */
+#define TLEN 32
+size_t next_term(const char **s, char *t);
+int stop_word(const char *term); /* such as the, how or please: it does not say what a text is about */
+
 /* The pieces of one text that best match the query, in their order, up to
  * about max bytes. 0 if nothing in it matches. */
 int text_passages(const char *text, const char *query, size_t each, size_t max, Buf *out);
