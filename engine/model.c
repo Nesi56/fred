@@ -848,7 +848,7 @@ static void experts(const Layer *l, int layer, int n) {
     for (int round = 0; round < 2; round++) for (int e = 0; e < EXPERTS; e++) if (uses[e] && store_get(layer, e, &up, &down) == round) {
         Job *j = &jobs[n_jobs++];
         j->e = e; j->n = uses[e]; j->first = start[e] = at; at += uses[e]; uses[e] = 0;
-        j->g = up; /* so that it can be fetched early if it is here */
+        j->g = round ? up : (Mat){ 0 }; /* so that it can be fetched early if it is here */
         atomic_store(&j->ticket, (uint32_t)ABSENT << 16);
     }
     Job *j = &jobs[n_jobs++];
