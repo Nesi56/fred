@@ -1897,21 +1897,22 @@ static int save_block(Turn *t, Json *m, const char *asked) {
     free(full); free(name); buf_free(&words);
     return ok;
 }
-/* Or there is nothing at all: "I'll put it in a file", "I've saved it as letter.txt", "move the slider to tilt it". Then
- * Fred makes the call that he left out, without what only he can give. Its result tells him so, and he goes on from there. */
+/* Or there is nothing at all: "I'll put it in a file", "I've saved it as letter.txt", "move the slider to tilt it", or he asks
+ * whether he may: "Would you like me to save this as a text file?" Then Fred makes the call that he left out, without what only
+ * he can give. Its result tells him so, and he goes on from there. */
 static int left_out(const Turn *t, Json *m, const char *asked) {
     static const char THERE[] = " demo slid slider dragg visual visualization visualisation animation simulation interactiv diagram button click press ";
     const char *s = json_str(m, "content", "");
     char *name = name_in(asked, strlen(asked), ""), w[TLEN];
     int seen = 0, kept = 0, wants = name || wants_file(asked, "");
-    for (const char *p = s, *e; *p && !kept; p = e) { /* in one sentence: I, or a word for saving to begin with; then such a word, and the file */
+    for (const char *p = s, *e; *p && !kept; p = e) { /* in one sentence: I or me, or a word for saving to begin with; then such a word, and the file */
         e = p + strcspn(p, "\n");
         for (const char *q = p; q < e; q++) if (strchr(".!?", *q) && (q + 1 == e || q[1] == ' ')) { e = q + 1; break; }
         char *said = xstrndup(p, (size_t)(e - p)), *file = name_in(said, strlen(said), "");
         int i = 0, saves = 0, first = 1, it = file != NULL;
         for (const char *q = said; next_term(&q, w); first = 0) {
             int save = listed(SAVE, w, strlen(w));
-            i |= !strcmp(w, "i") || (first && save); saves |= save; it |= !strcmp(w, "fil");
+            i |= !strcmp(w, "i") || !strcmp(w, "me") || (first && save); saves |= save; it |= !strcmp(w, "fil");
             seen |= listed(THERE, w, strlen(w));
         }
         kept = i && saves && it;

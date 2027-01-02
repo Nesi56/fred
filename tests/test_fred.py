@@ -1140,13 +1140,15 @@ class TestVision(Server):
         self.assertEqual((self.own(ev) / "letter.txt").read_text(), "Dear"); self.assertTrue("".join(d["text"] for t, d in ev if t == "text").endswith("It is in letter.txt."))
         ev, did = go("Write a letter as a file", "I've saved it as a file called `to_landlord.txt`.\n\n---\nDear landlord,", "I can't.")
         self.assertEqual([(n, a) for n, a, r in did], [("write_file", {"path": "to_landlord.txt"})]); self.assertTrue(did[0][2].startswith("Error: content is missing."))
+        ev, did = go("Make a shopping list for pancakes as a text file", "- Flour\n- Eggs\n\nWould you like me to save this as a text file?", [("write_file", {"path": "list.txt", "content": "Flour"})], "It is in list.txt.") # that was the question
+        self.assertEqual([(n, a) for n, a, r in did], [("write_file", {}), ("write_file", {"path": "list.txt", "content": "Flour"})]); self.assertTrue((self.own(ev) / "list.txt").exists())
         ev, did = go("Save this as todo.md: milk", "I'll write it to the file.", "I'll write it to the file.")                                                   # once, and then it is over
         self.assertEqual([(n, a) for n, a, r in did], [("write_file", {"path": "todo.md"})]); self.assertEqual([d for t, d in ev if t == "error"], [])
         page = [("show_visual", {"title": "A sewing machine", "html": "<html><body><script>const a = 1;</script></body></html>"})]
         ev, did = go("Show me how a sewing machine works", "Let me build a little demo. What to try: move the slider.", page, "Move the slider.")
         self.assertEqual([(n, sorted(a)) for n, a, r in did], [("show_visual", []), ("show_visual", ["html", "title"])]); self.assertTrue(did[0][2].startswith("Error: html is missing.") and did[0][2].endswith(said))
         self.assertEqual([d["visuals"] for t, d in ev if t == "result" and d.get("visuals")], [["visuals/a-sewing-machine.html"]])
-        for text, says, kw in (("Give me a summary of the file", "The file tells how to save data. It is written for beginners.", {}), ("Make me a CSV of the planets, as a file", "Which ones do you want in it?", {}), ("How do I save a file?", "I save a file with Ctrl+S.", {}),
+        for text, says, kw in (("Give me a summary of the file", "The file tells how to save data. It is written for beginners.", {}), ("Make me a CSV of the planets, as a file", "Which ones do you want in it?", {}), ("Give me a list of fruit", "- Apple\n\nWould you like me to save this as a text file?", {}), ("How do I save a file?", "I save a file with Ctrl+S.", {}),
                                ("Show me how a sewing machine works", "The needle takes the thread down, and a hook takes it from there.", {}), ("How does it work?", "I made a demo: move the slider.", {}), ("Write a letter as a file", "I'll put it in a file.", {"mode": "code"})):
             with self.subTest(text=text): self.assertEqual(go(text, says, **kw)[1], [])
     def test_a_visual_that_works_is_not_changed_for_ever(self): # a small model went on for fifteen rounds, and never came to its answer
