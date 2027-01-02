@@ -72,7 +72,7 @@ char *file_unused(const char *root, const char *rel) {
 }
 char *file_named(const char *words) {
     Buf b = { 0 };
-    for (const char *p = words; *p && b.n < 48; p++) {
+    for (const char *p = words; *p && b.n < 48 + 3; p++) { /* as far as the end of a letter that begins within the 48 */
         unsigned char c = (unsigned char)*p;
         char low = (char)tolower(c);
         if (isalnum(c) || c & 0x80) buf_add(&b, c & 0x80 ? p : &low, 1);

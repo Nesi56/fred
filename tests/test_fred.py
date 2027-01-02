@@ -994,6 +994,14 @@ class TestVision(Server):
                     Engine.seen, Engine.script = [], script
                     self.send(text, **kw); self.assertEqual(heat()[:len(want)], want)
 
+    def test_a_long_title_is_cut_between_two_letters(self):
+        """With half a dash at the end of its name the page could not be fetched: "The file of this one is gone." """
+        for n in range(40, 50):
+            title = "x" * n + "\u2014\u00e9\U0001d11e and more"
+            Engine.script = [[("show_visual", {"title": title, "html": "<script>fred.slider('a', 0, 1)</script>"})], "Done."]
+            ev = self.send("show me"); name, = [v for t, d in ev if t == "result" for v in d.get("visuals", [])]
+            self.assertTrue((self.own(ev) / name).exists(), name); self.assertLessEqual(len(os.fsencode(name)), len("visuals/.html") + 48)
+
     def test_a_visual_is_tried_before_it_is_shown(self):
         """Nothing here can run a page but the browser, so that says whether it works."""
         bad, good = "<script>fred.number('a', 'N', () => b)</script>", "<script>fred.number('a', 'N', () => 1)</script>"
