@@ -1,0 +1,32 @@
+<!--
+title: Block on a slope
+group: Physics 2
+about: The forces on a block on a slope. Its weight is split into a part along the slope and a part into it; the surface pushes back, and friction holds until the slope gets too steep.
+controls: Angle of the slope (0° to 60°, now 25°); Friction (0 to 1, now 0.3); Mass (1 kg to 100 kg, now 10 kg); On (Earth / Mars / Moon, now Earth)
+fits: moon => On=Moon | mars => On=Mars
+asked: inclined plane, block on a ramp, box on a ramp, block sliding down a ramp, block on an inclined plane, friction on a slope
+also: inclined plane friction normal force free body diagram newton acceleration weight components
+-->
+<script>
+const angle = fred.slider("Angle of the slope", 0, 60, 25, "°", 1), mu = fred.slider("Friction", 0, 1, .3, "", .01), mass = fred.slider("Mass", 1, 100, 10, "kg", 1), G = fred.choice("On", { Earth: 9.81, Mars: 3.71, Moon: 1.62 });
+const a = () => angle.value * Math.PI / 180, weight = () => mass.value * G.value, down = () => weight() * Math.sin(a()), into = () => weight() * Math.cos(a()), most = () => mu.value * into();
+const slides = () => down() > most() + 1e-9, speed = () => slides() ? (down() - most()) / mass.value : 0;
+fred.drawing(340, (g, w, h, seconds) => {
+  const L = Math.min(w - 120, 470), C = Math.cos(a()), S = Math.sin(a()), long = Math.min(L, (h - 90) / Math.max(S, .01)), x0 = w / 2 + long * C / 2, y0 = h - 34, P = (s, n) => [x0 - s * C + n * S, y0 - s * S - n * C]; /* along the slope from its foot, and away from it */
+  g.area("soft", [P(0, 0), P(long, 0), [P(long, 0)[0], y0]]); g.path("ink", P(0, 0), P(long, 0)); g.path("mute", [P(long, 0)[0] - 30, y0], [x0 + 40, y0]);
+  g.beginPath(); g.strokeStyle = "var(--mute)"; g.arc(x0, y0, 52, Math.PI, Math.PI + a()); g.stroke(); g.words(fred.show(angle.value, "°"), x0 - 60 - 8 * C, y0 - 8 - 12 * S, "mute", "right");
+  const acc = speed(), room = long - 130, t = seconds % (acc ? Math.min(7, Math.sqrt(2 * room / (acc * 30))) + .8 : 1), s = long - 75 - (acc ? Math.min(room, .5 * acc * 30 * t * t) : room * .25), B = 27;
+  g.area("orange", [P(s - B, 0), P(s + B, 0), P(s + B, 2 * B), P(s - B, 2 * B)], .9);
+  const c = P(s, B), k = 100 * Math.min(1.35, (mass.value / 10) ** .2) / weight(), to = (f, n) => [c[0] - f * C * k + n * S * k, c[1] - f * S * k - n * C * k];
+  g.dot(...c, 4, "ink");
+  g.setLineDash([3, 4]); g.path("mute", to(-down(), 0), to(-down(), -into())); g.path("mute", to(0, -into()), to(-down(), -into())); g.setLineDash([]);
+  g.arrow(...c, ...to(-down(), 0), "blue", down() * k > 16 ? "along" : ""); g.arrow(...c, ...to(0, -into()), "mute"); g.arrow(...c, ...to(-down(), -into()), "ink", "weight"); g.arrow(...c, ...to(0, into()), "green", "surface");
+  const f = Math.min(most(), down()); if (f * k > 2) g.arrow(...P(s + B, 2), P(s + B, 2)[0] - f * C * k, P(s + B, 2)[1] - f * S * k, "red");
+  if (f * k > 2) g.words("friction", ...P(s + B + 16, 16), "red", "right", true);
+  g.words(slides() ? "It slides." : "Friction holds it.", 0, 15);
+});
+fred.number("Pulls along the slope", "N", down);
+fred.number("Friction", "N", () => Math.min(most(), down()));
+fred.number("Gets faster by", "m/s²", speed);
+fred.number("It begins to slide at", "°", () => Math.atan(mu.value) * 180 / Math.PI);
+</script>

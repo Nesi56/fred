@@ -1,0 +1,33 @@
+<!--
+title: Collision
+group: Physics 4
+about: Two carts run into each other. Mass times speed, added up with its direction, is the same before and after, however they bounce. The energy of motion is only kept when nothing is lost in the crash.
+controls: Mass of the left cart (0.5 kg to 10 kg, now 2 kg); Its speed (-5 m/s to 5 m/s, now 3 m/s); Mass of the right cart (0.5 kg to 10 kg, now 4 kg); Speed of the right cart (-5 m/s to 5 m/s, now -1 m/s); Bounce (0% to 100%, now 100%)
+fits: inelastic => Bounce=0 | elastic => Bounce=100
+asked: collisions, momentum, conservation of momentum, elastic collision, inelastic collision, two balls colliding
+also: momentum conservation elastic inelastic kinetic energy impulse crash bounce newton
+-->
+<script>
+const m1 = fred.slider("Mass of the left cart", .5, 10, 2, "kg", .5), v1 = fred.slider("Its speed", -5, 5, 3, "m/s", .1), m2 = fred.slider("Mass of the right cart", .5, 10, 4, "kg", .5), v2 = fred.slider("Speed of the right cart", -5, 5, -1, "m/s", .1), e = fred.slider("Bounce", 0, 100, 100, "%", 1);
+const meet = () => v1.value > v2.value, middle = () => (m1.value * v1.value + m2.value * v2.value) / (m1.value + m2.value);
+const after = (m, v, other, u) => meet() ? middle() + other * e.value / 100 * (u - v) / (m1.value + m2.value) : v;
+const w1 = () => after(m1.value, v1.value, m2.value, v2.value), w2 = () => after(m2.value, v2.value, m1.value, v1.value);
+const energy = (a, b) => (m1.value * a * a + m2.value * b * b) / 2;
+fred.drawing(300, (g, w, h, seconds) => {
+  const HIT = 2.4, t = seconds % 5.4 - HIT, hit = t > 0 && meet(), k = 30, y = 108, size = m => 26 + 12 * Math.cbrt(m), a = size(m1.value), b = size(m2.value), x0 = w / 2 + (a - b) / 2;
+  const x1 = x0 - a / 2 + (hit ? w1() : v1.value) * t * k - (meet() ? 0 : 30), x2 = x0 + b / 2 + (hit ? w2() : v2.value) * t * k + (meet() ? 0 : 30);
+  g.path("mute", [0, y + 7], [w, y + 7]);
+  const cart = (x, s, c, m, v) => { g.area(c, [[x - s / 2, y - 6], [x + s / 2, y - 6], [x + s / 2, y - 6 - s * .7], [x - s / 2, y - 6 - s * .7]]); g.dot(x - s / 3, y, 6, "ink"); g.dot(x + s / 3, y, 6, "ink"); g.words(fred.show(m, "kg"), x, y - s * .35, "paper", "center"); g.arrow(x, y - 20 - s * .7, x + v * 16, y - 20 - s * .7, c); g.words(fred.show(v, "m/s"), x, y - 30 - s * .7, c, "center"); };
+  cart(x1, a, "blue", m1.value, hit ? w1() : v1.value); cart(x2, b, "green", m2.value, hit ? w2() : v2.value);
+  if (hit && t < .15) g.ring(x0, y - 20, 20 + t * 200, "red");
+  const zero = w * .5, K = Math.min(20, (w / 2 - 90) / Math.max(1, Math.abs(m1.value * v1.value) + Math.abs(m2.value * v2.value), Math.abs(m1.value * w1()) + Math.abs(m2.value * w2())));
+  [["before", v1.value, v2.value], ["after", w1(), w2()]].forEach(([s, p, q], i) => { const yy = 158 + i * 24, A = zero + m1.value * p * K; g.words(s, 4, yy + 5, "mute"); g.arrow(zero, yy - 3, A, yy - 3, "blue"); g.arrow(A, yy + 3, A + m2.value * q * K, yy + 3, "green"); g.dot(A + m2.value * q * K, yy + 3, 4, "ink"); });
+  g.words("Momentum: the dots are at the same place", 4, 140); g.path("mute", [zero, 148], [zero, 192]);
+  const E = energy(v1.value, v2.value), L = (w - 150) / Math.max(E, 1); g.words("Energy of motion", 4, 222);
+  [["before", v1.value, v2.value], ["after", w1(), w2()]].forEach(([s, p, q], i) => { const yy = 232 + i * 24, A = m1.value * p * p / 2 * L, B = m2.value * q * q / 2 * L; g.words(s, 4, yy + 14, "mute"); const bar = (c, x, l, clear = .85) => l > .5 && g.area(c, [[70 + x, yy], [70 + x + l, yy], [70 + x + l, yy + 17], [70 + x, yy + 17]], clear); bar("blue", 0, A); bar("green", A, B); if (i) { bar("red", A + B, E * L - A - B, .35); if (E * L - A - B > 60) g.words("lost", 78 + A + B, yy + 14, "red"); } });
+});
+fred.number("Left cart afterwards", "m/s", w1);
+fred.number("Right cart afterwards", "m/s", w2);
+fred.number("Momentum of both, before and after", "kg·m/s", () => m1.value * v1.value + m2.value * v2.value);
+fred.number("Energy lost", "J", () => +(energy(v1.value, v2.value) - energy(w1(), w2())).toFixed(6) || 0);
+</script>

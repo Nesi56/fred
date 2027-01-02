@@ -1,0 +1,45 @@
+<!--
+title: Pendulum
+group: Physics 6
+about: How long a pendulum takes to swing. The short formula with the square root of length over gravity holds for small swings; the pale pendulum follows it, the dark one swings as a real one does, and they drift apart.
+controls: Length (0.1 m to 5 m, now 1 m); Let go at (2° to 175°, now 60°); Friction (0 per s to 0.5 per s, now 0 per s); On (Earth / Mars / Moon / Jupiter, now Earth); or what is wanted: One swing there and back (it then sets length)
+fits: moon => On=Moon | mars => On=Mars | jupiter => On=Jupiter
+asked: pendulum, swinging pendulum, single pendulum
+also: swing period oscillation harmonic gravity clock energy
+-->
+<script>
+const long = fred.slider("Length", .1, 5, 1, "m", .05), start = fred.slider("Let go at", 2, 175, 60, "°", 1), rub = fred.slider("Friction", 0, .5, 0, "per s", .01), G = fred.choice("On", { Earth: 9.81, Mars: 3.71, Moon: 1.62, Jupiter: 24.8 });
+const simple = () => 2 * Math.PI * Math.sqrt(long.value / G.value);
+const full = () => { let a = 1, b = Math.cos(start.value * Math.PI / 360); while (a - b > 1e-12) [a, b] = [(a + b) / 2, Math.sqrt(a * b)]; return simple() / a; };
+const DT = 1 / 250, END = 60; let way, key;
+const table = () => {
+  const k = `${long.value} ${start.value} ${rub.value} ${G.value}`; if (k === key) return way; key = k; way = [];
+  let a = start.value * Math.PI / 180, v = 0; const f = (a, v) => -G.value / long.value * Math.sin(a) - rub.value * v;
+  for (let i = 0; i <= END / DT; i++) {
+    way.push([a, v]);
+    const k1 = f(a, v), k2 = f(a + v * DT / 2, v + k1 * DT / 2), k3 = f(a + v * DT / 2 + k1 * DT * DT / 4, v + k2 * DT / 2), k4 = f(a + v * DT + k2 * DT * DT / 2, v + k3 * DT);
+    a += v * DT + (k1 + k2 + k3) * DT * DT / 6; v += (k1 + 2 * k2 + 2 * k3 + k4) * DT / 6;
+  }
+  return way;
+};
+const at = t => table()[Math.min(Math.round(t / DT), way.length - 1)];
+const small = t => { const w = 2 * Math.PI / simple(), q = Math.sqrt(Math.max(w * w - rub.value ** 2 / 4, 1e-9)); return start.value * Math.PI / 180 * Math.exp(-rub.value * t / 2) * (Math.cos(q * t) + rub.value / 2 / q * Math.sin(q * t)); };
+let t = 0;
+fred.drawing(330, (g, w, h, seconds) => {
+  t = seconds % END; const R = 138, x = w * .42, y = h / 2 - (start.value > 100 ? 0 : 70), [a, v] = at(t), p = s => [x + R * Math.sin(s), y + R * Math.cos(s)];
+  g.setLineDash([3, 5]); g.beginPath(); g.strokeStyle = "var(--mute)"; g.arc(x, y, R, Math.PI / 2 - start.value * Math.PI / 180, Math.PI / 2 + start.value * Math.PI / 180); g.stroke(); g.setLineDash([]);
+  g.globalAlpha = .35; g.path("ink", [x, y], p(small(t))); g.dot(...p(small(t)), 11, "ink"); g.globalAlpha = 1;
+  g.path("ink", [x, y], p(a)); g.dot(x, y, 4, "ink"); g.dot(...p(a), 13, "orange");
+  const fast = v * long.value, k = 70 / Math.sqrt(2 * G.value * long.value * (1 - Math.cos(start.value * Math.PI / 180)) || 1);
+  g.arrow(...p(a), p(a)[0] + fast * k * Math.cos(a), p(a)[1] - fast * k * Math.sin(a), "blue");
+  const all = G.value * long.value * (1 - Math.cos(start.value * Math.PI / 180)), high = G.value * long.value * (1 - Math.cos(a)), move = fast * fast / 2, B = h - 70;
+  [["height", high, "green"], ["motion", move, "blue"]].reduce((base, [s, e, c], i) => { const X = w - 120, top = base - e / all * B; g.area(c, [[X, base], [X + 34, base], [X + 34, top], [X, top]], .85); g.words(s, X + 44, 40 + i * 24, c); return top; }, h - 24);
+  g.words("Energy", w - 120, 16, "mute"); g.path("mute", [w - 126, h - 24], [w - 80, h - 24]);
+});
+const PAGE = () => Math.max(4, +(4 * full()).toPrecision(1));
+fred.graph({ x: "Time, s", y: "Angle, °", from: () => Math.floor(t / PAGE()) * PAGE(), to: () => (Math.floor(t / PAGE()) + 1) * PAGE(), curve: { real: t => at(Math.min(t, END))[0] * 180 / Math.PI, "short formula": t => small(t) * 180 / Math.PI }, mark: () => t, height: 210 });
+fred.number("One swing there and back", "s", full, long);
+fred.number("By the short formula", "s", simple);
+fred.number("The short formula is off by", "%", () => 100 * (1 - simple() / full()));
+fred.number("Fastest, at the bottom", "m/s", () => Math.sqrt(2 * G.value * long.value * (1 - Math.cos(start.value * Math.PI / 180))));
+</script>

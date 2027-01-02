@@ -1,0 +1,34 @@
+<!--
+title: Light between two materials
+group: Physics 13
+about: Light bends when it goes from one material into another, because it is slower in some than in others. From the slower one it cannot get out at a flat angle at all, and glass fiber lives on that.
+controls: Above (air / water / glass / diamond, now air); Below (air / water / glass / diamond, now glass); Angle of the light (0° to 89°, now 50°)
+fits: total internal reflection => Above=glass; Below=air; Angle of the light=50 | diamond => Below=diamond | water => Below=water
+asked: refraction, snell's law, total internal reflection, light bending in water, light going into water
+also: refraction snell law total internal reflection index fresnel fiber optics critical angle prism water glass diamond
+-->
+<script>
+const MATERIALS = { air: 1.0003, water: 1.333, glass: 1.52, diamond: 2.417 };
+const above = fred.choice("Above", MATERIALS, "air"), below = fred.choice("Below", MATERIALS, "glass"), angle = fred.slider("Angle of the light", 0, 89, 50, "°", 1);
+const a = () => angle.value * Math.PI / 180, out = () => Math.asin(above.value / below.value * Math.sin(a()));
+const share = () => { const n1 = above.value, n2 = below.value, c1 = Math.cos(a()), b = out(); if (Number.isNaN(b)) return 1; const c2 = Math.cos(b), s = ((n1 * c1 - n2 * c2) / (n1 * c1 + n2 * c2)) ** 2, p = ((n1 * c2 - n2 * c1) / (n1 * c2 + n2 * c1)) ** 2; return (s + p) / 2; };
+const c = fred.drawing(360, (g, w, h, seconds) => {
+  const x = w / 2, y = h / 2, R = 200, dark = n => .04 + (n - 1) * .22, P = (t, r, up) => [x + Math.sin(t) * r, y + (up ? -1 : 1) * Math.cos(t) * r];
+  g.area("blue", [[0, 0], [w, 0], [w, y], [0, y]], dark(above.value)); g.area("blue", [[0, y], [w, y], [w, h], [0, h]], dark(below.value));
+  g.path("ink", [0, y], [w, y]); g.setLineDash([4, 5]); g.path("mute", [x, 12], [x, h - 12]); g.setLineDash([]);
+  const r = share(), b = out(); g.lineWidth = 4;
+  g.path("orange", P(-a(), 400, true), [x, y]); g.globalAlpha = .12 + .88 * Math.sqrt(r); g.path("orange", [x, y], P(a(), 400, true)); g.globalAlpha = 1;
+  if (!Number.isNaN(b)) { g.globalAlpha = .12 + .88 * Math.sqrt(1 - r); g.path("orange", [x, y], P(b, 400, false)); g.globalAlpha = 1; }
+  /* crests, closer together where the light is slower */
+  const crests = (t, up, n, to, clear) => { const L = 30 / n; for (let s = (seconds * 40 / n) % L; s < R; s += L) { const q = to ? R - s : s, [px, py] = P(t, to ? R - s : s, up); g.globalAlpha = clear * Math.min(1, (R - q) / 40); const u = [Math.cos(t) * 13, (up ? 1 : -1) * Math.sin(t) * 13]; g.lineWidth = 1.5; g.path("ink", [px - u[0], py - u[1]], [px + u[0], py + u[1]]); } g.globalAlpha = 1; };
+  crests(-a(), true, above.value, true, .7); if (!Number.isNaN(b)) crests(b, false, below.value, false, .7 * Math.sqrt(1 - r)); g.lineWidth = 2;
+  const arc = (from, to) => { g.strokeStyle = "var(--ink)"; g.beginPath(); g.arc(x, y, 46, from, to); g.stroke(); };
+  if (a() > .05) { arc(-Math.PI / 2 - a(), -Math.PI / 2); g.words(fred.show(angle.value, "°"), ...P(-a() / 2, 66, true), "ink", "center", true); if (!Number.isNaN(b)) { arc(Math.PI / 2 - b, Math.PI / 2); const q = P(b / 2, 66, false); g.words(fred.show(b * 180 / Math.PI, "°"), q[0], q[1] + 8, "ink", "center", true); } }
+  g.words(`${above.name}, n = ${above.value}`, 12, 22); g.words(`${below.name}, n = ${below.value}`, 12, h - 12);
+});
+fred.grab(c, () => { const w = Math.max(c.clientWidth, 480); return [[w / 2 - Math.sin(a()) * 150, 180 - Math.cos(a()) * 150]]; }, (_, x, y) => { angle.value = Math.atan2(Math.max(c.clientWidth, 480) / 2 - x, Math.max(1, 180 - y)) * 180 / Math.PI; });
+fred.number("Goes on at", "", () => Number.isNaN(out()) ? "not at all: everything is thrown back" : fred.show(out() * 180 / Math.PI, "°"));
+fred.number("Thrown back", "%", () => 100 * share());
+fred.number("Nothing gets out from", "", () => above.value > below.value ? fred.show(Math.asin(below.value / above.value) * 180 / Math.PI, "°") : "does not happen this way");
+fred.number("Speed of light below", "km/s", () => 299792 / below.value);
+</script>

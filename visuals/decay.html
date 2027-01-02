@@ -1,0 +1,25 @@
+<!--
+title: Radioactive decay
+group: Physics 20
+about: Nobody can say when one atom will decay, only how likely it is. Yet of many atoms half are gone after one half-life, and half of the rest after another. That is how old wood and old rocks are dated.
+controls: Atoms (carbon-14 / iodine-131 / radon-222 / cobalt-60 / uranium-238 / technetium-99m, now carbon-14); One half-life passes in (1 s here to 10 s here, now 3 s here); Share found in a sample (1% to 99%, now 25%)
+fits: carbon => Atoms=carbon-14 | iodine => Atoms=iodine-131 | radon => Atoms=radon-222 | cobalt => Atoms=cobalt-60 | uranium => Atoms=uranium-238 | technetium => Atoms=technetium-99m
+asked: radioactive decay, radioactivity, half-life
+also: half-life nuclear isotope carbon dating exponential probability radiation uranium
+-->
+<script>
+const KINDS = { "carbon-14": [5730, "years"], "iodine-131": [8.02, "days"], "radon-222": [3.82, "days"], "cobalt-60": [5.27, "years"], "uranium-238": [4.468e9, "years"], "technetium-99m": [6.01, "hours"] };
+const kind = fred.choice("Atoms", KINDS), life = fred.slider("One half-life passes in", 1, 10, 3, "s here", .5), left = fred.slider("Share found in a sample", 1, 99, 25, "%", 1);
+const N = 600, when = Array.from({ length: N }, () => -Math.log2(1 - Math.random())); let gone = 0;
+fred.drawing(200, (g, w, h, seconds) => {
+  gone = Math.min(seconds / life.value, 6.5); const cols = Math.floor(w / 18), rows = Math.ceil(N / cols), s = Math.min(w / cols, (h - 4) / rows);
+  for (let i = 0; i < N; i++) { const x = (i % cols + .5) * s, y = (Math.floor(i / cols) + .5) * s, age = gone - when[i]; if (age < 0) g.dot(x, y, s * .36, "green"); else { g.globalAlpha = .35; g.ring(x, y, s * .2, "mute"); g.globalAlpha = 1; if (age < .1) g.ring(x, y, s * (.3 + age * 8), "red"); } }
+});
+fred.button("New atoms", () => { for (let i = 0; i < N; i++) when[i] = -Math.log2(1 - Math.random()); });
+fred.graph({ x: "Half-lives", y: "Atoms left, %", from: 0, to: 6, curve: { expected: t => 100 * 2 ** -t, "these atoms": t => t <= gone ? when.filter(x => x > t).length / N * 100 : NaN }, mark: () => gone, height: 220 });
+const say = n => { const v = n * kind.value[0]; return v >= 1e9 ? fred.show(v / 1e9, `billion ${kind.value[1]}`) : v >= 1e6 ? fred.show(v / 1e6, `million ${kind.value[1]}`) : fred.show(v, kind.value[1]); };
+fred.number("Time so far", "", () => say(gone));
+fred.number("Left of these", "%", () => when.filter(x => x > gone).length / N * 100);
+fred.number("Expected", "%", () => 100 * 2 ** -gone);
+fred.number("A sample with that share is", "", () => `${say(-Math.log2(left.value / 100))} old`);
+</script>

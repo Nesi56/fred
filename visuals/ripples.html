@@ -1,0 +1,30 @@
+<!--
+title: Waves that meet
+group: Physics 10
+about: Several sources send out the same wave. Where crests meet crests it gets stronger, where they meet troughs it goes quiet. With a small delay from one source to the next the beam turns, as in radar and in phone masts, with no moving part.
+controls: Sources (1 to 12, now 2); Distance between them (0.2 wave lengths to 4 wave lengths, now 2 wave lengths); Delay from one to the next (-180° to 180°, now 0°); Wave length (12 px to 50 px, now 28 px)
+asked: wave interference, interference of waves, interference, interfering waves, two waves meeting, ripple tank
+also: interference diffraction superposition phased array antenna beam steering huygens ripple tank sound
+-->
+<script>
+const count = fred.slider("Sources", 1, 12, 2, "", 1), gap = fred.slider("Distance between them", .2, 4, 2, "wave lengths", .1), late = fred.slider("Delay from one to the next", -180, 180, 0, "°", 5), size = fred.slider("Wave length", 12, 50, 28, "px", 1);
+const W = 260, H = 150, off = new OffscreenCanvas(W, H), pen = off.getContext("2d"), image = pen.createImageData(W, H);
+const sum = a => { let x = 0, y = 0; for (let i = 0; i < count.value; i++) { const p = i * (2 * Math.PI * gap.value * Math.sin(a) - late.value * Math.PI / 180); x += Math.cos(p); y += Math.sin(p); } return Math.hypot(x, y) / count.value; };
+let key, waves;
+fred.drawing(400, (g, w, h, seconds) => {
+  const k = w / W, s = size.value / k, now = [count.value, gap.value, late.value, s, h].join(), tall = Math.min(H, Math.round(h / k));
+  if (now !== key) { key = now; waves = new Float32Array(W * H * 2); /* the part with the cosine and the part with the sine: each frame only mixes them */
+    for (let i = 0; i < count.value; i++) { const sy = tall / 2 + (i - (count.value - 1) / 2) * gap.value * s, lag = i * late.value * Math.PI / 180;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const r = Math.hypot(x - 14, y - sy), a = 1 / Math.sqrt(1 + r / s), p = 2 * Math.PI * r / s + lag, j = (y * W + x) * 2; waves[j] += a * Math.cos(p); waves[j + 1] += a * Math.sin(p); } } }
+  const c = Math.cos(seconds * 6), q = Math.sin(seconds * 6), much = 150 / Math.sqrt(count.value), d = image.data;
+  for (let i = 0; i < W * H; i++) { const v = waves[i * 2] * c + waves[i * 2 + 1] * q; d[i * 4] = v > 0 ? 226 : 60; d[i * 4 + 1] = v > 0 ? 140 : 118; d[i * 4 + 2] = v > 0 ? 40 : 226; d[i * 4 + 3] = Math.min(255, Math.abs(v) * much); }
+  pen.putImageData(image, 0, 0); g.drawImage(off, 0, 0, W * k, H * k);
+  for (let i = 0; i < count.value; i++) g.dot(14 * k, h / 2 + (i - (count.value - 1) / 2) * gap.value * size.value, 5, "ink");
+  const X = 14 * k, R = Math.min(w - X - 30, h * .95); g.lineWidth = 3;
+  g.path("ink", Array.from({ length: 361 }, (_, i) => { const a = (i / 360 - .5) * Math.PI, r = sum(a) * R * .55; return [X + r * Math.cos(a), h / 2 - r * Math.sin(-a)]; })); g.lineWidth = 2;
+  g.words("how strong in each direction", w - 4, h - 8, "ink", "right", true);
+});
+const best = () => { const s = late.value / 360 / gap.value; return Math.abs(s) <= 1 ? Math.asin(s) * 180 / Math.PI : NaN; };
+fred.number("The main beam points to", "", () => Number.isNaN(best()) ? "no single direction" : fred.show(Math.abs(best()), "°") + (best() > 0 ? " down" : best() < 0 ? " up" : ""));
+fred.number("Equally strong beams", "", () => { const s = late.value / 360, g = gap.value; return count.value < 2 ? 1 : Math.floor(g - s + 1e-9) + Math.floor(g + s + 1e-9) + 1; });
+</script>

@@ -1,0 +1,31 @@
+<!--
+title: Double pendulum and chaos
+group: Physics 7
+about: Two double pendulums that start almost alike. Nothing here is random, yet after a few seconds they do entirely different things, because every small difference grows again and again.
+controls: Upper arm starts at (0° to 180°, now 120°); Lower arm starts at (0° to 180°, now 130°); The blue one starts off by (0.001° to 10°, now 0.1°)
+asked: double pendulum, chaos, chaos theory, butterfly effect
+also: chaos theory butterfly effect unpredictable sensitive initial conditions lyapunov
+-->
+<script>
+const first = fred.slider("Upper arm starts at", 0, 180, 120, "°", 1), second = fred.slider("Lower arm starts at", 0, 180, 130, "°", 1), apart = fred.slider("The blue one starts off by", .001, 10, .1, "°");
+const G = 9.81, DT = 1 / 400, END = 40; let key, ways;
+const f = ([a, b, p, q]) => { const d = a - b, n = 3 - Math.cos(2 * d); return [p, q, (-3 * G * Math.sin(a) - G * Math.sin(a - 2 * b) - 2 * Math.sin(d) * (q * q + p * p * Math.cos(d))) / n, 2 * Math.sin(d) * (2 * p * p + 2 * G * Math.cos(a) + q * q * Math.cos(d)) / n]; };
+const plus = (s, d, h) => s.map((x, i) => x + d[i] * h);
+const run = s => { const way = []; for (let i = 0; i <= END / DT; i++) { if (i % 4 === 0) way.push(s); const a = f(s), b = f(plus(s, a, DT / 2)), c = f(plus(s, b, DT / 2)), d = f(plus(s, c, DT)); s = s.map((x, j) => x + (a[j] + 2 * b[j] + 2 * c[j] + d[j]) * DT / 6); } return way; };
+const both = () => { const k = `${first.value} ${second.value} ${apart.value}`, r = Math.PI / 180; if (k !== key) { key = k; ways = [0, apart.value].map(d => run([(first.value + d) * r, second.value * r, 0, 0])); } return ways; };
+const tip = ([a, b]) => [Math.sin(a) + Math.sin(b), Math.cos(a) + Math.cos(b)], gap = i => Math.hypot(...tip(both()[0][i]).map((x, j) => x - tip(both()[1][i])[j]));
+let now = 0;
+fred.drawing(390, (g, w, h, seconds) => {
+  now = Math.min(Math.round(seconds % (END + 2) / DT / 4), END / DT / 4); const k = 88, x = w / 2, y = h / 2 - 4, P = ([a, b]) => [x + a * k, y + b * k];
+  both().map((way, i) => [way, ["orange", "blue"][i]]).reverse().forEach(([way, c]) => {
+    for (let i = Math.max(1, now - 220); i < now; i += 2) { g.globalAlpha = .7 * (1 - (now - i) / 220); g.path(c, P(tip(way[i - 1])), P(tip(way[Math.min(i + 1, now)]))); }
+    g.globalAlpha = 1; const s = way[now], m = P([Math.sin(s[0]), Math.cos(s[0])]);
+    g.lineWidth = 3; g.path(c, [x, y], m, P(tip(s))); g.lineWidth = 2; g.dot(...m, 8, c); g.dot(...P(tip(s)), 8, c);
+  });
+  g.dot(x, y, 4, "ink"); g.words(`${fred.show(now * DT * 4, "s")}`, 0, 15, "mute");
+});
+fred.graph({ x: "Time, s", y: "Distance between the two ends, m", from: 0, to: 30, log: "y", curve: t => Math.max(gap(Math.round(t / DT / 4)), 1e-6), mark: () => now * DT * 4, height: 200 });
+fred.number("Apart at the start", "mm", () => gap(0) * 1000);
+fred.number("Apart now", "cm", () => gap(now) * 100);
+fred.number("More than half a meter apart after", "", () => { const i = both()[0].findIndex((_, i) => gap(i) > .5); return i < 0 ? `over ${END} s` : fred.show(i * DT * 4, "s"); });
+</script>

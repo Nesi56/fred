@@ -1,0 +1,31 @@
+<!--
+title: Lever and balance
+group: Physics 3
+about: A weight far from the pivot turns as strongly as a heavy one close to it: what counts is weight times distance. Drag the weights along the beam.
+controls: Left weight (1 kg to 50 kg, now 20 kg); Its distance (0.2 m to 3 m, now 1.2 m); Right weight (1 kg to 50 kg, now 10 kg); Distance of the right one (0.2 m to 3 m, now 2 m); Mass of the beam (0 kg to 30 kg, now 4 kg); Its middle lies right of the pivot by (-1.5 m to 1.5 m, now 0 m)
+asked: lever, seesaw, lever and fulcrum, levers
+also: torque moment seesaw equilibrium pivot fulcrum balance mechanical advantage
+-->
+<script>
+const m1 = fred.slider("Left weight", 1, 50, 20, "kg", 1), d1 = fred.slider("Its distance", .2, 3, 1.2, "m", .05), m2 = fred.slider("Right weight", 1, 50, 10, "kg", 1), d2 = fred.slider("Distance of the right one", .2, 3, 2, "m", .05), beam = fred.slider("Mass of the beam", 0, 30, 4, "kg", 1), shift = fred.slider("Its middle lies right of the pivot by", -1.5, 1.5, 0, "m", .05);
+const G = 9.81, left = () => m1.value * G * d1.value + Math.max(0, -shift.value) * beam.value * G, right = () => m2.value * G * d2.value + Math.max(0, shift.value) * beam.value * G;
+let tilt = 0, was = 0;
+const X = () => Math.max(c.clientWidth, 480), K = () => (X() / 2 - 30) / 3.2, at = (s, up) => [X() / 2 + s * K() * Math.cos(tilt) + up * Math.sin(tilt), 200 + s * K() * Math.sin(tilt) - up * Math.cos(tilt)];
+const c = fred.drawing(300, (g, w, h, seconds) => {
+  const want = Math.max(-.2, Math.min(.2, Math.abs(right() - left()) < .01 * (right() + left()) ? 0 : (right() - left()) / (right() + left()) * 1.5)); const dt = seconds - was; was = seconds; tilt += (want - tilt) * (dt > 0 ? 1 - Math.exp(-5 * dt) : 1);
+  g.area("mute", [[w / 2, 204], [w / 2 - 26, 262], [w / 2 + 26, 262]]); g.path("mute", [0, 263], [w, 263]);
+  g.lineWidth = 8; g.path("ink", at(-3.1 + shift.value * (beam.value ? 1 : 0), 0), at(3.1 + shift.value * (beam.value ? 1 : 0), 0)); g.lineWidth = 2;
+  const block = (s, m, col) => { const a = 13 * Math.cbrt(m) / 1.5 + 6, k = .32; g.area(col, [at(s - a / K(), 5), at(s + a / K(), 5), at(s + a / K(), 5 + 2 * a), at(s - a / K(), 5 + 2 * a)]); const p = at(s, 5 + a); g.words(fred.show(m, "kg"), p[0], p[1] + 5, "paper", "center"); const q = at(s, -6); g.arrow(...q, q[0], q[1] + Math.max(12, Math.min(80, m * G * k)), col); };
+  block(-d1.value, m1.value, "blue"); block(d2.value, m2.value, "green");
+  if (beam.value) { const q = at(shift.value, 0); g.dot(...q, 5, "orange"); g.arrow(...q, q[0], q[1] + Math.min(80, beam.value * G * .32) + 8, "orange"); }
+  const total = left() + right(), L = (w - 20) * left() / total;
+  g.area("blue", [[10, 14], [10 + L, 14], [10 + L, 28], [10, 28]], .8); g.area("green", [[10 + L, 14], [w - 10, 14], [w - 10, 28], [10 + L, 28]], .8); g.path("ink", [w / 2, 9], [w / 2, 33]);
+  g.words("turns left", 10, 47, "blue"); g.words("turns right", w - 10, 47, "green", "right");
+});
+fred.grab(c, () => [at(-d1.value, 24), at(d2.value, 24)], (i, x) => { const s = (x - X() / 2) / K() / Math.cos(tilt); if (i) d2.value = s; else d1.value = -s; });
+fred.number("Turning force to the left", "N·m", left);
+fred.number("To the right", "N·m", right);
+fred.number("It", "", () => Math.abs(right() - left()) < .01 * (right() + left()) ? "is in balance" : right() > left() ? "tips to the right" : "tips to the left");
+fred.number("Left weight for balance", "kg", () => Math.max(0, (right() - Math.max(0, -shift.value) * beam.value * G) / G / d1.value));
+fred.number("The pivot carries", "N", () => (m1.value + m2.value + beam.value) * G);
+</script>

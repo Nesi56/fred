@@ -1,0 +1,29 @@
+<!--
+title: Charge in a magnetic field
+group: Physics 16
+about: A magnetic field pushes a moving charge sideways, never forward, so it runs in a circle and gets no faster. With an electric field added the circle drifts. Old picture tubes, mass spectrometers and particle accelerators work this way.
+controls: Particle (electron / proton / helium core, now electron); Sped up by (10 V to 10,000,000 V, now 1,000 V); Magnetic field (0.0001 T to 10 T, now 0.01 T); Electric field (0 % of v × B to 60 % of v × B, now 0 % of v × B)
+fits: proton => Particle=proton | alpha particle => Particle=helium core | electron => Particle=electron
+asked: lorentz force, charge in a magnetic field, charged particle in a magnetic field, electron in a magnetic field, cyclotron, proton in a magnetic field
+also: lorentz force cyclotron radius magnetic field electron proton mass spectrometer drift plasma accelerator
+-->
+<script>
+const KINDS = { electron: [-1, 510998.95], proton: [1, 938272088], "helium core": [2, 3727379400] }; /* charge, and mc² in eV */
+const kind = fred.choice("Particle", KINDS), volts = fred.slider("Sped up by", 10, 1e7, 1000, "V"), B = fred.slider("Magnetic field", .0001, 10, .01, "T"), cross = fred.slider("Electric field", 0, 60, 0, "% of v × B", 2);
+const C = 299792458, gamma = () => 1 + Math.abs(kind.value[0]) * volts.value / kind.value[1], speed = () => C * Math.sqrt(1 - 1 / gamma() ** 2), radius = () => gamma() * kind.value[1] * speed() / C / C / Math.abs(kind.value[0]) / B.value, turn = () => 2 * Math.PI * radius() / speed();
+const SI = (v, unit) => fred.show(v, "~" + unit);
+fred.drawing(360, (g, w, h, seconds) => {
+  const R = 82, q = Math.sign(kind.value[0]), cy = h / 2;
+  g.globalAlpha = .4; for (let x = 24; x < w; x += 46) for (let y = 24; y < h; y += 46) { g.ring(x, y, 5, "blue"); g.dot(x, y, 1.6, "blue"); } g.globalAlpha = 1; g.words("the field points at you", 4, h - 6, "blue", "left", true);
+  /* Field toward you: a positive charge goes clockwise. The electric field points up and is given against speed times magnetic field, so the drift is that share of the speed, to the right. */
+  const e = cross.value / 100, W = 2.2, span = e ? (w + 2 * R + 60) / (e * R * W) : Infinity, t = seconds % span, x0 = e ? -R - 30 : w / 2, at = s => [x0 + e * R * W * s + R * (1 - e) * Math.sin(W * s), cy - q * R * (1 - e) * Math.cos(W * s)];
+  const from = Math.max(0, t - 60); g.globalAlpha = .55; g.path("orange", Array.from({ length: 700 }, (_, i) => at(from + (t - from) * i / 699))); g.globalAlpha = 1;
+  const [x, y] = at(t), [a, b] = at(t + .01), m = Math.hypot(a - x, b - y) || 1, u = (a - x) / m, v = (b - y) / m;
+  g.arrow(x, y, x + u * 64, y + v * 64, "ink", "speed"); g.arrow(x, y, x - q * v * 46, y + q * u * 46, "red", "push"); g.dot(x, y, 11, q > 0 ? "red" : "blue"); g.lineWidth = 2.5; g.path("paper", [x - 5, y], [x + 5, y]); if (q > 0) g.path("paper", [x, y - 5], [x, y + 5]); g.lineWidth = 2;
+  if (!e) { g.setLineDash([3, 4]); g.path("mute", [w / 2, cy], [x, y]); g.setLineDash([]); g.words(SI(radius(), "m"), w / 2 - (x - w / 2) * .42, cy - (y - cy) * .42 + 5, "ink", "center", true); } else { g.arrow(28, 120, 28, 120 - 90 * e - 14, "green"); g.words("electric field", 42, 104, "green", "left", true); g.words("drifts this way, whatever its charge", w - 4, 18, "ink", "right", true); }
+});
+fred.number("Radius", "", () => SI(radius(), "m"));
+fred.number("Speed", "", () => speed() > .1 * C ? fred.show(100 * speed() / C, "% of light") : fred.show(speed() / 1000, "km/s"));
+fred.number("Once around in", "", () => SI(turn(), "s"));
+fred.number("Rounds a second", "", () => SI(1 / turn(), "Hz"));
+</script>

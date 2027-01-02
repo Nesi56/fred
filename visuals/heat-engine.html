@@ -1,0 +1,42 @@
+<!--
+title: Heat engine
+group: Physics 18
+about: A gas in a cylinder is heated, pushes, is cooled and pressed together again. The area inside the loop is the work it gives. No engine between two temperatures can beat the Carnot loop, and none turns all heat into work.
+controls: Loop (Carnot / Stirling / Otto (petrol engine), now Carnot); Diagram (pressure and volume / temperature and entropy, now pressure and volume); Hot side (320 K to 1,200 K, now 550 K); Cold side (200 K to 310 K, now 300 K); It grows while it is hot by (1.2 times to 8 times, now 2.5 times); with Otto instead: Burning gas (1000 K to 2800 K, now 2000 K); Pressed together by (2 to 14 times, now 9 times)
+fits: stirling => Loop=Stirling | otto => Loop=Otto (petrol engine) | carnot => Loop=Carnot
+asked: heat engine, carnot cycle, carnot engine, otto cycle, stirling cycle, stirling engine
+also: carnot otto stirling cycle thermodynamics efficiency pressure volume diagram entropy second law piston motor
+-->
+<script>
+const kind = fred.choice("Loop", ["Carnot", "Stirling", "Otto (petrol engine)"]), otto = kind.name.startsWith("Otto"), view = fred.choice("Diagram", ["pressure and volume", "temperature and entropy"]);
+const hot = otto ? fred.slider("Burning gas", 1000, 2800, 2000, "K", 20) : fred.slider("Hot side", 320, 1200, 550, "K", 10), cold = fred.slider("Cold side", 200, 310, 300, "K", 5);
+const ratio = otto ? fred.slider("Pressed together by", 2, 14, 9, "times", .5) : fred.slider("It grows while it is hot by", 1.2, 8, 2.5, "times", .1);
+const R = 8.3145, Y = otto ? 1.4 : 5 / 3, CV = R / (Y - 1); /* one mol, of air for petrol and of helium for the others, and 1 stands for its smallest volume */
+const loop = () => { /* four strokes, each a list of volume and temperature, and the heat that goes in */
+  const r = ratio.value, H = hot.value, C = cold.value, N = 40, line = (f) => Array.from({ length: N + 1 }, (_, i) => f(i / N));
+  if (kind.name === "Stirling") return [[line(t => [r ** t, H]), R * H * Math.log(r), "warm gas pushes"], [line(t => [r, H + (C - H) * t]), 0, "gives heat to the store"], [line(t => [r ** (1 - t), C]), -R * C * Math.log(r), "cold gas is pressed"], [line(t => [1, C + (H - C) * t]), 0, "takes it back"]];
+  if (otto) { const up = r ** (Y - 1), a = C * up, H2 = Math.max(H, a), b = H2 / up; return [[line(t => [1, a + (H2 - a) * t]), CV * (H2 - a), "the fuel burns"], [line(t => [r ** t, H2 * r ** (-t * (Y - 1))]), 0, "the hot gas pushes"], [line(t => [r, b + (C - b) * t]), -CV * (b - C), "the exhaust leaves"], [line(t => [r ** (1 - t), C * r ** (t * (Y - 1))]), 0, "fresh air is pressed"]]; }
+  const q = (H / C) ** (1 / (Y - 1)), s = r;
+  return [[line(t => [s ** t, H]), R * H * Math.log(s), "warm gas pushes"], [line(t => [s * q ** t, H * q ** (-t * (Y - 1))]), 0, "pushes on and cools"], [line(t => [s * q * s ** -t, C]), -R * C * Math.log(s), "cold gas is pressed"], [line(t => [q ** (1 - t), C * q ** (t * (Y - 1))]), 0, "pressed on and warms"]];
+};
+const heat = () => loop().reduce((s, l) => s + Math.max(0, l[1]), 0), work = () => loop().reduce((s, l) => s + l[1], 0);
+fred.drawing(350, (g, w, h, seconds) => {
+  const all = loop(), pts = all.flatMap(l => l[0]), PV = view.name.startsWith("pressure"), wide = Math.max(...pts.map(p => p[0])), x0 = Math.min(250, w * .36);
+  const pair = ([v, t]) => PV ? [v, t / v] : [CV * Math.log(t) + R * Math.log(v), t], ends = pts.map(pair), E = [0, 1].map(j => [PV ? 0 : Math.min(...ends.map(p => p[j])), Math.max(...ends.map(p => p[j]))]); if (!PV) { E[0] = [E[0][0] - .12 * (E[0][1] - E[0][0] || 1), E[0][1]]; E[1][0] = 0; }
+  const at = p => { const q = pair(p); return [x0 + 24 + (w - x0 - 44) * (q[0] - E[0][0]) / (E[0][1] - E[0][0] || 1), h - 34 - (h - 64) * (q[1] - E[1][0]) / (E[1][1] - E[1][0] || 1)]; };
+  g.path("mute", [x0 + 24, 16], [x0 + 24, h - 34], [w, h - 34]); g.words(PV ? "pressure" : "temperature", x0 + 30, 22, "mute"); g.words(PV ? "volume" : "entropy", w, h - 14, "mute", "right");
+  g.area("orange", pts.map(at), .18);
+  all.forEach(([l, q], i) => { g.lineWidth = 3; g.path(q > 0 ? "red" : q < 0 ? "blue" : "ink", l.map(at)); }); g.lineWidth = 2;
+  const t = seconds / 1.6 % 4, k = Math.floor(t), f = (t - k) * 40, [l, q, s] = all[k], i = Math.min(39, Math.floor(f)), now = [0, 1].map(j => l[i][j] + (l[i + 1][j] - l[i][j]) * (f - i));
+  g.dot(...at(now), 7, "ink");
+  const top = 62 + 200 * (1 - now[0] / wide), cx = x0 / 2 - 8, W = 58, low = 274, warm = (now[1] - cold.value) / (hot.value - cold.value || 1);
+  g.area("blue", [[cx - W, top + 16], [cx + W, top + 16], [cx + W, low], [cx - W, low]], .5 * (1 - Math.min(1, warm))); g.area("red", [[cx - W, top + 16], [cx + W, top + 16], [cx + W, low], [cx - W, low]], .65 * Math.max(0, Math.min(1, warm)));
+  g.lineWidth = 3; g.path("ink", [cx - W - 2, 56], [cx - W - 2, low + 2], [cx + W + 2, low + 2], [cx + W + 2, 56]); g.lineWidth = 2; g.area("mute", [[cx - W, top], [cx + W, top], [cx + W, top + 16], [cx - W, top + 16]]); g.area("mute", [[cx - 6, 40], [cx + 6, 40], [cx + 6, top], [cx - 6, top]]);
+  if (q > 0) for (const d of [-30, 0, 30]) g.arrow(cx + d, low + 42, cx + d, low + 10, "red"); if (q < 0) for (const d of [-30, 0, 30]) g.arrow(cx + d, low + 10, cx + d, low + 42, "blue");
+  g.words(s, cx, 20, "ink", "center"); g.words(fred.show(now[1], "K"), cx, low + 62, "mute", "center");
+});
+fred.number("Work from one round", "J", work);
+fred.number("Heat put in", "J", heat);
+fred.number("It turns into work", "%", () => 100 * work() / heat());
+fred.number("No engine could do more than", "%", () => { const t = loop().flatMap(l => l[0].map(p => p[1])); return 100 * (1 - Math.min(...t) / Math.max(...t)); });
+</script>

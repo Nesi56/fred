@@ -1,0 +1,27 @@
+<!--
+title: Time runs slower when you move
+group: Physics 19
+about: Two clocks that tick with light between two mirrors. In the moving one the light has a longer way to go, and as light is equally fast for everybody, that clock ticks slower. At daily speeds you would never notice.
+controls: Speed of the ship (0 of light to 0.995 of light, now 0.8 of light); Trip to a star (1 light years to 100 light years, now 4.25 light years); or what is wanted: Time is stretched by (it then sets speed of the ship)
+asked: relativity, special relativity, time dilation, light clock, length contraction, twin paradox
+also: special relativity time dilation length contraction einstein light clock lorentz factor twin paradox spaceship
+-->
+<script>
+const v = fred.slider("Speed of the ship", 0, .995, .8, "of light", .005), way = fred.slider("Trip to a star", 1, 100, 4.25, "light years", .25);
+const slow = (b = v.value) => 1 / Math.sqrt(1 - b * b);
+fred.drawing(330, (g, w, h, seconds) => {
+  const C = 130, L = 92, x0 = 64, saw = t => { const s = (C * t / L) % 2; return s < 1 ? s : 2 - s; }, mirror = (x, y, a) => { g.lineWidth = 5; g.path("ink", [x - a, y], [x + a, y]); g.path("ink", [x - a, y + L], [x + a, y + L]); g.lineWidth = 2; };
+  g.words("Our clock", 4, 16); mirror(x0, 34, 24); g.path("orange", [x0, 34], [x0, 34 + L]); g.dot(x0, 34 + L * (1 - saw(seconds)), 7, "orange"); g.words(`${Math.floor(C * seconds / L)} ticks`, x0 + 40, 34 + L / 2 + 5);
+  const y = 190, a = 62 / slow(), speed = C * v.value, span = w + 160, turn = speed ? span / speed : Infinity, t0 = Math.floor(seconds / turn) * turn || 0, x = t => speed ? -80 + speed * (t - t0) : w / 2;
+  g.words("The clock on the ship, as we see it", 4, 172);
+  const step = L / C * slow(), from = Math.max(t0, seconds - 12 * step), pts = []; for (let t = from; t < seconds; t += step / 24) pts.push([x(t), y + L * (1 - saw(t / slow()))]); pts.push([x(seconds), y + L * (1 - saw(seconds / slow()))]);
+  g.globalAlpha = .5; g.path("orange", pts); g.globalAlpha = 1;
+  const X = x(seconds); g.globalAlpha = .14; g.area("blue", [[X - a, y - 9], [X + a * .8, y - 9], [X + a * 1.35, y + L / 2], [X + a * .8, y + L + 9], [X - a, y + L + 9]]); g.globalAlpha = 1;
+  mirror(X, y, 24 / slow()); g.dot(X, y + L * (1 - saw(seconds / slow())), 7, "orange"); g.words(`${Math.floor(C * seconds / L / slow())} ticks`, w - 4, 172, "ink", "right");
+});
+fred.graph({ x: "Speed, of light", y: "Time is stretched by", from: 0, to: .995, curve: b => slow(b), mark: () => v.value, height: 190 });
+fred.number("Time is stretched by", "times", slow, v);
+fred.number("Length of a 100 m ship, seen from here", "m", () => 100 / slow());
+fred.number("The trip takes at home", "years", () => v.value ? way.value / v.value : Infinity);
+fred.number("And on board", "years", () => v.value ? way.value / v.value / slow() : Infinity);
+</script>

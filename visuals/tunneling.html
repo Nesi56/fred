@@ -1,0 +1,45 @@
+<!--
+title: Quantum tunneling
+group: Physics 21
+about: An electron runs into a wall it has too little energy for. A ball would always come back. The electron is a wave, a little of it reaches through a thin wall, and now and then it is found on the other side.
+controls: Energy of the electron (0.05 eV to 1 eV, now 0.3 eV); Height of the wall (0 eV to 1 eV, now 0.4 eV); Thickness of the wall (0.2 nm to 6 nm, now 0.8 nm)
+asked: quantum tunneling, tunneling, quantum tunnelling, tunnelling, tunnel effect
+also: quantum mechanics schrodinger wave function barrier packet electron probability semiconductor flash memory
+-->
+<script>
+const energy = fred.slider("Energy of the electron", .05, 1, .3, "eV", .01), wall = fred.slider("Height of the wall", 0, 1, .4, "eV", .01), wide = fred.slider("Thickness of the wall", .2, 6, .8, "nm", .1);
+const HB = .6582, A = .0381, L = 110, N = 1100, D = L / N, WALL = 56, V = new Float64Array(N); /* eV, nm and fs; A is h-bar squared over twice the electron's mass */
+let re, im, key, done, norm, through = 0;
+const begin = () => { const k = Math.sqrt(energy.value / A), s = 5; re = new Float64Array(N); im = new Float64Array(N); norm = 0; for (let i = 1; i < N - 1; i++) { const x = i * D, a = Math.exp(-((x - 30) ** 2) / (4 * s * s)); re[i] = a * Math.cos(k * x); im[i] = a * Math.sin(k * x); norm += a * a; V[i] = x >= WALL && x < WALL + wide.value ? wall.value : 0; } done = 0; };
+const end = () => 54 / (2 * A * Math.sqrt(energy.value / A) / HB), DT = () => Math.min(.4, .12 / Math.max(energy.value, .1));
+const cr = new Float64Array(N), ci = new Float64Array(N), dr = new Float64Array(N), di = new Float64Array(N);
+const step = dt => { /* Crank-Nicolson: nothing is ever lost, however long it runs */
+  const q = dt / 2 / HB, o = -A / D / D * q; /* beside the diagonal: i times o */
+  let pr = 0, pi = 0, er = 0, ei = 0;
+  for (let i = 0; i < N; i++) {
+    const d = (2 * A / D / D + V[i]) * q, l = i ? i - 1 : i, r = i < N - 1 ? i + 1 : i;
+    const sr = re[i] + d * im[i] + o * ((i ? im[l] : 0) + (i < N - 1 ? im[r] : 0)), si = im[i] - d * re[i] - o * ((i ? re[l] : 0) + (i < N - 1 ? re[r] : 0));
+    const br = 1 + o * pi, bi = d - o * pr, m = br * br + bi * bi; /* the diagonal less i·o times what was carried over */
+    const tr = sr + o * ei, ti = si - o * er;
+    pr = o * bi / m; pi = o * br / m; er = (tr * br + ti * bi) / m; ei = (ti * br - tr * bi) / m; cr[i] = pr; ci[i] = pi; dr[i] = er; di[i] = ei;
+  }
+  re[N - 1] = dr[N - 1]; im[N - 1] = di[N - 1];
+  for (let i = N - 2; i >= 0; i--) { re[i] = dr[i] - (cr[i] * re[i + 1] - ci[i] * im[i + 1]); im[i] = di[i] - (cr[i] * im[i + 1] + ci[i] * re[i + 1]); }
+};
+fred.drawing(330, (g, w, h, seconds) => {
+  const now = `${energy.value} ${wall.value} ${wide.value}`, SHOW = 9, t = Math.min(1, seconds % (SHOW + 2.5) / SHOW) * end(); if (now !== key || t < done - 1e-9) { key = now; begin(); }
+  for (let n = 0; done + DT() <= t + 1e-9 && n < 14; n++) { step(DT()); done += DT(); }
+  const X = i => (i * D - 12) / (L - 24) * w, base = h - 30, E = v => base - v * 150, Z = (x) => (x - 12) / (L - 24) * w; through = 0;
+  for (let i = Math.ceil((WALL + wide.value) / D); i < N; i++) through += re[i] ** 2 + im[i] ** 2; through /= norm;
+  g.area("mute", [[Z(WALL), base], [Z(WALL + wide.value), base], [Z(WALL + wide.value), E(wall.value)], [Z(WALL), E(wall.value)]], .45);
+  g.path("mute", [0, base], [w, base]); g.setLineDash([4, 5]); g.path("green", [0, E(energy.value)], [w, E(energy.value)]); g.setLineDash([]); g.words("energy of the electron", 4, E(energy.value) - 6, "green"); g.words("wall", Z(WALL + wide.value / 2), base + 18, "mute", "center");
+  const tall = 120, p = [], r = []; for (let i = 120; i < N - 120; i++) { p.push([X(i), base - (re[i] ** 2 + im[i] ** 2) * tall]); r.push([X(i), E(energy.value) - re[i] * 46]); }
+  g.globalAlpha = .6; g.lineWidth = 1.3; g.path("orange", r); g.globalAlpha = 1; g.lineWidth = 2; g.area("blue", [[X(120), base], ...p, [X(N - 121), base]], .3); g.path("blue", p);
+  g.words("where it is likely to be found", w, 15, "blue", "right"); g.words("its wave", w, 34, "orange", "right"); g.words(fred.show(done, "fs"), 4, 15, "mute");
+});
+const plain = () => { const E = energy.value, U = wall.value, a = wide.value; if (!U) return 1; if (Math.abs(E - U) < 1e-9) return 1 / (1 + E / A * a * a / 4); const q = Math.sqrt(Math.abs(U - E) / A) * a, s = E < U ? Math.sinh(q) : Math.sin(q); return 1 / (1 + U * U * s * s / (4 * E * Math.abs(U - E))); };
+fred.number("Found behind the wall so far", "%", () => 100 * through);
+fred.number("By the formula for one exact energy", "%", () => 100 * plain());
+fred.number("A ball would get through", "", () => energy.value > wall.value ? "always" : "never");
+fred.number("Wave length", "nm", () => 2 * Math.PI / Math.sqrt(energy.value / A));
+</script>

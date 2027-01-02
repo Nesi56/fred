@@ -1,0 +1,26 @@
+<!--
+title: Resonance
+group: Physics 8
+about: A weight on a spring whose top end is shaken. Slow shaking moves it along, fast shaking hardly moves it, and near its own frequency a small push grows into a large swing. Bridges, washing machines and radio sets all do this.
+controls: Its own frequency (0.5 Hz to 5 Hz, now 2 Hz); Shaken at (0.1 Hz to 8 Hz, now 1.6 Hz); Friction (2 % of critical to 100 % of critical, now 8 % of critical)
+asked: resonance, driven oscillator, forced oscillation, resonance of an oscillator
+also: driven oscillator forced vibration natural frequency amplitude phase tacoma bridge damping
+-->
+<script>
+const own = fred.slider("Its own frequency", .5, 5, 2, "Hz", .05), shake = fred.slider("Shaken at", .1, 8, 1.6, "Hz", .05), soft = fred.slider("Friction", 2, 100, 8, "% of critical", 1);
+const grow = f => { const r = f / own.value, z = soft.value / 100; return Math.sqrt((1 + (2 * z * r) ** 2) / ((1 - r * r) ** 2 + (2 * z * r) ** 2)); };
+const late = f => { const r = f / own.value, z = soft.value / 100; return Math.atan2(2 * z * r ** 3, 1 - r * r + (2 * z * r) ** 2); };
+fred.drawing(300, (g, w, h, seconds) => {
+  const p = 2 * Math.PI * shake.value * seconds * Math.min(1, 1.2 / shake.value), x = w / 2, A = 7, top = 26 + A * Math.sin(p), y = 165 + A * grow(shake.value) * Math.sin(p - late(shake.value)), far = Math.min(Math.max(y, top + 40), h - 46);
+  g.lineWidth = 3; g.path("blue", [x - 80, top], [x + 80, top]); g.lineWidth = 2;
+  g.path("ink", [x, top], [x, top + 8], ...Array.from({ length: 20 }, (_, i) => [x + (i % 2 ? 14 : -14), top + 8 + (far - top - 16) * (i + .5) / 20]), [x, far]);
+  g.area("orange", [[x - 34, far], [x + 34, far], [x + 34, far + 42], [x - 34, far + 42]]);
+  const mark = (x, mid, a, c, s) => { g.path(c, [x, mid - a], [x, mid + a]); g.path(c, [x - 6, mid - a], [x + 6, mid - a]); g.path(c, [x - 6, mid + a], [x + 6, mid + a]); g.words(s, x + 12, mid + 5, c); };
+  mark(x + 110, 26, A, "blue", "shaken by 1 cm"); mark(x + 110, 186, Math.min(A * grow(shake.value), 95), "orange", `swings by ${fred.show(grow(shake.value), "cm")}`);
+  if (shake.value > 1.2) g.words(`shown ${fred.show(shake.value / 1.2)} times slower`, 0, 15, "mute");
+});
+fred.graph({ x: "Shaken at, Hz", y: "Swing for 1 cm of shaking, cm", from: .1, to: 8, curve: grow, mark: () => shake.value, height: 230 });
+fred.number("Swing for 1 cm", "cm", () => grow(shake.value));
+fred.number("It follows late by", "°", () => late(shake.value) * 180 / Math.PI);
+fred.number("Most it can grow", "times", () => { let m = 0; for (let f = own.value * .2; f < own.value * 1.3; f += own.value / 2000) m = Math.max(m, grow(f)); return m; });
+</script>

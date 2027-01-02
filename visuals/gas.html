@@ -1,0 +1,33 @@
+<!--
+title: Gas in a box
+group: Physics 17
+about: Pressure is nothing but the hits of countless particles on the wall. More particles, more heat or less room mean more hits. They are not all equally fast, and the curve shows how the speeds are spread. They also fly toward you and away from you, so a slow-looking one may be fast.
+controls: Particles (20 to 400, now 200); Temperature (50 K to 1,000 K, now 300 K); Volume (25% to 100%, now 100%); Gas (helium / nitrogen / xenon, now nitrogen)
+fits: helium => Gas=helium | xenon => Gas=xenon | nitrogen => Gas=nitrogen
+asked: gas, ideal gas, ideal gas law, gas law, gas molecules, kinetic theory of gases
+also: ideal gas law temperature pressure volume kinetic theory maxwell boltzmann distribution thermodynamics molecules
+-->
+<script>
+const count = fred.slider("Particles", 20, 400, 200, "", 10), heat = fred.slider("Temperature", 50, 1000, 300, "K", 10), room = fred.slider("Volume", 25, 100, 100, "%", 1), kind = fred.choice("Gas", { helium: 4.003, nitrogen: 28.01, xenon: 131.3 }, "nitrogen");
+const spread = () => Math.sqrt(8.3145 * heat.value / (kind.value / 1000)), law = () => count.value / 200 * heat.value / 300 * 100 / room.value;
+const normal = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+const all = Array.from({ length: 400 }, () => ({ x: Math.random(), y: Math.random(), u: normal(), v: normal(), z: normal() })); /* z: toward you and away, seen only in the color */
+let was = 0, hits = [], counted = NaN;
+fred.drawing(430, (g, w, h, seconds) => {
+  const H = 230, k = .28, W = w - 8, wall = 4 + W * room.value / 100, dt = Math.min(.05, Math.max(0, seconds - was)), s = spread() * k; was = seconds; if (seconds < .05) hits = [];
+  g.path("ink", [wall, 4], [4, 4], [4, H], [wall, H]); g.area("mute", [[wall, 4], [wall + 8, 4], [wall + 8, H], [wall, H]]); g.area("mute", [[wall + 8, H / 2 - 5], [Math.min(w, wall + 90), H / 2 - 5], [Math.min(w, wall + 90), H / 2 + 5], [wall + 8, H / 2 + 5]]);
+  const R = Math.min(4, 2 + Math.cbrt(kind.value) / 3), BW = wall - 4 - 2 * R, BH = H - 4 - 2 * R; let push = 0;
+  for (let i = 0; i < count.value; i++) { const p = all[i]; p.x = Math.min(p.x * 1, 1); let x = p.x * W, y = p.y * BH; x += p.u * s * dt; y += p.v * s * dt; if (x < 0) { x = -x; p.u = Math.abs(p.u); } if (x > BW) { x = Math.max(0, 2 * BW - x); push += 2 * Math.abs(p.u) * s; p.u = -Math.abs(p.u); } if (y < 0) { y = -y; p.v = Math.abs(p.v); } if (y > BH) { y = Math.max(0, 2 * BH - y); p.v = -Math.abs(p.v); } p.x = x / W; p.y = y / BH; const q = Math.hypot(p.u, p.v, p.z) * spread() / 900; g.dot(4 + R + x, 4 + R + y, R, q < .25 ? "blue" : q < .6 ? "violet" : "red"); }
+  if (dt) hits.push([seconds, push * kind.value, dt]); while (hits.length && hits[0][0] < seconds - 5) hits.shift();
+  const time = hits.reduce((a, b) => a + b[2], 0); counted = time > 2 ? hits.reduce((a, b) => a + b[1], 0) / time / BH / (200 * 8314.5 * 300 * k * k / (W * BH)) : NaN;
+  /* how many of them are how fast */
+  const top = H + 26, B = h - 24, most = 2400, bins = 30, n = Array(bins).fill(0), S = spread(); for (let i = 0; i < count.value; i++) { const b = Math.floor(Math.hypot(all[i].u, all[i].v, all[i].z) * S / most * bins); if (b < bins) n[b]++; }
+  const curve = q => Math.sqrt(2 / Math.PI) * q * q / S ** 3 * Math.exp(-q * q / 2 / S / S), tall = (B - top) / Math.max(curve(Math.SQRT2 * S), .0012) * .9, X = q => 4 + q / most * W;
+  n.forEach((c, i) => { const y = B - c / count.value / (most / bins) * tall; if (c) g.area("blue", [[X(i * most / bins) + 1, B], [X((i + 1) * most / bins) - 1, B], [X((i + 1) * most / bins) - 1, y], [X(i * most / bins) + 1, y]], .35); });
+  g.path("orange", Array.from({ length: 201 }, (_, i) => [X(i / 200 * most), B - curve(i / 200 * most) * tall])); g.path("mute", [4, B], [w - 4, B]);
+  for (const q of [0, 500, 1000, 1500, 2000]) g.words(fred.show(q, q ? "" : "m/s"), X(q), B + 18, "mute", q ? "center" : "left"); g.words("how many are how fast", w - 4, top + 4, "mute", "right");
+});
+fred.number("Pressure, by the gas law", "times the first", law);
+fred.number("Counted from the hits on the piston", "times", () => Number.isNaN(counted) ? "counting…" : counted);
+fred.number("Most are about this fast", "m/s", () => Math.SQRT2 * spread());
+</script>

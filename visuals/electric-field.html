@@ -1,0 +1,34 @@
+<!--
+title: Electric field of charges
+group: Physics 15
+about: The lines show which way a positive charge would be pushed, and where they are dense the push is strong. They begin on positive charges and end on negative ones. Drag the charges.
+asked: electric field, electric field lines, field lines, coulomb's law, electric dipole, dipole
+also: electrostatics coulomb law field lines dipole potential voltage force charge equipotential
+-->
+<script>
+let charges = [{ x: -6, y: 0, q: 1 }, { x: 6, y: 0, q: -1 }], held = 0;
+const W = 160, H = 86, off = new OffscreenCanvas(W, H), pen = off.getContext("2d"), image = pen.createImageData(W, H), K = 30; /* px for a centimeter */
+const field = (x, y, not) => { let a = 0, b = 0; for (const c of charges) if (c !== not) { const dx = x - c.x, dy = y - c.y, r = Math.hypot(dx, dy) || 1e-6; a += c.q * dx / r ** 3; b += c.q * dy / r ** 3; } return [a, b]; };
+const size = () => Math.max(c.clientWidth, 480), put = p => [size() / 2 + p.x * K, 200 - p.y * K];
+const c = fred.drawing(400, (g, w, h) => {
+  const d = image.data;
+  for (let i = 0; i < W * H; i++) { const x = ((i % W + .5) / W - .5) * w / K, y = -((Math.floor(i / W) + .5) / H - .5) * h / K; let v = 0; for (const c of charges) v += c.q / Math.max(.3, Math.hypot(x - c.x, y - c.y)); const s = 1 - Math.exp(-Math.abs(v) * 1.6); d[i * 4] = v > 0 ? 214 : 56; d[i * 4 + 1] = v > 0 ? 62 : 110; d[i * 4 + 2] = v > 0 ? 60 : 226; d[i * 4 + 3] = 130 * s; }
+  pen.putImageData(image, 0, 0); g.drawImage(off, 0, 0, w, h);
+  const all = charges.reduce((s, c) => s + c.q, 0), way = all < 0 ? -1 : 1; g.lineWidth = 1.4;
+  const line = (x, y, way) => { const at = [[x, y]]; for (let i = 0; i < 900; i++) { const [a, b] = field(x, y), m = Math.hypot(a, b); if (!m) break; const X = x + way * a / m * .05, Y = y + way * b / m * .05, [c1, c2] = field(X, Y), n = Math.hypot(c1, c2); x += way * (a / m + c1 / n) * .05; y += way * (b / m + c2 / n) * .05; at.push([x, y]); if (Math.abs(x) > w / K / 2 + 3 || Math.abs(y) > h / K / 2 + 3 || charges.some(c => c.q * way < 0 && Math.hypot(x - c.x, y - c.y) < .25)) break; } return at; };
+  for (const c of charges) if (c.q * way > 0) for (let i = 0, n = 14 * Math.abs(c.q); i < n; i++) {
+    const a = (i + .5) / n * 2 * Math.PI, at = line(c.x + .3 * Math.cos(a), c.y + .3 * Math.sin(a), way).map(([x, y]) => [w / 2 + x * K, h / 2 - y * K]); g.globalAlpha = .75; g.path("ink", at);
+    const m = Math.min(Math.floor(at.length * .45), 34); if (at.length > 12) { const [p, q] = way > 0 ? [at[m], at[m + 2] ?? at[m]] : [at[m + 2] ?? at[m], at[m]], t = Math.atan2(q[1] - p[1], q[0] - p[0]); g.area("ink", [[q[0] + 6 * Math.cos(t), q[1] + 6 * Math.sin(t)], [q[0] - 5 * Math.cos(t - .6), q[1] - 5 * Math.sin(t - .6)], [q[0] - 5 * Math.cos(t + .6), q[1] - 5 * Math.sin(t + .6)]]); } g.globalAlpha = 1;
+  }
+  g.lineWidth = 2.5;
+  charges.forEach((c, i) => { const [x, y] = [w / 2 + c.x * K, h / 2 - c.y * K], [a, b] = field(c.x, c.y, c), m = Math.hypot(a, b) * Math.abs(c.q), L = Math.min(90, 22 + 420 * m), s = Math.sign(c.q); g.dot(x, y, 14, c.q > 0 ? "red" : "blue"); g.lineWidth = 2.5; g.path("paper", [x - 6, y], [x + 6, y]); if (c.q > 0) g.path("paper", [x, y - 6], [x, y + 6]); if (m > 1e-6) g.arrow(x + s * a / Math.hypot(a, b) * 16, y - s * b / Math.hypot(a, b) * 16, x + s * a / Math.hypot(a, b) * (16 + L), y - s * b / Math.hypot(a, b) * (16 + L), "orange", i === held ? "force" : ""); });
+});
+fred.grab(c, () => charges.map(put), (i, x, y) => { held = i; const w = size() / 2 / K - .6; charges[i].x = Math.max(-w, Math.min(w, (x - size() / 2) / K)); charges[i].y = Math.max(-6.1, Math.min(6.1, (200 - y) / K)); });
+const more = q => () => { const n = charges.length; if (n < 9) { charges.push({ x: (n * 3.7) % 14 - 7, y: (n * 2.9) % 9 - 4.5, q }); held = n; } };
+fred.button("Add a positive charge", more(1)); fred.button("Add a negative charge", more(-1)); fred.button("Take one away", () => { if (charges.length > 1) { charges.pop(); held = Math.min(held, charges.length - 1); } });
+fred.button("Two alike", () => { charges = [{ x: -5, y: 0, q: 1 }, { x: 5, y: 0, q: 1 }]; held = 0; });
+fred.button("Two plates", () => { charges = []; for (let i = -2; i <= 2; i++) charges.push({ x: -4, y: i * 1.5, q: 1 }, { x: 4, y: i * 1.5, q: -1 }); held = 0; });
+fred.number("Each charge", "nC", () => 1);
+fred.number("Force on the one you moved last", "µN", () => { const c = charges[held], [a, b] = field(c.x, c.y, c); return 8.98755e9 * 1e-18 * 1e4 * 1e6 * Math.hypot(a, b) * Math.abs(c.q); });
+fred.number("Field there", "kV/m", () => { const c = charges[held], [a, b] = field(c.x, c.y, c); return 8.98755e9 * 1e-9 * 1e4 / 1000 * Math.hypot(a, b); });
+</script>

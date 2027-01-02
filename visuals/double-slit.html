@@ -1,0 +1,30 @@
+<!--
+title: Light through two slits
+group: Physics 14
+about: Light through two fine slits makes bright and dark stripes, because it goes through both as a wave. Single photons land one at a time as dots, and still the stripes build up.
+controls: Wave length (400 nm to 700 nm, now 630 nm); Distance between the slits (0.05 mm to 1 mm, now 0.25 mm); Width of a slit (0.01 mm to 0.2 mm, now 0.05 mm); Distance to the screen (0.5 m to 5 m, now 2 m); Open (both slits / one slit, now both slits)
+fits: single slit => Open=one slit
+asked: double slit, double slit experiment, young's double slit experiment, two slits, two slit experiment, single slit, single slit experiment
+also: young experiment interference diffraction photon wave particle duality quantum wavelength laser
+-->
+<script>
+const wave = fred.slider("Wave length", 400, 700, 630, "nm", 5), apart = fred.slider("Distance between the slits", .05, 1, .25, "mm", .01), wide = fred.slider("Width of a slit", .01, .2, .05, "mm", .005), far = fred.slider("Distance to the screen", .5, 5, 2, "m", .1);
+const slits = fred.choice("Open", ["both slits", "one slit"]), one = () => slits.name === "one slit";
+const sinc = x => Math.abs(x) < 1e-9 ? 1 : Math.sin(x) / x, angle = y => y / 1000 / Math.hypot(y / 1000, far.value);
+const bright = y => { const s = angle(y), q = Math.PI * s / (wave.value * 1e-9); return sinc(q * wide.value / 1000) ** 2 * (one() ? 1 : Math.cos(q * apart.value / 1000) ** 2); };
+const color = nm => { const [r, g, b] = nm < 440 ? [(440 - nm) / 60, 0, 1] : nm < 490 ? [0, (nm - 440) / 50, 1] : nm < 510 ? [0, 1, (510 - nm) / 20] : nm < 580 ? [(nm - 510) / 70, 1, 0] : nm < 645 ? [1, (645 - nm) / 65, 0] : [1, 0, 0]; return [r, g, b].map(v => Math.round(255 * Math.min(1, v + .08))); };
+let dots = [], key;
+fred.drawing(190, (g, w, h, seconds) => {
+  const R = 30, [r, gr, b] = color(wave.value), now = [wave.value, apart.value, wide.value, far.value, slits.name].join();
+  if (now !== key || seconds < .05) { key = now; dots = []; }
+  g.fillStyle = "rgb(3 3 3)"; g.beginPath(); g.rect(0, 0, w, h); g.fill();
+  for (let x = 0; x < w; x++) { g.fillStyle = `rgb(${r} ${gr} ${b} / ${bright((x / w - .5) * 2 * R) ** .7})`; g.beginPath(); g.rect(x, 24, 1.2, 62); g.fill(); }
+  g.words("the screen", 8, 17, "rgb(200 200 195)"); g.words("the same light, one photon at a time", 8, 107, "rgb(200 200 195)");
+  for (let i = 0; i < 400 && dots.length < 2600 && i < 12; i++) { const y = Math.random(); if (Math.random() < bright((y - .5) * 2 * R)) dots.push([y, Math.random()]); }
+  g.fillStyle = `rgb(${r} ${gr} ${b})`; for (const [x, y] of dots) { g.beginPath(); g.rect(x * w, 114 + y * (h - 120), 1.6, 1.6); g.fill(); }
+});
+fred.graph({ x: "Place on the screen, mm", y: "Brightness, %", from: -30, to: 30, curve: y => 100 * bright(y), height: 210 });
+fred.number("From one bright stripe to the next", "mm", () => one() ? "–" : far.value * wave.value * 1e-9 / (apart.value / 1000) * 1000);
+fred.number("The bright middle is wide", "mm", () => 2000 * far.value * Math.tan(Math.asin(Math.min(.99, wave.value * 1e-9 / (wide.value / 1000)))));
+fred.number("Energy of one photon", "eV", () => 1239.84 / wave.value);
+</script>

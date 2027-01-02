@@ -1,0 +1,28 @@
+<!--
+title: Sound of something that passes
+group: Physics 11
+about: A moving source pushes its waves together in front and pulls them apart behind, so a siren sounds higher as it comes and lower as it leaves. Faster than sound, the waves pile up into a cone: the bang.
+controls: Speed (0 of sound to 2.5 of sound, now 0.5 of sound); Tone (100 Hz to 2,000 Hz, now 600 Hz)
+fits: sonic boom => Speed=1.5 | mach cone => Speed=1.5 | supersonic => Speed=1.5
+asked: doppler effect, doppler, sonic boom, mach cone
+also: doppler effect sonic boom mach cone siren shock wave frequency redshift radar speed
+-->
+<script>
+const fast = fred.slider("Speed", 0, 2.5, .5, "of sound", .05), tone = fred.slider("Tone", 100, 2000, 600, "Hz", 10);
+const ahead = () => fast.value < 1 ? tone.value / (1 - fast.value) : NaN, behind = () => tone.value / (1 + fast.value);
+fred.drawing(340, (g, w, h, seconds) => {
+  const C = 120, T = .28, v = C * fast.value, LOOP = Math.min(9, (w + 420) / Math.max(v, 1)), t = seconds % LOOP, x = s => w / 2 + v * (s - LOOP / 2), y = h / 2;
+  g.lineWidth = 1.6; for (let k = Math.floor(t / T); k > (t - 7) / T; k--) { const r = (t - k * T) * C; if (r > 0) { g.globalAlpha = Math.max(.08, .9 - r / 800); g.ring(x(k * T), y, r, "blue"); } } g.globalAlpha = 1; g.lineWidth = 2;
+  const X = x(t);
+  if (fast.value > 1) { const m = Math.asin(1 / fast.value), L = 900; g.lineWidth = 3; g.path("red", [X - L * Math.cos(m), y - L * Math.sin(m)], [X, y], [X - L * Math.cos(m), y + L * Math.sin(m)]); g.lineWidth = 2; }
+  g.dot(X, y, 8, "orange"); if (v) g.arrow(X + 12, y, X + 14 + 36 * fast.value, y, "orange");
+  g.words("behind", 6, y - 8, "mute", "left", true); g.words("ahead", w - 6, y - 8, "mute", "right", true);
+});
+fred.button("Hear it pass", () => { const a = new AudioContext(), o = a.createOscillator(), v = a.createGain(), m = Math.min(fast.value, .9), n = 400, T = 4, c = 343, d = 15, f = new Float32Array(n), l = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const t = (i / n - .5) * T, s = m * c, q = 1 - m * m, e = (t - Math.sqrt(t * t * m * m + q * d * d / c / c)) / q, r = Math.hypot(s * e, d); f[i] = tone.value / (1 + m * s * e / r); l[i] = Math.min(.3, .3 * d / r); } /* what arrives now left a little earlier */
+  o.frequency.setValueCurveAtTime(f, a.currentTime, T); v.gain.setValueCurveAtTime(l, a.currentTime, T); o.connect(v).connect(a.destination); o.start(); o.stop(a.currentTime + T); o.onended = () => a.close(); });
+fred.number("Speed in air", "km/h", () => fast.value * 343 * 3.6);
+fred.number("Ahead you hear", "", () => fast.value < 1 ? fred.show(ahead(), "Hz") : "nothing until it has passed");
+fred.number("Behind you hear", "Hz", behind);
+fred.number("Half the angle of the cone", "", () => fast.value >= 1 ? fred.show(Math.asin(1 / fast.value) * 180 / Math.PI, "°") : "no cone below the speed of sound");
+</script>

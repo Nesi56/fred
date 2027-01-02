@@ -1,0 +1,29 @@
+<!--
+title: Standing waves on a string
+group: Physics 9
+about: Two equal waves that run against each other on a string add up to one that stands still: some places never move, others swing the most. Only whole numbers of half waves fit, and that gives a string its notes.
+controls: Half waves that fit (1 to 8, now 3); Length (0.2 m to 2 m, now 0.65 m); Tension (10 N to 200 N, now 70 N); Mass of the string (0.3 g/m to 10 g/m, now 0.4 g/m); Show (both waves and their sum / the sum alone, now both waves and their sum); or what is wanted: Lowest note of the string (it then sets tension)
+asked: standing wave, standing waves, guitar string, vibrating string, vibrating guitar string
+also: harmonics overtones nodes guitar string frequency tension music sound
+-->
+<script>
+const n = fred.slider("Half waves that fit", 1, 8, 3, "", 1), long = fred.slider("Length", .2, 2, .65, "m", .01), pull = fred.slider("Tension", 10, 200, 70, "N", 1), heavy = fred.slider("Mass of the string", .3, 10, .4, "g/m", .1), show = fred.choice("Show", ["both waves and their sum", "the sum alone"]);
+const speed = () => Math.sqrt(pull.value / (heavy.value / 1000)), note = k => k * speed() / 2 / long.value;
+const NOTES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+const named = f => { const k = Math.round(69 + 12 * Math.log2(f / 440)); return NOTES[((k % 12) + 12) % 12] + (Math.floor(k / 12) - 1); };
+fred.drawing(260, (g, w, h, seconds) => {
+  const x0 = 30, x1 = w - 30, y = h / 2, A = 42, p = seconds * 2.4, line = f => Array.from({ length: 241 }, (_, i) => [x0 + (x1 - x0) * i / 240, y - A * f(n.value * Math.PI * i / 240)]);
+  if (show.name !== "the sum alone") { g.globalAlpha = .75; g.path("blue", line(x => Math.sin(x - p))); g.path("green", line(x => Math.sin(x + p))); g.globalAlpha = 1; g.words("to the right", x0, 16, "blue"); g.words("to the left", x0 + 92, 16, "green"); }
+  g.globalAlpha = .16; g.area("orange", [...line(x => 2 * Math.sin(x)), ...line(x => -2 * Math.sin(x)).reverse()]); g.globalAlpha = 1;
+  g.lineWidth = 3.5; g.path("orange", line(x => 2 * Math.sin(x) * Math.cos(p))); g.lineWidth = 2;
+  for (let i = 0; i <= n.value; i++) g.dot(x0 + (x1 - x0) * i / n.value, y, i % n.value ? 5 : 7, "ink");
+  g.words("the dots never move", x1, h - 6, "mute", "right");
+});
+const play = k => { const a = new AudioContext(), v = a.createGain(), o = a.createOscillator(); o.frequency.value = note(k); v.gain.setValueAtTime(.25, a.currentTime); v.gain.exponentialRampToValueAtTime(.001, a.currentTime + 1.6); o.connect(v).connect(a.destination); o.start(); o.stop(a.currentTime + 1.6); o.onended = () => a.close(); };
+fred.button("Hear this note", () => play(n.value));
+fred.number("Frequency", "Hz", () => note(n.value));
+fred.number("Nearest note", "", () => named(note(n.value)));
+fred.number("Lowest note of the string", "Hz", () => note(1), [pull, heavy, long]);
+fred.number("Wave length on the string", "m", () => 2 * long.value / n.value);
+fred.number("Speed of the waves", "m/s", speed);
+</script>

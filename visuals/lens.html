@@ -1,0 +1,38 @@
+<!--
+title: Lens and image
+group: Physics 12
+about: Where a lens puts the image of a thing, and how large. Three rays are enough to find it. Inside the focal length a collecting lens makes a magnifying glass. Drag the arrow.
+controls: Lens (collecting / spreading, now collecting); Focal length (5 cm to 50 cm, now 20 cm); The thing is away by (2 cm to 100 cm, now 45 cm); It is tall (2 cm to 16 cm, now 9 cm)
+fits: concave => Lens=spreading | diverging => Lens=spreading | convex => Lens=collecting | converging => Lens=collecting | magnifying glass => Lens=collecting; Focal length=10; The thing is away by=6; It is tall=3
+asked: lens, convex lens, concave lens, converging lens, diverging lens, ray diagram of a lens, magnifying glass
+also: optics focal length magnification ray diagram convex concave camera eye glasses magnifier real virtual image
+-->
+<script>
+const kind = fred.choice("Lens", { collecting: 1, spreading: -1 }), focus = fred.slider("Focal length", 5, 50, 20, "cm", 1), away = fred.slider("The thing is away by", 2, 100, 45, "cm", 1), tall = fred.slider("It is tall", 2, 16, 9, "cm", .5);
+const f = () => focus.value * kind.value, image = () => away.value === f() ? Infinity : 1 / (1 / f() - 1 / away.value), big = () => -image() / away.value;
+const c = fred.drawing(360, (g, w, h) => {
+  const k = w / 210, v = 6, x0 = w / 2, y0 = h / 2, F = f(), d = away.value, H = tall.value, P = (x, y) => [x0 + x * k, y0 - y * v], di = image(), hi = H * big(), end = w / 2 / k;
+  g.path("mute", [0, y0], [w, y0]);
+  const L = 145; g.globalAlpha = .18;
+  if (kind.value > 0) g.area("blue", [...Array.from({ length: 21 }, (_, i) => { const t = i / 10 - 1; return [x0 + 13 * (1 - t * t), y0 + t * L]; }), ...Array.from({ length: 21 }, (_, i) => { const t = 1 - i / 10; return [x0 - 13 * (1 - t * t), y0 + t * L]; })]);
+  else g.area("blue", [...Array.from({ length: 21 }, (_, i) => { const t = i / 10 - 1; return [x0 + 4 + 11 * t * t, y0 + t * L]; }), ...Array.from({ length: 21 }, (_, i) => { const t = 1 - i / 10; return [x0 - 4 - 11 * t * t, y0 + t * L]; })]);
+  g.globalAlpha = 1; g.path("blue", [x0, y0 - L], [x0, y0 + L]);
+  for (const s of [-1, 1]) { g.dot(...P(s * Math.abs(F), 0), 4, "ink"); g.words("F", P(s * Math.abs(F), 0)[0], y0 + 20, "mute", "center"); }
+  /* each ray: to the lens at a height, and on with the slope the lens gives it */
+  const rays = [["orange", H], ["green", 0], ["violet", d === F ? NaN : -H * F / (d - F)]];
+  for (const [ink, at] of rays) {
+    if (!Number.isFinite(at) || Math.abs(at) * v > h) continue;
+    const slope = (at - H) / d - at / F;
+    g.path(ink, P(-d, H), P(0, at), P(end, at + slope * end));
+    if (di < 0) { g.setLineDash([3, 5]); g.path(ink, P(0, at), P(Math.max(di, -end), at + slope * Math.max(di, -end))); g.setLineDash([]); }
+  }
+  g.lineWidth = 3; g.arrow(...P(-d, 0), ...P(-d, H), "ink"); g.words("the thing", P(-d, 0)[0], y0 + 20, "ink", "center", true);
+  if (Number.isFinite(di)) { if (di < 0) g.setLineDash([5, 5]); g.arrow(...P(di, 0), ...P(di, hi), "red"); g.setLineDash([]); if (Math.abs(di) < end) g.words("its image", P(di, 0)[0], y0 + (hi < 0 ? -8 : 20) + (di < 0 ? 17 : 0), "red", "center", true); }
+  g.lineWidth = 2;
+});
+fred.grab(c, () => { const w = Math.max(c.clientWidth, 480); return [[w / 2 - away.value * w / 210, 180 - tall.value * 6]]; }, (_, x, y) => { const w = Math.max(c.clientWidth, 480); away.value = (w / 2 - x) / (w / 210); tall.value = (180 - y) / 6; });
+fred.number("The image is at", "", () => !Number.isFinite(image()) ? "no image, the rays leave side by side" : `${fred.show(Math.abs(image()), "cm")} ${image() > 0 ? "behind the lens" : "in front of it"}`);
+fred.number("Size", "times", () => Number.isFinite(big()) ? Math.abs(big()) : "–");
+fred.number("It is", "", () => !Number.isFinite(image()) ? "–" : image() > 0 ? "upside down, and can be caught on a screen" : "upright, seen only through the lens");
+fred.number("Strength of the lens", "dioptres", () => 100 / f());
+</script>
