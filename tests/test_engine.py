@@ -4,7 +4,7 @@ These need the weights, so they are skipped where the model is not installed:
     FRED_MODEL=~/.local/share/fred/Qwen4-35B-A3B-Tarkh-v2-L.tarkh python3 -m unittest tests.test_engine
 Together they take a few minutes and about 7 GB of memory.
 """
-import base64, json, os, socket, struct, subprocess, tempfile, threading, time, unittest, urllib.error, urllib.request, zlib
+import base64, json, os, shutil, socket, struct, subprocess, tempfile, threading, time, unittest, urllib.error, urllib.request, zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -23,7 +23,7 @@ class Base(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.dir = tempfile.mkdtemp(); cls.port = port()
+        cls.dir = tempfile.mkdtemp(); cls.addClassCleanup(shutil.rmtree, cls.dir); cls.port = port() # what the chats leave there is large
         cls.log = open(cls.dir + "/engine.log", "w+")
         cls.proc = subprocess.Popen([str(HERE / "fred-engine"), "--model", str(MODEL), "--pairs", str(PAIRS), "--port", str(cls.port),
                                      "--context", "8192", "--chats", cls.dir + "/chats", "--keep", "2", "--memory", "6"] + cls.more, stdout=cls.log, stderr=cls.log)
