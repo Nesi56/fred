@@ -15,8 +15,9 @@ say() { printf '\n%s\n' "$*"; }
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
 check_space() {
-  case $MODEL in M) need=16;; L) need=20;; XL) need=24;; *) die "MODEL must be M, L or XL";; esac
+  case $MODEL in M) need=10;; L) need=14;; XL) need=18;; *) die "MODEL must be M, L or XL";; esac
   mkdir -p "$SHARE"
+  if [ ! -f "$SHARE/$PLE" ]; then need=$((need + 6)); fi   # the second file, which all of them share
   if [ ! -f "$SHARE/$WEIGHTS" ]; then
     local free; free=$(df -BG --output=avail "$SHARE" | tail -1 | tr -dc 0-9)
     [ "$free" -ge "$need" ] || die "About $need GB of free space is needed in $SHARE. There is $free GB."

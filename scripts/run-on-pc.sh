@@ -56,12 +56,18 @@ trap stop EXIT
 trap 'exit 130' INT TERM
 
 free=$(awk '/^MemAvailable/ { printf "%d", $2 / 1048576 }' /proc/meminfo)
-if [ "$free" -lt 13 ]; then
-  say "Only $free GB of memory is free. The model wants about 12 GB, and what does not fit is read from the disk again for every word, which is several times slower."
+case $MODEL in M) wants=9;; XL) wants=16;; *) wants=12;; esac
+if [ "$free" -le "$wants" ]; then
+  say "Only $free GB of memory is free. This model wants about $wants GB, and what does not fit is read from the disk again for every word, which is several times slower."
   echo "The programs using the most memory right now:"
   ps -eo rss,comm --sort=-rss | awk 'NR > 1 && NR < 7 { printf "  %5.1f GB  %s\n", $1 / 1048576, $2 }'
   echo "Fred takes what is free and gives it back when you open something else, so closing a few of these now will speed him up."
+  if [ "$MODEL" != M ]; then echo "Or use the smaller model, which needs about 9 GB but makes more mistakes in code and maths: MODEL=M ./scripts/run-on-pc.sh"; fi
 fi
+# A laptop that saves power keeps its processor slow.
+power=$(powerprofilesctl get 2>/dev/null || true)
+case $power in balanced | power-saver) if powerprofilesctl list 2>/dev/null | grep -q performance; then
+  say "This computer is set to \"$power\". Fred may write faster after this: powerprofilesctl set performance"; fi;; esac
 say "Loading the model. The first time takes a few minutes."
 bash "$start" > "$log" 2>&1 &
 engine=$!

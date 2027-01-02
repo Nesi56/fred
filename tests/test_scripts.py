@@ -3,7 +3,7 @@
 run-on-pc.sh is run for real, with a stand-in engine in place of the 12 GB model, so that a
 mistake in it shows up here and not the first time somebody tries to start Fred.
 """
-import json, os, re, signal, socket, subprocess, sys, tempfile, time, unittest, urllib.error, urllib.request
+import json, os, re, shutil, signal, socket, subprocess, sys, tempfile, time, unittest, urllib.error, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -76,8 +76,9 @@ class Shell(unittest.TestCase):
 class Starting(unittest.TestCase):
     """Really runs ./scripts/run-on-pc.sh, with a stand-in engine."""
 
-    def start(self, end):
-        """Starts Fred, waits for his page, calls end(script, engine) and gives back all that was said."""
+    def start(self, end, free=40, power="performance"):
+        """Starts Fred, waits for his page, calls end(script, engine) and gives back all that was said.
+        The computer says that it has this much memory free, in GB, and that it is set to this power."""
         with tempfile.TemporaryDirectory() as tmp:
             share = Path(tmp) / ".local/share/fred"
             share.mkdir(parents=True)
@@ -86,8 +87,12 @@ class Starting(unittest.TestCase):
             engine = Path(tmp) / "stand-in-engine"
             engine.write_text(STAND_IN)
             engine.chmod(0o755)
+            tools = Path(tmp) / "bin"; tools.mkdir()
+            for name, does in {"awk": f"""case "$*" in *MemAvailable*) printf {free};; *) exec {shutil.which("awk")} "$@";; esac""",
+                               "powerprofilesctl": f"""case $1 in get) echo {power};; list) printf '%s\\n' '  performance:' '* balanced:' '  power-saver:';; esac"""}.items():
+                (tools / name).write_text(f"#!/bin/sh\n{does}\n"); (tools / name).chmod(0o755)
             port, engine_port = free_port(), free_port()
-            env = {**os.environ, "HOME": tmp, "FRED_PORT": str(port), "FRED_ENGINE_PORT": str(engine_port),
+            env = {**os.environ, "HOME": tmp, "PATH": f"{tools}:{os.environ['PATH']}", "FRED_PORT": str(port), "FRED_ENGINE_PORT": str(engine_port),
                    "FRED_ENGINE_BIN": str(engine), "FRED_CTX": "8192", "FRED_DATA": tmp + "/fred-data",
                    "FRED_CACHE": tmp + "/.cache/fred", "DISPLAY": "", "WAYLAND_DISPLAY": ""}
             run = subprocess.Popen(["bash", "scripts/run-on-pc.sh"], cwd=HERE, env=env, start_new_session=True, preexec_fn=hear_ctrl_c,
@@ -120,10 +125,13 @@ class Starting(unittest.TestCase):
         code, out = self.start(lambda script, engine: os.killpg(script, signal.SIGINT))
         self.assertNotIn("stopped by himself", out, out[-2000:])
         self.assertIn(code, (0, 130))
+        self.assertNotIn("of memory is free", out)       # there is enough of it, and the processor is not held back
+        self.assertNotIn("powerprofilesctl", out)
 
     def test_it_says_so_when_memory_runs_out(self):
-        code, out = self.start(lambda script, engine: os.kill(engine, signal.SIGKILL))  # what Linux does then
-        self.assertIn("memory ran out", out, out[-2000:])
+        code, out = self.start(lambda script, engine: os.kill(engine, signal.SIGKILL), free=5, power="balanced")  # what Linux does then
+        for said in ("Only 5 GB of memory is free. This model wants about 12 GB", "MODEL=M ./scripts/run-on-pc.sh", 'set to "balanced"', "powerprofilesctl set performance", "memory ran out"):
+            self.assertIn(said, out, out[-3000:])
         self.assertNotEqual(code, 0)
 
     def test_it_says_so_when_the_engine_crashes(self):
