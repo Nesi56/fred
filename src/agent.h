@@ -39,6 +39,7 @@ typedef struct Turn {
     int shows;             /* how often he has shown one page of his own, each time in place of the last */
     int hush;              /* his next reply is in words: nothing may be called in it */
     int again;             /* it came with Fred. 1: if he shows the same one once more, that takes its place. 2: only if he then names the result that is wanted. 3: the message asks for just this, as it is */
+    char *opened;          /* each that came with Fred and was shown in this turn, with its values, on a line of its own; the caller frees it */
     int unfit;             /* how often in this turn one that came with Fred was sent back before the user saw it: what he described cannot work */
     const Ready *fits;     /* the finished visual that the message seems to be about, or NULL */
     int see;               /* the message asks for something to be seen */

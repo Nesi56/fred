@@ -133,6 +133,25 @@ class TestReady(Server):
         _, shown, own, ev = self.show(one, {"title": "x", "ready": "pendulum"})
         self.assertEqual(len(list((own / "visuals").iterdir())), 2)
 
+    def test_he_comes_to_his_answer(self):
+        """Asked for a black hole, the small model opened all four that there are, then the same again, and never said a word."""
+        Engine.own = True
+        got, times, ev = self.asked("show me a black hole"); self.assertEqual((times, Engine.seen[0]["tool_choice"]), (1, "none")) # it is all that was asked for
+        got, times, ev = self.asked("show me how a black hole of 3 Suns bends light"); self.assertNotIn("tool_choice", Engine.seen[0]) # there he has something to do
+        divider = {"title": "x", "ready": "voltage-divider", "start": "Supply=5; Output=3.3"}; enough = "Not run: the user has it, and it stays as it is. Answer the user now, in words."
+        for text, says, done in (("show me a voltage divider that makes 3.3 V out of 5 V", "Output: 3.3 V; Heat: 1 mW.", 1), ("show me a voltage divider that makes 3.3 V out of 5 V", "Output: 3.35 V; Heat: 13.3 mW.", 0), ("show me a voltage divider that makes 3.3 V out of 48 V", "Output: 3.3 V.", 0)):
+            with self.subTest(text=text, says=says): # every value that was named is there: as it is set, or as what comes out. 48 V is only the most there could be
+                for call in (("show_visual", {**divider, "start": "Supply=5"}), ("show_visual", {"title": "x", "old_text": "12", "new_text": "5"}), ("read_file", {"path": "visuals/voltage-divider.html"})):
+                    Engine.seen, Engine.script = [], [[("show_visual", divider)], [call], "Drag it."]; self.send(text, says=[f"Its controls: Supply (1 V to 48 V, now 5 V).\nIt says now: {says}"])
+                    told = [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"]; self.assertEqual((told[1] == enough, Engine.seen[-1].get("tool_choice") == "none"), (bool(done), bool(done)), told[1])
+        told, shown, own, ev = self.show(divider, {"title": "x", "ready": "pendulum"}, text="show me a voltage divider that makes 3.3 V out of 5 V and a pendulum", says=["It says now: Output: 3.3 V; Supply: 5 V."]); self.assertEqual(len(shown), 2) # there was more in the message
+        look, fall = {"title": "x", "ready": "black-hole-look"}, {"title": "x", "ready": "black-hole-fall"}
+        told, shown, own, ev = self.show(look, fall, {**look, "title": "y"})
+        self.assertEqual((len(shown), told[2], Engine.seen[-1]["tool_choice"]), (2, "Not run: the user has it, and it stays as it is. Answer the user now, in words.", "none"))
+        told, shown, own, ev = self.show(look, {**look, "start": "Show=motion toward and away from you"}, {**look, "start": "Outer edge of the disk=6"}); self.assertEqual(len(shown), 3) # with other values it is another
+        every = [{"title": "x", "ready": n} for n in sorted(PAGES)[:8]]
+        told, shown, own, ev = self.show(*every[:7]); self.assertEqual(len(shown), 6); self.assertTrue(told[6].startswith("Not run"), told[6])
+        self.assertEqual(len(self.show(look, chat=own.name)[1]), 1)                          # the next message begins anew
     def test_he_learns_how_to_lay_out_a_board_when_he_needs_it(self):
         told, shown, own, ev = self.show({"title": "Amp", "ready": "board-layout"}, {"title": "Amp", "ready": "board-layout", "start": "Parts=U1 DIP8 LM386; Nets=VCC U1.6"}, {"title": "Amp", "ready": "board-layout", "start": "Parts=U1 DIP8 LM386, J1 HDR2; Nets=VCC U1.6 J1.1"})
         self.assertIn(line(PAGES["board-layout"], "hint"), told[0]); self.assertEqual(len(list((own / "visuals").iterdir())), 1)

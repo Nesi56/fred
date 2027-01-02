@@ -999,6 +999,11 @@ char *ready_put(const Ready *v, const char *start, const char *kept) { /* its fi
     return name;
 }
 #define NO_FILE " %s is no file: it is a visual that comes with Fred. To show it, call show_visual with that name in ready."
+static void start_in(const Json *a, Buf *start) {
+    const Json *s = json_get(a, "start");
+    if (s && s->type == J_STR) buf_str(start, s->str);
+    for (const Json *x = s && s->type == J_OBJ ? s->child : NULL; x; x = x->next) if (x->type == J_STR) buf_fmt(start, "%s=%s; ", x->key, x->str); else if (x->type == J_NUM) buf_fmt(start, "%s=%.12g; ", x->key, x->num);
+}
 static void ready_visual(Turn *t, const Json *a, Buf *out, Json *result) { /* one of those that come with Fred */
     Buf near = { 0 }, start = { 0 };
     const Ready *v = ready_find(json_str(a, "ready", ""), &near);
@@ -1007,20 +1012,20 @@ static void ready_visual(Turn *t, const Json *a, Buf *out, Json *result) { /* on
         buf_free(&near);
         return;
     }
-    const Json *s = json_get(a, "start");
-    if (s && s->type == J_STR) buf_str(&start, s->str);
-    for (const Json *x = s && s->type == J_OBJ ? s->child : NULL; x; x = x->next) if (x->type == J_STR) buf_fmt(&start, "%s=%s; ", x->key, x->str); else if (x->type == J_NUM) buf_fmt(&start, "%s=%.12g; ", x->key, x->num);
+    start_in(a, &start);
+    Buf opened = { 0 };
+    buf_fmt(&opened, "%s%s %s\n", t->opened ? t->opened : "\n", v->name, start.n ? start.s : "");
     int values = start.n > 0, plain = t->again == 3, aims = *v->goal && start.n && strcasestr(start.s, v->goal);
     char *name = ready_put(v, start.s, t->kept), *says = NULL, *wrong = name && t->try ? t->try(t->user, name, &says) : NULL;
     const char *flaw = says ? strstr(says, "\nNot right yet: ") : NULL;
     buf_free(&start); buf_free(&near);
-    if (!name) { buf_str(out, "Error: it could not be saved. Is the disk full?"); return; }
+    if (!name) { buf_str(out, "Error: it could not be saved. Is the disk full?"); buf_free(&opened); return; }
     if (flaw && t->unfit < 2) { /* a circuit that cannot work is not shown: he gets two more tries */
         char *full = project_path(t->kept, name, 0);
         t->unfit++;
         if (full) remove(full);
         buf_fmt(out, "Error: this cannot work, so the user has not seen it. %s\nCall show_visual once more with ready, and with all of start put right, before you write anything.", flaw + 1);
-        free(full); free(name); free(says); free(wrong);
+        free(full); free(name); free(says); free(wrong); buf_free(&opened);
         return;
     }
     Json *l = json_arr(), *titles = json_arr();
@@ -1031,7 +1036,8 @@ static void ready_visual(Turn *t, const Json *a, Buf *out, Json *result) { /* on
     buf_fmt(out, "It is in the chat now, as %s, for the user to take hold of: %s. %s", name, v->title, v->about);
     if (says) buf_fmt(out, "\n%s", says);
     if (wrong) buf_fmt(out, "\nThe browser says that something in it does not work: %s", wrong);
-    if (plain) { /* and nothing that could be set */ }
+    free(t->opened); t->opened = buf_take(&opened);
+    if (plain) t->hush = !t->code; /* that is all he was asked for, and there was nothing to set. The small model went on and opened the next, and the next */
     else if (!values) buf_fmt(out, "\nIf the user named values of their own, call show_visual once more with ready and start, such as %s: that takes the place of this one.", v->hint[0] ? "Parts=...; Nets=..." : "Mass=3; Length=2, with the names of its controls");
     else if (t->again == 2) buf_fmt(out, "\nIf the user wanted a certain result (%s) and this is not it, call show_visual once more with %s=... in start, and the page finds what gives it: that takes the place of this one.", v->goal, v->goal);
     buf_str(out, "\nThen say in a few sentences what it shows and what to try, with the numbers that are given here. You cannot see it yourself, so do not say how it looks.");
@@ -1042,18 +1048,26 @@ static void ready_visual(Turn *t, const Json *a, Buf *out, Json *result) { /* on
     t->made = name;
 }
 #define SHOWS 4 /* the first, and three changes to it */
-static int shown_enough(const Turn *t, const char *args) { /* a small model goes on changing what works, and never gets to its answer */
-    if (t->shows < SHOWS) return 0;
+#define MANY 6 /* finished ones for one message */
+static int is_ready(const Json *a) { return *json_str(a, "ready", "") && !*json_str(a, "old_text", "") && (!*json_str(a, "html", "") || ready_named(json_str(a, "ready", ""))); }
+static int shown_enough(const Turn *t, const char *args) { /* a small model goes on changing what works, or opens the same ones again, and never gets to its answer */
     Json *a = json_parse(args);
+    const Ready *v = is_ready(a) ? ready_find(json_str(a, "ready", ""), NULL) : NULL;
     char *name = file_named(json_str(a, "title", ""));
-    int same = !*json_str(a, "ready", "") && (*json_str(a, "old_text", "") || made_as(t->made, name));
-    free(name); json_free(a);
-    return same;
+    Buf line = { 0 };
+    int yes = t->shows >= SHOWS && !*json_str(a, "ready", "") && (*json_str(a, "old_text", "") || made_as(t->made, name)), opens = -1;
+    if (v && t->opened) {
+        buf_fmt(&line, "\n%s ", v->name); start_in(a, &line); buf_str(&line, "\n");
+        for (const char *p = t->opened; (p = strchr(p, '\n')); p++) opens++;
+        yes = strstr(t->opened, line.s) || opens >= MANY;
+    }
+    free(name); json_free(a); buf_free(&line);
+    return yes;
 }
 static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fred's look goes in when it is served */
     const char *title = json_str(a, "title", ""), *html = json_str(a, "html", ""), *old = json_str(a, "old_text", "");
     const int bring = t->best && !t->made && t->page && !*html && !*old && !*json_str(a, "ready", ""); /* turn_run asks for what there is */
-    if (*json_str(a, "ready", "") && !*old && (!*html || ready_named(json_str(a, "ready", "")))) { ready_visual(t, a, out, result); return; }
+    if (is_ready(a)) { ready_visual(t, a, out, result); return; }
     if (!bring && !*json_str(a, "ready", "") && !*old && !*html) { /* he says how it is to begin, and forgets which one it is */
         const Ready *v = json_get(a, "start") ? t->fits ? t->fits : ready_find(title, NULL) : NULL;
         if (!v) { buf_fmt(out, "Error: html is missing. Say which of the finished ones in ready%s%s, or give a whole page of your own in html.", t->fits ? ", such as " : "", t->fits ? t->fits->name : ""); return; }
@@ -1981,6 +1995,34 @@ static int save_block(Turn *t, Json *m, const char *asked) {
     free(full); free(name); buf_free(&words);
     return ok;
 }
+/* "a voltage divider that makes 3.3 V out of 5 V": whether the visual says each of these numbers now, as the value of a control
+ * or as a result. Then it is done: the small model went on, read the page, and wrote the same values into it once more. */
+static int all_there(const char *asked, const char *result) {
+    static const char NUMBER[] = "0123456789.,";
+    const char *says = strstr(result, "\nIt says now: ");
+    int some = 0;
+    for (const char *p = asked; *p; p++) {
+        if (!isdigit((unsigned char)*p) || (p > asked && isalnum((unsigned char)p[-1]))) continue;
+        size_t n = strspn(p, NUMBER);
+        while (strchr(".,", p[n - 1])) n--;
+        int found = 0;
+        for (const char *q = result; !found && (q = memmem(q, strlen(q), p, n)); q += n) {
+            size_t whole = strspn(q, NUMBER); /* 3.3 is in 13.3 and in 3.35, and not meant by them. "1 V to 48 V, now 5 V": only the 5 counts */
+            while (strchr(".,", q[whole - 1])) whole--;
+            found = whole == n && q > result && !strchr(NUMBER, q[-1]) && ((says && q > says) || (q - result >= 4 && !strncmp(q - 4, "now ", 4)));
+        }
+        if (!found) return 0;
+        some = 1; p += n - 1;
+    }
+    return some;
+}
+static int at_it_again(const Turn *t, const char *name, const char *args) {
+    Json *a = json_parse(args);
+    const Ready *v = is_ready(a) ? ready_find(json_str(a, "ready", ""), NULL) : NULL;
+    int yes = strcmp(name, "show_visual") ? !strncmp(json_str(a, "path", ""), "visuals/", 8) : v ? v == t->fits : *json_str(a, "old_text", "") != 0;
+    json_free(a);
+    return yes;
+}
 static int only_says(const char *s) { /* "Let me fix that line.", when he can call nothing any more */
     static const char *const BEGINS[] = { "Let me ", "Let's ", "Now let me ", "I'll ", "I will ", "I need to " };
     int yes = 0;
@@ -2147,10 +2189,11 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         buf_fmt(&full, "\n\n(What stands in the block in your last answer is saved in this chat as %s. To change it, use edit_file.)", json_get(before, "made")->child->str);
         if (!json_get(u, "display")) json_set_str(u, "display", text);
     }
-    int owed = 0, first = !before; /* owed: 1: he had only announced it, 2: and has been told so */
+    int owed = 0, first = !before, single = 0, settled = 0; /* single: one finished visual fits best, settled: and it shows all that was asked for. owed: 1: he had only announced it, 2: and has been told so */
     const Ready *one = NULL; /* of the finished visuals: the one that the message asks for, and for nothing else */
     Buf begin = { 0 }; /* and what it says of its controls */
     t->fits = NULL;
+    free(t->opened); t->opened = NULL;
     t->unfit = t->shows = t->hush = t->see = t->words = t->lost = 0;
     if (!t->expert && !images->child && !(t->files && t->files->type == J_ARR && t->files->child)) {
         Buf near = { 0 };
@@ -2163,7 +2206,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             char *first = xstrndup(near.s, strcspn(near.s, ","));
             const Ready *v = ready_named(first); /* so that he can have its values right the first time */
             int more = strcmp(first, near.s) != 0;
-            t->fits = v;
+            t->fits = v; single = !more && !v->hint[0];
             if (more) buf_fmt(&full, "\n\n(Finished visuals that may fit: %s. If one does, call show_visual with its name in ready", near.s);
             else buf_fmt(&full, "\n\n(A finished visual may fit: %s. If so, call show_visual with \"ready\": \"%s\"", near.s, first);
             if (begin.n) buf_fmt(&full, "%s%s and \"start\": \"%s\"", more ? ", for " : "", more ? first : "", begin.s); /* all of it, as he has to write it: he leaves out what he is only told of */
@@ -2174,7 +2217,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             buf_str(&full, ")");
             free(first);
         } else if (!one && (v_last = last_ready(messages, &begun)) && ready_touched(v_last, text)) { /* "and now with 2 kg" */
-            t->fits = v_last;
+            t->fits = v_last; single = !v_last->hint[0];
             buf_fmt(&full, "\n\n(The visual above is %s%s%s. If the user wants to see it with other values, call show_visual with ready and with all of its values in start. Change no file for that.", v_last->name, *begun ? ", begun with " : "", begun);
             start_names(&full, v_last);
             buf_str(&full, ")");
@@ -2283,13 +2326,14 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             } else if (t->words && !strcmp(name, "show_visual")) { /* after reading in another chat the small model began one in two of three tries: "which key makes the car jump?" */
                 out.n = 0; loop.refused++;
                 buf_str(&out, "Not run: the user did not ask to see anything. Go on without it, and answer in words.");
-            } else if (fine && !strcmp(name, "show_visual") && (t->lost || shown_enough(t, args))) {
+            } else if (fine && ((settled && at_it_again(t, name, args)) || (!strcmp(name, "show_visual") && (t->lost || shown_enough(t, args))))) {
                 out.n = 0; loop.refused++; t->hush = !t->code; /* there may be more to do in a project */
                 buf_fmt(&out, "Not run: %s. Answer the user now, in words.", t->lost ? "it did not work out" : "the user has it, and it stays as it is");
             } else if (fine) {
                 circles = 0;
                 int less = run_tool(t, name, args, again, json_true(m, "full") && !c->next, &out, r), cmd = !strcmp(name, "run_command");
                 free(loop.less); loop.less = less == 1 ? xstrdup(args) : NULL;
+                if (single && !t->code && json_get(r, "visuals") && all_there(text, out.s)) settled = 1;
                 if (less == 2 || cmd) moved_on(&loop, cmd);
                 if (nothing_new(&loop, name, out.s ? out.s : "")) {
                     loop.refused++;
