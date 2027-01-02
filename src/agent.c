@@ -1720,6 +1720,18 @@ static Json *page_in(const char *s, const char *end, const char *title, int bare
     if (!strstr(html, "<script") && !whole_script(html)) { json_free(a); a = NULL; }
     return a;
 }
+static void own_call(Json *m, const char *name, Json *a) { /* a call that Fred makes for him; frees a */
+    Json *call = json_obj(), *f = json_obj(), *calls = json_arr();
+    Buf args = { 0 };
+    char id[40];
+    snprintf(id, sizeof id, "call_0_%ld", (long)time(NULL));
+    json_write(&args, a);
+    json_set_str(f, "name", name); json_set_str(f, "arguments", args.s);
+    json_set_str(call, "id", id); json_set_str(call, "type", "function"); json_set(call, "function", f);
+    json_push(calls, call);
+    json_set(m, "tool_calls", calls);
+    json_free(a); buf_free(&args);
+}
 /* Now and then he writes a page into his answer instead of calling for it: in a tag of his own, such
  * as <fred_visual title="...">, as the JSON of the call, as a block of code that uses the parts,
  * which work nowhere else, or (alone: only when he has shown nothing yet) as the bare script among
@@ -1762,21 +1774,14 @@ static int meant_visual(Json *m, int alone) {
         if (script_span(s, &begin, &stop) && (a = page_in(s + begin, s + stop, NULL, 1))) { from = s + begin; to = s + stop; }
     }
     if (!a) return 0;
-    Json *call = json_obj(), *f = json_obj(), *calls = json_arr();
-    Buf args = { 0 }, rest = { 0 };
-    char id[40];
-    snprintf(id, sizeof id, "call_0_%ld", (long)time(NULL));
-    json_write(&args, a);
-    json_set_str(f, "name", "show_visual"); json_set_str(f, "arguments", args.s);
-    json_set_str(call, "id", id); json_set_str(call, "type", "function"); json_set(call, "function", f);
-    json_push(calls, call);
+    Buf rest = { 0 };
     while (from > s && strchr(" \t\r\n", from[-1])) from--;
     to += strspn(to, " \t\r\n");
     buf_add(&rest, s, (size_t)(from - s));
     if (*to) buf_fmt(&rest, "%s%s", rest.n ? "\n\n" : "", to);
     json_set_str(m, "content", rest.s ? rest.s : "");
-    json_set(m, "tool_calls", calls);
-    json_free(a); buf_free(&args); buf_free(&rest);
+    own_call(m, "show_visual", a);
+    buf_free(&rest);
     return 1;
 }
 
@@ -1813,10 +1818,10 @@ static const char *ending(const char *s, size_t n) { /* how the file of such a b
     for (size_t i = 0; i < sizeof ENDS / sizeof *ENDS; i++) if (strlen(ENDS[i]) == n && !strncasecmp(ENDS[i], s, n)) return ENDS[i];
     return NULL;
 }
+static const char SAVE[] = " sav writ wrot written put creat mad mak call nam stor ";
 /* The first name here that such a file can have and that it is, or was, or is to be saved under: "I put it in the file
  * list.txt", "save this as hello.c", but not "a test for main.py". */
 static char *name_in(const char *s, size_t n, const char *ends) {
-    static const char SAVE[] = " sav writ wrot written put creat mad mak call nam stor ";
     const char *stop = s + n;
     char last[TLEN] = "";
     int saves = 0; /* the sentence has such a word */
@@ -1846,7 +1851,7 @@ static int wants_file(const char *s, const char *ends) { /* "make me a CSV of th
 }
 /* Asked for a file, he now and then writes it into his answer instead, and says that it is saved, or how to save it. Then it
  * is saved for him, under the name that the user or he gives it. Nothing that is there already is touched. */
-static void save_block(Turn *t, Json *m, const char *asked) {
+static int save_block(Turn *t, Json *m, const char *asked) {
     struct { const char *s, *ends; size_t n; } block[16];
     const char *s = json_str(m, "content", ""), *open = NULL, *lang = NULL;
     Buf words = { 0 }; /* what stands around the blocks */
@@ -1881,7 +1886,8 @@ static void save_block(Turn *t, Json *m, const char *asked) {
     }
     char *full = name ? project_path(t->root, name, 1) : NULL;
     struct stat st;
-    if (full && lstat(full, &st) && file_write(full, block[best].s, block[best].n)) {
+    int ok = full && lstat(full, &st) && file_write(full, block[best].s, block[best].n);
+    if (ok) {
         Json *l = json_arr(), *ev = json_obj();
         json_push(l, json_new_str(name));
         json_set(ev, "made", json_copy(l)); json_set(m, "made", l);
@@ -1889,21 +1895,46 @@ static void save_block(Turn *t, Json *m, const char *asked) {
         json_free(ev);
     }
     free(full); free(name); buf_free(&words);
+    return ok;
+}
+/* Or there is nothing at all: "I'll put it in a file", "I've saved it as letter.txt", "move the slider to tilt it". Then
+ * Fred makes the call that he left out, without what only he can give. Its result tells him so, and he goes on from there. */
+static int left_out(const Turn *t, Json *m, const char *asked) {
+    static const char THERE[] = " demo slid slider dragg visual visualization visualisation animation simulation interactiv diagram button click press ";
+    const char *s = json_str(m, "content", "");
+    char *name = name_in(asked, strlen(asked), ""), w[TLEN];
+    int seen = 0, kept = 0, wants = name || wants_file(asked, "");
+    for (const char *p = s, *e; *p && !kept; p = e) { /* in one sentence: I, or a word for saving to begin with; then such a word, and the file */
+        e = p + strcspn(p, "\n");
+        for (const char *q = p; q < e; q++) if (strchr(".!?", *q) && (q + 1 == e || q[1] == ' ')) { e = q + 1; break; }
+        char *said = xstrndup(p, (size_t)(e - p)), *file = name_in(said, strlen(said), "");
+        int i = 0, saves = 0, first = 1, it = file != NULL;
+        for (const char *q = said; next_term(&q, w); first = 0) {
+            int save = listed(SAVE, w, strlen(w));
+            i |= !strcmp(w, "i") || (first && save); saves |= save; it |= !strcmp(w, "fil");
+            seen |= listed(THERE, w, strlen(w));
+        }
+        kept = i && saves && it;
+        if (kept && !name) { name = file; file = NULL; }
+        free(said); free(file);
+        while (*e == '\n' || *e == ' ') e++;
+    }
+    const char *tool = wants && kept && !t->writes ? "write_file" : t->see && seen && !t->made ? "show_visual" : NULL;
+    if (tool) {
+        Json *a = json_obj();
+        if (name && !strcmp(tool, "write_file")) json_set_str(a, "path", name);
+        own_call(m, tool, a);
+    }
+    free(name);
+    return tool != NULL;
 }
 
 Json *ready_call(const Ready *v, const char *start) {
-    Json *m = json_obj(), *calls = json_arr(), *call = json_obj(), *f = json_obj(), *a = json_obj();
-    Buf args = { 0 };
-    char id[40];
-    snprintf(id, sizeof id, "call_0_%ld", (long)time(NULL));
+    Json *m = json_obj(), *a = json_obj();
     json_set_str(a, "title", v->title); json_set_str(a, "ready", v->name);
     if (start && *start) json_set_str(a, "start", start);
-    json_write(&args, a);
-    json_set_str(f, "name", "show_visual"); json_set_str(f, "arguments", args.s);
-    json_set_str(call, "id", id); json_set_str(call, "type", "function"); json_set(call, "function", f);
-    json_push(calls, call);
-    json_set_str(m, "role", "assistant"); json_set_str(m, "content", ""); json_set(m, "tool_calls", calls);
-    json_free(a); buf_free(&args);
+    json_set_str(m, "role", "assistant"); json_set_str(m, "content", "");
+    own_call(m, "show_visual", a);
     return m;
 }
 
@@ -1983,6 +2014,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         buf_fmt(&full, "\n\n(What stands in the block in your last answer is saved in this chat as %s. To change it, use edit_file.)", json_get(before, "made")->child->str);
         if (!json_get(u, "display")) json_set_str(u, "display", text);
     }
+    int owed = 0; /* 1: he had only announced it, 2: and has been told so */
     const Ready *one = NULL; /* of the finished visuals: the one that the message asks for, and for nothing else */
     Buf begin = { 0 }; /* and what it says of its controls */
     t->fits = NULL;
@@ -2075,9 +2107,11 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         json_free(c);
         Json *calls = json_get(m, "tool_calls");
         if (!calls) {
-            if (json_true(m, "full")) note(t, "full", NULL, NULL); else if (!t->code && !t->writes && !json_true(m, "cut")) save_block(t, m, text);
-            loop_clear(&loop);
-            return 1;
+            int cut_off = json_true(m, "full"); /* his answer reached its longest length */
+            int done = t->code || cut_off || json_true(m, "cut") || (!t->writes && save_block(t, m, text));
+            if (cut_off) note(t, "full", NULL, NULL);
+            if (done || owed || !left_out(t, m, text)) { loop_clear(&loop); return 1; }
+            owed = 1; calls = json_get(m, "tool_calls");
         }
         int cut = json_true(m, "cut"), shown = 0;
         circles += cut;
@@ -2114,6 +2148,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
                     buf_fmt(&out, "\n\n[This is what you found before. Other words will not find more, so stop searching. %s]", t->code ? "Go on with what you have, or ask the user for what is missing." : "Answer the user now from what you know, or ask for what is missing.");
                 }
             }
+            if (owed == 1) { owed = 2; buf_str(&out, " So far you have only said it, and the user has nothing. Make it now."); }
             looking = t->writes > writes ? 0 : looking + 1;
             if (!looking) firm = 0; else if (t->expert && looking >= LOOKING + 4) firm = 1;
             if (t->expert && looking == LOOKING) buf_fmt(&out, "\n\n[You have taken %d steps without writing anything. Stop looking around. Write your results now from what you know, or say what is missing.]", looking);

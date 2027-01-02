@@ -1126,6 +1126,28 @@ class TestVision(Server):
         self.assertEqual(go("Make a CSV file", "I saved it as y.csv.\n" + block("csv"), mode="code")[1], [])                                                     # a project is not written to like this
         Engine.seen, Engine.script = [], [[("write_file", {"path": "a.csv", "content": "1"})], "It is in a.csv. Or save this as b.csv:\n" + block("csv")]
         ev = self.send("Make a CSV file"); self.assertEqual([t for t, d in ev if t == "made"], [])                                                              # he has made one himself
+    def test_what_he_only_speaks_of_is_asked_for_once(self): # "I'll put it in a file", and that was all
+        def go(text, *script, **kw):
+            Engine.seen, Engine.script = [], list(script)
+            ev = self.send(text, **kw)
+            return ev, [(d["name"], json.loads(d["arguments"]), d["result"]) for t, d in ev if t == "result"]
+        said = "So far you have only said it, and the user has nothing. Make it now."
+        letter = [("write_file", {"path": "letter.txt", "content": "Dear"})]
+        ev, did = go("Write a letter to my landlord, as a file I can print", "I'll put it in a file. I'll leave your name out.", letter, "It is in letter.txt.")
+        self.assertEqual([(n, a) for n, a, r in did], [("write_file", {}), ("write_file", {"path": "letter.txt", "content": "Dear"})])
+        self.assertTrue(did[0][2].startswith("Error: path is missing.") and did[0][2].endswith(said), did[0][2]); self.assertNotIn(said, did[1][2])
+        self.assertEqual((self.own(ev) / "letter.txt").read_text(), "Dear"); self.assertTrue("".join(d["text"] for t, d in ev if t == "text").endswith("It is in letter.txt."))
+        ev, did = go("Write a letter as a file", "I've saved it as a file called `to_landlord.txt`.\n\n---\nDear landlord,", "I can't.")
+        self.assertEqual([(n, a) for n, a, r in did], [("write_file", {"path": "to_landlord.txt"})]); self.assertTrue(did[0][2].startswith("Error: content is missing."))
+        ev, did = go("Save this as todo.md: milk", "I'll write it to the file.", "I'll write it to the file.")                                                   # once, and then it is over
+        self.assertEqual([(n, a) for n, a, r in did], [("write_file", {"path": "todo.md"})]); self.assertEqual([d for t, d in ev if t == "error"], [])
+        page = [("show_visual", {"title": "A sewing machine", "html": "<html><body><script>const a = 1;</script></body></html>"})]
+        ev, did = go("Show me how a sewing machine works", "Let me build a little demo. What to try: move the slider.", page, "Move the slider.")
+        self.assertEqual([(n, sorted(a)) for n, a, r in did], [("show_visual", []), ("show_visual", ["html", "title"])]); self.assertTrue(did[0][2].startswith("Error: html is missing.") and did[0][2].endswith(said))
+        self.assertEqual([d["visuals"] for t, d in ev if t == "result" and d.get("visuals")], [["visuals/a-sewing-machine.html"]])
+        for text, says, kw in (("Give me a summary of the file", "The file tells how to save data. It is written for beginners.", {}), ("Make me a CSV of the planets, as a file", "Which ones do you want in it?", {}), ("How do I save a file?", "I save a file with Ctrl+S.", {}),
+                               ("Show me how a sewing machine works", "The needle takes the thread down, and a hook takes it from there.", {}), ("How does it work?", "I made a demo: move the slider.", {}), ("Write a letter as a file", "I'll put it in a file.", {"mode": "code"})):
+            with self.subTest(text=text): self.assertEqual(go(text, says, **kw)[1], [])
     def test_a_visual_that_works_is_not_changed_for_ever(self): # a small model went on for fifteen rounds, and never came to its answer
         page = lambda a, title="x": [("show_visual", {"title": title, "html": f"<html><body><script>const a = {a};</script></body></html>"})]
         change = lambda a: [("show_visual", {"title": "x", "old_text": f"const a = {a};", "new_text": f"const a = {a + 1};"})]
