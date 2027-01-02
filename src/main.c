@@ -5,6 +5,7 @@
 #include "experts.h"
 #include "files.h"
 #include "github.h"
+#include "page.h"
 #include "util.h"
 #include "voice.h"
 #include "web.h"
@@ -343,7 +344,8 @@ static void handle_visual(Req *r) {
     const char *start = strstr(t, "<meta name=\"start\" content=\""), *stop = start ? strchr(start, '>') : NULL;
     if (mark) buf_fmt(&page, "\n%s\n", mark);
     if (stop) buf_add(&page, start, (size_t)(stop + 1 - start)); /* before the parts, which read it */
-    buf_add(&page, ui_visual_start, (size_t)(ui_visual_end - ui_visual_start)); buf_add(&page, t + at, n - at);
+    buf_add(&page, ui_visual_start, (size_t)(ui_visual_end - ui_visual_start));
+    if (strstr(t, READY_MARK)) buf_add(&page, t + at, n - at); else page_guarded(t + at, n - at, &page); /* those that came with Fred have been tried */
     reply_head(r->fd, there ? 200 : 404, "text/html; charset=utf-8", page.s, page.n, SAFE_VISUAL, NULL);
     buf_free(&page); free(t);
 end:

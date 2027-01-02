@@ -1182,18 +1182,51 @@ fred.number('L', '', () => L);
                 shown, told, tried = go(page, say(name, line), ""); self.assertEqual((shown, len(tried)), ([], 1)); self.assertIn("The user has not seen it. Call show_visual again with old_text", told[0])
         shown, told, tried = go("<script>\nconst a = b;\nconst b = a;\n</script>", *[say("b", "const a = b;"), say("a", "const b = a;")] * 9); self.assertEqual((shown, len(tried)), ([], 9)) # it never ends
 
+    def test_a_loop_that_never_ends(self):
+        """for (let t = 0; t <= T; t += T / 100), and the slider behind T at 0: all of Fred stood still in the browser."""
+        page = """<p>for (a; b; c) isn't code</p>
+<script>
+// while (true) it isn't
+const s = 'for (;;)', u = `while (1) ${s}`, re = /for (;;)["'/]/, o = { for: 1 }, half = o.for / 2 / 1;
+for (;;) break;
+for (let i = 0, a = [';']; i < 3; i++) { while (i > 2) break; }
+for
+  (let i = 0; /* ever; and ever */ ; i++) do { break; } while (i < 3);
+for (const x of [1, 2]) forest(x); function forest(n) { return n; }
+</script><script type="x-shader/x-fragment">for (int i = 0; i < 3; i++) {}</script>"""
+        want = page
+        for a, b in (("for (;;) break", "for (;fred.on();) break"), ("[';']; i < 3", "[';'];fred.on(), i < 3"), ("while (i > 2)", "while (fred.on(),i > 2)"), ("= 0; /* ever", "= 0;fred.on() /* ever"), ("while (i < 3)", "while (fred.on(),i < 3)")):
+            self.assertEqual(want.count(a), 1); want = want.replace(a, b)
+        Engine.script = [[("show_visual", {"title": "x", "html": page})], "Done."]; ev = self.send("show me"); name = [v for t, d in ev if t == "result" for v in d["visuals"]][0]
+        get = lambda name: self.req("GET", "/api/visual", raw=True, chat=ev[0][1]["id"], path=name)[1].decode()
+        self.assertTrue(get(name).endswith(want), get(name)[-900:]); self.assertIn(page, (self.own(ev) / name).read_text()) # the file stays as he wrote it
+        ready = self.req("POST", "/api/ready", {"chat": ev[0][1]["id"], "name": "pendulum"})[1]["path"]; self.assertNotIn("fred.on(),", get(ready)) # those that came with him have been tried
+
+    @unittest.skipUnless(shutil.which("node"), "node is not here")
+    def test_when_a_loop_is_stopped(self):
+        """Not one that is only long: what counts is how long the page has stood still."""
+        kit = (ROOT / "ui/visual.html").read_text(); on = kit[kit.index("  let rounds = 0"):kit.index("  const place = ")]; self.assertIn("> 3000", on)
+        run = "const ours = e => e, out = [], late = (ms, f) => new Promise(r => setTimeout(() => r(f()), ms)), forever = () => { try { for (;on();); } catch (e) { return e.message; } };" + on.replace("3000", "60") + """
+            (async () => { let n = 0; for (let i = 0; on(), i < 5000; i++) n++; out.push(n);
+              for (let k = 0; k < 8; k++) await late(15, () => { for (let i = 0; on(), i < 5000; i++) n++; }); out.push(n); // each of them is short
+              out.push(forever()); try { on(); out.push("goes on"); } catch { out.push("stays stopped"); } // and all that his script does after it
+              hung = false; await late(5, () => 0); out.push(on()); console.log(JSON.stringify(out)); })();"""
+        out = json.loads(subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, [5000, 45000, "this loop has not ended after 3 seconds. Count its steps instead, as in for (let i = 0; i <= 100; i++).", "stays stopped", True])
+
     @unittest.skipUnless(shutil.which("node"), "node is not here")
     def test_what_he_is_told_of_a_mistake(self):
         """It was one line of two that did not go together, or, after a slider had moved, a line that had nothing to do with it."""
-        page = ["<script>", "const L = I * w;", "const w = 1;", "  const w = 1;", "const y = pos.value, h = h.value * 2;", "fred.write(out);", "</script>"]
+        page = ["<script>", "const L = I * w;", "const w = 1;", "  const w = 1;", "const y = pos.value, h = h.value * 2;", "for (let t = 0;fred.on(), t <= T; t += T / 100) {", "fred.write(out);", "</script>"]
         ask = [("SyntaxError: redeclaration of const w", 4, ""), ("SyntaxError: Identifier 'w' has already been declared", 4, ""), ("ReferenceError: can't access lexical declaration 'w' before initialization", 2, ""),
-               ("ReferenceError: Cannot access 'h' before initialization", 5, ""), ("TypeError: fred.write is not a function", 0, "  fred.write(out);"), ("Moving Mass changes nothing.", 0, "")]
+               ("ReferenceError: Cannot access 'h' before initialization", 5, ""), ("With Angle at 0: Error: this loop has not ended.", 6, ""), ("TypeError: fred.write is not a function", 0, "  fred.write(out);"), ("Moving Mass changes nothing.", 0, "")]
         js = (Path(FRED).parent / "ui/app.js").read_text(); f = js[js.index("async function whatIsWrong("):]; f = f[:f.index("\n}\n") + 2]
         run = f"const api = async () => ({{ text: async () => {json.dumps(chr(10).join(page))} }});\n{f}\n(async () => {{ const out = []; for (const [fault, line, at] of {json.dumps(ask)}) out.push(await whatIsWrong({{ fault, line, at }}, '')); console.log(JSON.stringify(out)); }})();"
-        twice, other, early, itself, far, plain = json.loads(subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout)
+        twice, other, early, itself, loop, far, plain = json.loads(subprocess.run(["node", "-e", run], capture_output=True, text=True, check=True).stdout)
         for s in (twice, other): self.assertIn("In this line: const w = 1;. w is made more than once, in these lines: const w = 1; and const w = 1; Only one of them can stay. They read the same, so give one in old_text together with the line after it.", s)
         self.assertIn("In this line: const L = I * w;. w is only made further down, in the line: const w = 1;", early)
         self.assertIn("This line makes a new h and uses it at the same time.", itself)
+        self.assertEqual(loop, "With Angle at 0: Error: this loop has not ended. In this line: for (let t = 0; t <= T; t += T / 100) {.")
         self.assertTrue(far.startswith("TypeError: fred.write is not a function In this line: fred.write(out);. There is no fred.write, only slider"), far); self.assertEqual(plain, "Moving Mass changes nothing.")
 
     def test_an_argument_he_did_not_end(self):

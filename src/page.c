@@ -70,3 +70,41 @@ char *page_in_order(const char *page, const char *wrong) {
     buf_add(&b, early, (size_t)(after - early)); buf_str(&b, end);
     return buf_take(&b);
 }
+
+/* Where the condition begins in the brackets of a for that open at p. NULL: it goes over a list, and ends by itself. */
+static const char *condition(const char *p, const char *end) {
+    char before = 0, c;
+    for (int open = 0; p < end; ) {
+        open += bracket(c = code(&p, end, &before));
+        if (!open) return NULL;
+        if (open == 1 && c == ';') return p;
+    }
+    return NULL;
+}
+static int none(const char *p, const char *end) { /* no condition at all, at most a comment: for (;;) */
+    char before = '(', c = ' ';
+    while (p < end && (c ? isspace((unsigned char)c) : before == '(')) c = code(&p, end, &before);
+    return c == ';';
+}
+void page_guarded(const char *page, size_t n, Buf *out) {
+    const char *done = page, *open, *close;
+    for (const char *p = page; (p = strcasestr(p, "<script")) && (open = strchr(p, '>')) && (close = strcasestr(open, "</script")); p = close) {
+        char *tag = xstrndup(p, (size_t)(open - p)), before = 0;
+        const char *type = strcasestr(tag, "type=");
+        int other = type && !strcasestr(type, "javascript") && !strcasestr(type, "module"); /* data, or a program for the graphics */
+        free(tag);
+        for (p = other ? close : open + 1; p < close; ) {
+            const char *word = p, *c = NULL;
+            if (!code(&p, close, &before) || letter(word[-1]) || word[-1] == '.') continue;
+            size_t k = !strncmp(word, "for", 3) ? 3 : !strncmp(word, "while", 5) ? 5 : 0;
+            if (!k || letter(word[k])) continue;
+            word += k + strspn(word + k, " \t\r\n");
+            if (*word == '(') c = k == 5 ? word + 1 : condition(word, close);
+            if (!c) continue;
+            buf_add(out, done, (size_t)(c - done));
+            buf_str(out, none(c, close) ? PAGE_ON : PAGE_ON ",");
+            p = done = c; before = '(';
+        }
+    }
+    buf_add(out, done, (size_t)(page + n - done));
+}

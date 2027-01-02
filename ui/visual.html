@@ -162,7 +162,15 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     for (const f of worked) f(); /* numbers last: they may use what a drawing worked out */
     stage = "";
   };
-  const again = () => { due ||= setTimeout(paint); }; /* when his script is through */
+  const again = () => { hung = false; due ||= setTimeout(paint); }; /* when his script is through */
+  /* Every loop in his script asks this each time round (src/page.c). One that never ends would stop all of Fred, not only this page. */
+  let rounds = 0, since = 0, hung = false;
+  const on = () => {
+    if (!hung && ++rounds % 1000) return true;
+    since ||= (setTimeout(() => { since = rounds = 0; }), performance.now());
+    if (hung ||= performance.now() - since > 3000) throw ours(new Error("this loop has not ended after 3 seconds. Count its steps instead, as in for (let i = 0; i <= 100; i++)."));
+    return true;
+  };
   const place = (kind, e) => {
     if (!zone) {
       const box = el("div", "fred"), here = document.currentScript, put = () => document.body.append(box);
@@ -422,7 +430,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   };
   /* A file to keep, such as a board for KiCad. The box it is shown in may not save anything, so the chat does. */
   const file = (label, name, f) => button(label, () => parent.postMessage({ fred: "file", name: String(now(name)), text: String(f()) }, "*"));
-  window.fred = { slider, button, choice, number, graph, drawing, grab, fit, show, ticks, file, again, given: given_, amiss: s => { flaws.push(s); } }; /* amiss: what he is to put right before the user sees it */
+  window.fred = { slider, button, choice, number, graph, drawing, grab, fit, show, ticks, file, again, given: given_, on, amiss: s => { flaws.push(s); } }; /* amiss: what he is to put right before the user sees it */
   for (const f of ["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sqrt", "hypot", "exp", "PI"]) window[f] ??= Math[f]; /* he forgets the Math now and then */
 
   /* The chat has a page tried before it shows it: every control from one end to the other, and every button once.
@@ -460,6 +468,7 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
         lost.clear();
         i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true }));
         await rest(40); at.push(seen());
+        if (fault) { fault = `With ${name} at ${i.value}: ${fault}`; break; }
         if (at.length === 3 && !found.length) broken(`With ${name} at ${i.value}`); /* not at the ends: a resistor of 0 may well be one too few */
       }
       if (still && !document.hidden && at.every(s => s === at[0])) found.push(`Moving ${name} changes nothing.`);

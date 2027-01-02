@@ -406,8 +406,8 @@ addEventListener("message", e => {
 });
 /* With the line it is in, which he can find again. A page cannot read its own text, but this one can. */
 async function whatIsWrong({ fault, line, at }, src) {
-  const lines = (line || at ? await api(src).then(r => r.text()).catch(() => "") : "").split("\n"), none = /\bfred\.(\w+) is not a function/.exec(fault);
-  at = (at || lines[line - 1] || "").trim();
+  const his = s => s.replace(/fred\.on\(\),?/g, ""), lines = his(line || at ? await api(src).then(r => r.text()).catch(() => "") : "").split("\n"), none = /\bfred\.(\w+) is not a function/.exec(fault);
+  at = his(at || lines[line - 1] || "").trim();
   const name = /(?:declaration|access|Identifier) '([\w$]+)'/.exec(fault)?.[1] ?? /redeclaration of .*?([\w$]+)$/.exec(fault)?.[1]; /* made twice, or used before it is made: he sees one line, and needs the other */
   const word = name && `(?<![\\w$.])${name.replaceAll("$", "\\$")}(?![\\w$])`, makes = name ? lines.filter(l => RegExp(`\\b(const|let|var|function|class)\\b[^=(]*${word}`).test(l)).map(l => l.trim().slice(0, 120)) : [];
   return `${String(fault).slice(0, 400)}${at ? ` In this line: ${at.slice(0, 200)}` : ""}`.replace(/[^.]$/, "$&.")

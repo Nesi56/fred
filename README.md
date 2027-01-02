@@ -397,6 +397,9 @@ few tries you get the best one he had, and he says what does not work in it. If 
 nothing to see in it, he says that, and explains it in words instead. That finds mistakes in the
 script, not in the physics.
 
+A loop in his script that does not end is stopped after 3 seconds. Without that, one bad page would
+freeze all of Fred in your browser, not only the visual.
+
 So Fred is also told which numbers it shows at the start. He thinks for a moment whether those
 can be right. If he then changes something, that takes the place of what you saw first.
 
