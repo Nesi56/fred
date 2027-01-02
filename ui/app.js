@@ -401,8 +401,9 @@ addEventListener("message", e => {
 });
 /* With the line it is in, which he can find again. A page cannot read its own text, but this one can. */
 async function whatIsWrong({ fault, line }, src) {
-  const text = line ? await api(src).then(r => r.text()).catch(() => "") : "", at = text.split("\n")[line - 1]?.trim();
-  return `${String(fault).slice(0, 400)}${at ? ` In this line: ${at.slice(0, 200)}` : ""}`.replace(/[^.]$/, "$&.");
+  const text = line ? await api(src).then(r => r.text()).catch(() => "") : "", at = text.split("\n")[line - 1]?.trim(), none = /\bfred\.(\w+) is not a function/.exec(fault);
+  return `${String(fault).slice(0, 400)}${at ? ` In this line: ${at.slice(0, 200)}` : ""}`.replace(/[^.]$/, "$&.")
+    + (none ? ` There is no fred.${none[1]}, only slider, choice, button, number, graph, drawing and fit. What depends on a slider is worked out again by itself.` : "");
 }
 /* A page he made is tried before it is shown, out of sight, and what is wrong goes back to him. */
 async function tryPage({ id, path }, own) {
