@@ -1065,6 +1065,43 @@ class TestVision(Server):
         self.assertEqual([r["reasoning_effort"] for r in Engine.seen], ["off", "off"])
         self.assertEqual(self.req("POST", "/api/tried", {"id": "0" * 32, "wrong": "x"})[0], 200)
 
+    def test_a_file_that_stands_only_in_his_answer_is_saved(self): # "I've put it in planets.csv", and there was no such file
+        def go(text, said, **kw):
+            Engine.seen, Engine.script = [], [said]
+            ev = self.send(text, **kw)
+            return ev, [p for t, d in ev if t == "made" for p in d["made"]]
+        block = lambda lang, text="a,b\n1,2\n": f"```{lang}\n{text}```"
+        for text, said, name in (
+            ("Make me a CSV file of the planets.", "Here it is.\n\n" + block("csv") + "\n\nI've put it in the file `planets.csv` in the folder.", "planets.csv"),
+            ("Write a script that renames photos, and save it as rename.py", "Here's the script:\n\n" + block("python") + "\n\nRun it with `python3 rename_photos.py`.", "rename.py"),
+            ("Make a shopping list as a text file", block("") + "\n\nI've written it to `pancake_list.txt`. Change the amounts.", "pancake_list.txt"),
+            ("How do I say hello in C?", "Save this as `hello.c`:\n\n" + block("c") + "\n\nThen:\n\n" + block("bash", "cc hello.c\n"), "hello.c"),
+            ("Write a letter to my landlord, as a file I can print", "Here's your letter:\n\n" + block(""), "text.txt"),                                  # nobody gave it a name
+            ("Write a letter as a file", "I saved it as `letter.txt`.\n\n" + block("markdown"), "letter.txt"),
+            ("Create an HTML page with a clock", "Here's the page:\n\n" + block("html"), "page.html"),
+            ("Make a README as a file", "I saved it as README.md.\n````markdown\n# A\n```\nb\n```\n````", "README.md"),
+            ("Make a README as a file", "I saved it as README.md.\n```markdown\n# A\n```sh\nb\n```\n```", "README.md")):
+            with self.subTest(text=text):
+                ev, made = go(text, said)
+                self.assertEqual(made, [name]); self.assertEqual((self.own(ev) / name).read_text(), "# A\n```\nb\n```\n" if "````" in said else "# A\n```sh\nb\n```\n" if "README" in text else "a,b\n1,2\n")
+                id = ev[0][1]["id"]
+                self.assertEqual(self.req("GET", "/api/chat", id=id)[1]["messages"][-1]["made"], [name]); self.assertEqual(self.req("GET", "/api/chat", id=id)[1]["messages"][-1]["content"], said)
+                go("Thanks.", "Sure.", chat=id)                                                                                                     # he is told, and the user sees nothing of that
+                self.assertIn(f"is saved in this chat as {name}.", Engine.seen[0]["messages"][-1]["content"]); self.assertEqual(self.req("GET", "/api/chat", id=id)[1]["messages"][-2]["display"], "Thanks.")
+                go("And?", "No.", chat=id); self.assertNotIn("is saved in this chat", Engine.seen[0]["messages"][-1]["content"])
+        for text, said in (
+            ("How do I read a CSV file in Python?", "Like this:\n\n" + block("python") + "\n\nIt opens `data.csv` in the same folder."),
+            ("Write a test for main.py", "Here is a test for main.py:\n\n" + block("python")),
+            ("Write a function that adds two numbers", "Here:\n\n" + block("python") + "\n\nRun it with `python3 add.py`."),
+            ("Save this as todo.md: milk", "I can't do that."),
+            ("Make a file", "Saved as x.csv:\n\n```csv\na,b\n"),                                                                                        # the block has no end
+            ("What is in it?", "I saved it in `/etc/x.csv`:\n\n" + block("csv"))):
+            with self.subTest(text=text): ev, made = go(text, said); self.assertEqual(made, []); self.assertEqual([p for p in self.own(ev).rglob("*") if p.is_file()], [])
+        id = self.chat({"x.csv": "mine"})
+        self.assertEqual(go("Make a CSV file", "I saved it as x.csv.\n" + block("csv"), chat=id)[1], []); self.assertEqual((self.own(id) / "x.csv").read_text(), "mine") # what is there stays
+        self.assertEqual(go("Make a CSV file", "I saved it as y.csv.\n" + block("csv"), mode="code")[1], [])                                                     # a project is not written to like this
+        Engine.seen, Engine.script = [], [[("write_file", {"path": "a.csv", "content": "1"})], "It is in a.csv. Or save this as b.csv:\n" + block("csv")]
+        ev = self.send("Make a CSV file"); self.assertEqual([t for t, d in ev if t == "made"], [])                                                              # he has made one himself
     def test_a_visual_that_works_is_not_changed_for_ever(self): # a small model went on for fifteen rounds, and never came to its answer
         page = lambda a, title="x": [("show_visual", {"title": title, "html": f"<html><body><script>const a = {a};</script></body></html>"})]
         change = lambda a: [("show_visual", {"title": "x", "old_text": f"const a = {a};", "new_text": f"const a = {a + 1};"})]

@@ -1795,6 +1795,98 @@ static const Ready *last_ready(const Json *messages, const char **start) { /* th
     return v;
 }
 
+/* ---- a file that stands only in his answer ---- */
+static int listed(const char *list, const char *s, size_t n) { /* a word in a list with a space around each */
+    char k[24];
+    return n + 3 < sizeof k && snprintf(k, sizeof k, " %.*s ", (int)n, s) > 0 && strcasestr(list, k) != NULL;
+}
+static const char *ending(const char *s, size_t n) { /* how the file of such a block ends; "" if that says nothing, NULL if it is no text file */
+    static const struct { const char *said, *ends; } IS[] = { { "python", "py" }, { "javascript", "js" }, { "typescript", "ts" }, { "markdown", "md" }, { "bash", "sh" }, { "shell", "sh" },
+        { "rust", "rs" }, { "ruby", "rb" }, { "yml", "yaml" }, { "htm", "html" }, { "latex", "tex" }, { "kotlin", "kt" }, { "csharp", "cs" }, { "perl", "pl" }, { "powershell", "ps1" }, { "batch", "bat" } };
+    static const char *const ENDS[] = { "bat", "c", "cpp", "cs", "css", "csv", "go", "h", "html", "ini", "java", "js", "json", "kt", "lua", "md", "php", "pl", "ps1", "py", "r", "rb", "rs", "sh", "sql", "svg", "tex", "toml", "ts", "tsv", "xml", "yaml" };
+    if (!n || listed(" txt text plain plaintext ", s, n)) return "";
+    for (size_t i = 0; i < sizeof IS / sizeof *IS; i++) if (strlen(IS[i].said) == n && !strncasecmp(IS[i].said, s, n)) return IS[i].ends;
+    for (size_t i = 0; i < sizeof ENDS / sizeof *ENDS; i++) if (strlen(ENDS[i]) == n && !strncasecmp(ENDS[i], s, n)) return ENDS[i];
+    return NULL;
+}
+/* The first name here that such a file can have and that it is, or was, or is to be saved under: "I put it in the file
+ * list.txt", "save this as hello.c", but not "a test for main.py". */
+static char *name_in(const char *s, size_t n, const char *ends) {
+    static const char SAVE[] = " sav writ wrot written put creat mad mak call nam stor ";
+    const char *stop = s + n;
+    char last[TLEN] = "";
+    int saves = 0; /* the sentence has such a word */
+    for (const char *p = s, *e; p < stop; p = e) {
+        e = p + 1;
+        if (*p == '\n' || (strchr(".!?", *p) && (e == stop || isspace((unsigned char)*e)))) saves = *last = 0;
+        if (!isalnum((unsigned char)*p) && *p != '_') continue;
+        while (e < stop && (isalnum((unsigned char)*e) || strchr("_-.", *e))) e++;
+        while (e[-1] == '.') e--;
+        const char *dot = memrchr(p, '.', (size_t)(e - p)), *is = dot && dot > p ? ending(dot + 1, (size_t)(e - dot - 1)) : NULL, *q = p;
+        int text = is && !*is && !strncasecmp(dot + 1, "txt", (size_t)(e - dot - 1)), fits = is && dot + 1 < e && (!*ends ? *is || text : !strcmp(is, ends) || (text && !strcmp(ends, "md")));
+        if (fits && e - p <= 80 && !(p > s && strchr("/\\@", p[-1]))
+            && (listed(SAVE, last, strlen(last)) || !strcmp(last, "fil") || (saves && listed(" as in into to it ", last, strlen(last))))) return xstrndup(p, (size_t)(e - p));
+        next_term(&q, last);
+        saves |= listed(SAVE, last, strlen(last));
+    }
+    return NULL;
+}
+static int wants_file(const char *s, const char *ends) { /* "make me a CSV of the planets", "a shopping list as a text file" */
+    int make = 0, file = 0;
+    for (char t[TLEN]; next_term(&s, t);) {
+        if (!make && listed(" how why explain what ", t, strlen(t))) return 0;
+        make |= listed(" mak creat writ sav put generat export giv build turn convert need want get ", t, strlen(t));
+        file |= make && (listed(" fil download ", t, strlen(t)) || (listed(" csv tsv ", ends, strlen(ends)) && !strcmp(t, ends)) || (!strcmp(ends, "html") && !strcmp(t, "pag")));
+    }
+    return file;
+}
+/* Asked for a file, he now and then writes it into his answer instead, and says that it is saved, or how to save it. Then it
+ * is saved for him, under the name that the user or he gives it. Nothing that is there already is touched. */
+static void save_block(Turn *t, Json *m, const char *asked) {
+    struct { const char *s, *ends; size_t n; } block[16];
+    const char *s = json_str(m, "content", ""), *open = NULL, *lang = NULL;
+    Buf words = { 0 }; /* what stands around the blocks */
+    size_t ticks = 0;
+    int deep = 0, blocks = 0, best = -1;
+    for (const char *p = s, *e; *p; p = e) {
+        size_t n = strspn(p, "`");
+        e = p + strcspn(p, "\n"); if (*e) e++;
+        const char *rest = p + n + strspn(p + n, " \t\r");
+        if (!open && n >= 3) { lang = p + n; open = e; ticks = n; deep = 1; }
+        else if (!open) buf_add(&words, p, (size_t)(e - p));
+        else if (n >= ticks && *rest && *rest != '\n') deep++; /* a block inside of a block: this one is text about code */
+        else if (n >= ticks && !--deep) {
+            const char *ends = ending(lang, strcspn(lang, " \r\n"));
+            if (ends && p > open && blocks < 16) { block[blocks].s = open; block[blocks].n = (size_t)(p - open); block[blocks++].ends = ends; }
+            open = NULL;
+        }
+    }
+    char *name = NULL;
+    for (int given = 1; given >= 0 && !name; given--) for (int i = 0; i < blocks; i++) { /* the longest that has a name; else the longest, if a file was asked for */
+        const char *ends = block[i].ends;
+        if (best >= 0 && name && block[i].n <= block[best].n) continue;
+        char *is = given ? name_in(asked, strlen(asked), ends) : NULL;
+        if (!is && given && words.s) is = name_in(words.s, words.n, ends);
+        if (!given && wants_file(asked, ends)) {
+            Buf b = { 0 };
+            buf_fmt(&b, "%s.%s", !strcmp(ends, "html") ? "page" : listed(" csv tsv ", ends, strlen(ends)) ? "table" : !*ends || !strcmp(ends, "md") ? "text" : "file", *ends ? ends : "txt");
+            is = file_unused(t->root, b.s);
+            buf_free(&b);
+        }
+        if (is) { free(name); name = is; best = i; }
+    }
+    char *full = name ? project_path(t->root, name, 1) : NULL;
+    struct stat st;
+    if (full && lstat(full, &st) && file_write(full, block[best].s, block[best].n)) {
+        Json *l = json_arr(), *ev = json_obj();
+        json_push(l, json_new_str(name));
+        json_set(ev, "made", json_copy(l)); json_set(m, "made", l);
+        t->event(t->user, "made", ev);
+        json_free(ev);
+    }
+    free(full); free(name); buf_free(&words);
+}
+
 Json *ready_call(const Ready *v, const char *start) {
     Json *m = json_obj(), *calls = json_arr(), *call = json_obj(), *f = json_obj(), *a = json_obj();
     Buf args = { 0 };
@@ -1880,6 +1972,12 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         strftime(day, sizeof day, "(Today is %A %-d %B %Y. The time is %-I:%M %p.)", localtime_r(&now, &tm));
         for (const Json *m = messages->child; m; m = m->next) told |= !strcmp(json_str(m, "role", ""), "user") && strstr(json_str(m, "content", ""), day);
         if (!told) { buf_fmt(&full, "\n\n%s", day); if (!json_get(u, "display")) json_set_str(u, "display", text); }
+    }
+    const Json *before = messages->child;
+    while (before && before->next) before = before->next;
+    if (before && !strcmp(json_str(before, "role", ""), "assistant") && json_get(before, "made") && json_get(before, "made")->child) { /* he does not know it yet */
+        buf_fmt(&full, "\n\n(What stands in the block in your last answer is saved in this chat as %s. To change it, use edit_file.)", json_get(before, "made")->child->str);
+        if (!json_get(u, "display")) json_set_str(u, "display", text);
     }
     const Ready *one = NULL; /* of the finished visuals: the one that the message asks for, and for nothing else */
     Buf begin = { 0 }; /* and what it says of its controls */
@@ -1972,7 +2070,11 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         t->event(t->user, "context", c);
         json_free(c);
         Json *calls = json_get(m, "tool_calls");
-        if (!calls) { if (json_true(m, "full")) note(t, "full", NULL, NULL); loop_clear(&loop); return 1; }
+        if (!calls) {
+            if (json_true(m, "full")) note(t, "full", NULL, NULL); else if (!t->code && !t->writes && !json_true(m, "cut")) save_block(t, m, text);
+            loop_clear(&loop);
+            return 1;
+        }
         int cut = json_true(m, "cut"), shown = 0;
         circles += cut;
         for (Json *c = calls->child; c; c = c->next) {

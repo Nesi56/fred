@@ -490,6 +490,7 @@ async function openChat(id, again = 0) {
         if (m.thinking) add(thoughts(m.thinking));
         if (m.content) { markdown(add(el("div", "msg")), m.content); if (m.cut) add(cutNote()); else if (m.full && !m.tool_calls) add(fullNote()); }
         for (const t of m.tool_calls || []) calls[t.id] = toolBox(t.function.name, t.function.arguments);
+        for (const path of m.made || []) made(path, id); /* it stood in his answer */
         if (m.check) add(m === last && !c.run && m.check.result !== "pass" ? Arch.verdictBox(m.check, c.expert, id) : Arch.verdictNote(m.check));
       } else if (calls[m.tool_call_id]) {
         const d = calls[m.tool_call_id];
@@ -538,6 +539,7 @@ async function watch(response, mine, sent) {
     thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
     text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
     full() { closeText(); add(fullNote()); },
+    made(d) { closeText(); for (const path of d.made) made(path, chat); if (live) loadFiles(); },
     said(d) { if (speak) { speaker.start(); speaker.feed(d.text); } instead(d.text); }, /* not all of it was meant to be read, or he begins again */
     cut(d) { instead(d.text); add(cutNote()); },
     tool(d) { closeText(); if (speak) speaker.feed("\n", true); wait.hidden = true; tool = toolBox(d.name, d.arguments); },

@@ -158,6 +158,7 @@ data/chats/
 ```
 
 - He never changes what you added. Asked to edit one of those, he works on a copy and leaves yours in `sent`.
+- Now and then he writes a file into his answer and only says that it is saved. Then it is saved from there, under the name that you or he gave it. A file that is there already is not touched.
 - With every question he looks through the files of the chat and brings in the parts that fit, so you need not name them.
 - Deleting a chat deletes its files. You are told how many there are before it happens.
 - **Projects are for code.** The list of projects, GitHub and Architecture show in Code mode. A code chat works on its project's folder, and still has files of its own for what you put on a message.
