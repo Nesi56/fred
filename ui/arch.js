@@ -315,7 +315,10 @@ const Arch = (() => {
   }
   function drawModel() {
     const e = model.engine, m = model.experts;
-    const gb = n => `${(n / 1e9).toFixed(1)} GB`;
+    const gb = n => `${(n / 1e9).toFixed(1)} GB`, away = e && e.experts_fetched / (e.experts_found + e.experts_fetched) || 0;
+    const full = e && e.experts_bytes < .97 * e.experts_all && e.memory_free < 2e9; /* not all of it is in memory, and there is no room for more */
+    const slow = !e ? "" : e.too_hot || e.heat >= 90 ? `What slows Fred down: the processor is at ${Math.round(e.heat)} °C and holds itself back.`
+      : away > .02 && full ? `What slows Fred down: not all of the model fits into the memory, so ${Math.round(100 * away)}% of the experts he needed came from the disk. Close other programs${e.experts_all > 9e9 ? ", or start him with MODEL=M, a smaller model" : ""}.` : "";
     $("model-facts").replaceChildren(...e ? [
       e.writes_per_second > 0 && tile("Writes", e.writes_per_second.toFixed(1), "tokens per second"),
       e.reads_per_second > 0 && tile("Reads", e.reads_per_second.toFixed(0), "tokens per second"),
@@ -329,7 +332,7 @@ const Arch = (() => {
       e.heat > 0 && tile("Processor", `${Math.round(e.heat)} °C`, e.too_hot ? "slowed down by the heat" : `${e.threads} threads`),
       e.open > 0 && tile("Opened", e.open.toFixed(1), "refusals taken out"),
     ].filter(Boolean) : []);
-    $("model-note").textContent = m ? "" : e ? "The engine on this computer is older than this page and does not count its experts yet. The script that starts Fred renews it." : room.most ? "This engine does not say how it is doing." : "The engine is not running.";
+    $("model-note").textContent = m ? slow : e ? "The engine on this computer is older than this page and does not count its experts yet. The script that starts Fred renews it." : room.most ? "This engine does not say how it is doing." : "The engine is not running.";
     if (m) $("model-about").textContent = `The model is ${m.layers} layers of ${num(m.experts)} experts each: small networks that have learned different things. For every word, each layer picks the ${m.active} that fit best, and only those do any work. That is ${Math.round(100 * m.active / m.experts)}% of them, which is why it can run without a graphics card.`;
     paintHeat();
     $("model-times").replaceChildren(...times([["Chats", "chat"], ["Code", "code"], ["Experts", "expert"]].map(([l, k]) => [l, model.runs.filter(r => r.kind === k)]), "Kind of work", false));
