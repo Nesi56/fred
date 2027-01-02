@@ -104,22 +104,27 @@ const Ready *ready_find(const char *said, Buf *near) {
 }
 
 /* ---- what a message asks for ---- */
-typedef struct { char w[24][TLEN]; int n, show, picture, wire, more; } Words; /* those that say what it is about; more: a number, or too much to be a plain request */
+typedef struct { char w[24][TLEN]; int n, show, picture, wire, more, text; } Words; /* those that say what it is about; more: a number, or too much to be a plain request */
 static int among(const char *t, const char *list) {
     char k[TLEN + 2];
     snprintf(k, sizeof k, " %s ", t);
     return strstr(list, k) != NULL;
 }
 static const char EMPTY[] = " doe lik work want need let mak giv get som one someth thing exampl understand learn know think mean teach help now again too also her really actually quick quickly simpl basic nic cool good real happen going go try open fred hey hi hello ok okay thank concept idea principl explanation model graph plot don doesn isn didn ";
+/* show: 3 for a word that asks for something to look at, 2 for "show", which may also mean a list or some code, and 1 for
+ * one that often means something else altogether: "look at it and tell me", "see if that works". */
 static void words_in(const char *s, size_t len, Words *a) { /* all without their endings, as next_term leaves them */
-    static const char SHOW[] = " show shown see seen view look visual visually visualiz visualis visualization visualisation draw drawn diagram animat animation simulat simulation simulator demo demonstrat demonstration illustrat illustration interactiv interactively play display watch ";
+    static const char SHOW[] = " visual visually visualiz visualis visualization visualisation draw drawn diagram animat animation simulat simulation simulator demo demonstrat demonstration illustrat illustration interactiv interactively ";
     char *part = xstrndup(s, len), t[TLEN];
     memset(a, 0, sizeof *a);
     for (char *p = part; (p = strstr(p, "\xe2\x80\x99"));) { *p = '\''; memmove(p + 1, p + 3, strlen(p + 3) + 1); } /* the curly one of what's */
     for (const char *p = part; *p;) {
         size_t n = next_term(&p, t);
         if (!n || (n < 3 && (size_t)(p - part) > n && p[-(long)n - 1] == '\'')) continue; /* the s of what's, but not that of an s orbital */
-        if (among(t, SHOW)) { a->show = 1; continue; }
+        int show = among(t, SHOW) ? 3 : among(t, " show shown ") ? 2 : among(t, " see seen view look play display watch ");
+        if (!strcmp(t, "look") && !strncasecmp(p + strspn(p, " "), "like", 4)) show = 3; /* what does it look like? */
+        if (show) { if (show > a->show) a->show = show; continue; }
+        if (among(t, " fil csv json cod script python javascript java rust html css sql bash program regex list tabl chat text log command answer document paragraph error messag word nam ")) a->text = 1;
         if (among(t, " pictur photo photograph imag screenshot video gif wallpaper ")) a->picture = 1;
         if (among(t, " pin pinout pcb board breadboard circuit schematic layout wir connect solder amplifier chip ")) a->wire = 1;
         if (stop_word(t) || among(t, EMPTY)) continue;
@@ -153,6 +158,7 @@ static void sets(const Ready *v, const Words *a, Words *by, Buf *start) { /* wha
         free(what);
     }
 }
+static int to_see(const Words *a) { return a->show > 2 || (a->show == 2 && !a->text); }
 int ready_asked(const char *said, const Ready **one, Buf *near, Buf *start) {
     Words a, b, by;
     int n, best = 0, same = 0, called = 0, at[4];
@@ -178,7 +184,7 @@ int ready_asked(const char *said, const Ready **one, Buf *near, Buf *start) {
         }
         if (just && a.show && !a.more && !called++) { *one = &v[i]; start->n = 0; if (set.n) buf_str(start, set.s); }
         buf_free(&set);
-        if (most < 1 + !a.show || most < best) continue; /* one word says little, unless it is to be shown */
+        if (most < 1 + !to_see(&a) || most < best) continue; /* one word says little, unless it is to be shown */
         if (most > best) { best = most; same = 0; }
         int to = same < 4 ? same++ : 4;
         for (; to && at[to - 1] > first; to--) if (to < 4) { at[to] = at[to - 1]; found[to] = found[to - 1]; } /* what is said first counts most */
@@ -188,7 +194,7 @@ int ready_asked(const char *said, const Ready **one, Buf *near, Buf *start) {
     *one = NULL; start->n = 0;
     for (int i = 0; i < same; i++) buf_fmt(near, "%s%s", i ? ", " : "", found[i]->name);
     if (same) sets(found[0], &a, &by, start);
-    return a.show;
+    return to_see(&a);
 }
 
 int ready_touched(const Ready *v, const char *said) {

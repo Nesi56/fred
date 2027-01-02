@@ -220,8 +220,11 @@ class TestReady(Server):
         self.assertIn("(A finished visual may fit: hohmann-transfer. ", self.asked("what is the Hohmann transfer?")[0])
         got = self.asked("show me how a sewing machine works")[0]
         self.assertIn("(If a visual helps here, call show_visual before you write anything.", got); self.assertNotIn("may fit", got)
+        for text in ("What does a sewing machine look like?", "draw me a sewing machine", "visualize the names of the files in a tree", "show me the function y = x^2 - 3"):
+            with self.subTest(text=text): self.assertIn("(If a visual helps here", self.asked(text)[0])
     def test_otherwise_he_is_told_nothing(self):
-        for text in ("hi", "write a poem about a pendulum", "show me a picture of a black hole", "find me photos of a pendulum and show them", "how tall is the Eiffel Tower?", "show me the transformer. " + "It is a long story. " * 40):
+        for text in ("In another chat you made me a CSV of the planets. Look at it and tell me which one is the largest.", "see if this is right: the spring is in May", "take a look at my pendulum code", "show me the code for a linked list", "Show me a Python function that sorts numbers", "Show me the files you have read",
+                     "hi", "write a poem about a pendulum", "show me a picture of a black hole", "find me photos of a pendulum and show them", "how tall is the Eiffel Tower?", "show me the transformer. " + "It is a long story. " * 40):
             with self.subTest(text=text[:60]):
                 got, times, ev = self.asked(text)
                 self.assertEqual((said(got), times, [t for t, d in ev if t == "result"]), (text, 1, []))

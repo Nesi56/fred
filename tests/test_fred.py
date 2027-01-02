@@ -64,8 +64,8 @@ class Engine(http.server.BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError): pass
 
 WORDS = "".join(f"word {i} " for i in range(200)) # what the slow engine writes first
-STAMP = re.compile(r"\n\n\(Today is .*?\)\Z", re.S)
-def said(m): # what was typed, without the day and time Fred puts on the end of every message
+STAMP = re.compile(r"\n\n\(Today is [^()]*\)")
+def said(m): # without the day and time that Fred adds to every message, but with anything else he adds
     c = m["content"] if isinstance(m, dict) else m
     return STAMP.sub("", c) if isinstance(c, str) else c
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(range(250))
