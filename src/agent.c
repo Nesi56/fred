@@ -1114,7 +1114,7 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
 }
 
 /* again: the model asks a second time for lines it was told it has. part: the answer was full before the call was complete.
- * Returns 1 if it was told that it has those lines. */
+ * Returns 1 if it was told that it has those lines, 2 if a file is not as it was. */
 static int run_tool(Turn *t, const char *name, const char *raw, int again, int part, Buf *out, Json *result) {
     Json *a = json_parse(raw);
     const char *path = json_str(a, "path", ""), *why = NULL;
@@ -1292,6 +1292,12 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
             }
             free(o); free(with);
         }
+        if (now && was && !from && !strcmp(now, was)) { /* the small model took the number of a line for a mistake in the file, was told that it is changed now, and went round in circles */
+            buf_fmt(out, "Nothing has changed: %s says exactly this already.%s%s", path, strcmp(name, "edit_file") ? "" : " A number in front of a line only counts the lines, and is not in the file.", t->code ? "" : " Answer the user now.");
+            file = plain_name(t->root, full);
+            if (strcmp(name, "edit_file")) { seen_wrote(t->messages, result, file, now); t->writes++; } /* it is there, as he was asked */
+            free(now); now = NULL;
+        }
         if (now) {
             int mine = own && (!exists || st.st_mtime <= t->since); /* the user has not changed it */
             for (const Json *o = own ? t->own->child : NULL; o; o = o->next) mine |= !strcmp(o->str, path);
@@ -1315,7 +1321,7 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
                         buf_fmt(out, "\nBut this is only a part: your answer reached its longest length. The last line in the file is line %d:\n%.*sNow call write_file with the same path, append true, and only what comes after that line.", lines, (int)utf8_cut(last, 300), last);
                     } else if (syntax_wrong(path, now, t->stop, &bad)) buf_fmt(out, "\nBut it has a mistake in %s\nPut that right.", bad.s);
                     buf_free(&bad);
-                    t->writes++;
+                    t->writes++; less = 2;
                     if (own) json_push(t->own, json_new_str(path));
                     if (!t->code) { Json *l = json_arr(); json_push(l, json_new_str(file)); json_set(result, "made", l); } /* the chat shows it */
                 } else buf_fmt(out, "Error: could not write %s: %s.", path, strerror(errno));
@@ -1674,11 +1680,7 @@ static void shorten(Turn *t, Json *messages, int files) {
 typedef struct { char *call[RECENT], *less; int n, refused; uint64_t found[RECENT]; int nfound, idle; } Loop; /* less: the last read_file, if it was told that it has those lines. idle: how often in a row he looked for something and found only what he had found before */
 static void loop_clear(Loop *l) { for (int i = 0; i < l->n; i++) free(l->call[i]); l->n = 0; free(l->less); l->less = NULL; }
 static int nothing_new(Loop *l, const char *name, const char *found) { /* other words, and the same again: the second time in a row he is told to stop */
-    if (strcmp(name, "search_files") && strcmp(name, "list_files") && strcmp(name, "list_chats") && strcmp(name, "web_search")) {
-        l->idle = 0;
-        if (is_edit(name) || !strcmp(name, "run_command")) l->nfound = 0;
-        return 0;
-    }
+    if (strcmp(name, "search_files") && strcmp(name, "list_files") && strcmp(name, "list_chats") && strcmp(name, "web_search")) { l->idle = 0; return 0; }
     uint64_t h = 1469598103934665603u;
     for (const char *p = found; *p; p++) h = (h ^ (unsigned char)*p) * 1099511628211u;
     for (int i = 0; i < l->nfound; i++) if (l->found[i] == h) return ++l->idle >= 2;
@@ -1695,14 +1697,14 @@ static int looping(Loop *l, const char *name, const char *args) {
     int last = l->n && !strcmp(l->call[l->n - 1], key.s);
     /* A command may be worth running again after another one; nothing else is. */
     if (cmd ? last || same >= 2 : same) { buf_free(&key); l->refused++; return 1; }
-    if (cmd || is_edit(name)) { /* reads may differ after this */
-        int k = 0;
-        for (int i = 0; i < l->n; i++) if (strncmp(l->call[i], "run_command ", 12) || is_edit(name)) free(l->call[i]); else l->call[k++] = l->call[i];
-        l->n = k;
-    }
     if (l->n == RECENT) { free(l->call[0]); memmove(l->call, l->call + 1, sizeof *l->call * (RECENT - 1)); l->n--; }
     l->call[l->n++] = buf_take(&key);
     return 0;
+}
+static void moved_on(Loop *l, int cmd) { /* something is not as it was, so the same call may find something else now */
+    int k = 0;
+    for (int i = 0; i < l->n; i++) if (i == l->n - 1 || (cmd && !strncmp(l->call[i], "run_command ", 12))) l->call[k++] = l->call[i]; else free(l->call[i]);
+    l->n = k; l->nfound = 0;
 }
 
 /* A line of a script rather than of an answer: 1 code, 0 words, -1 empty. */
@@ -2224,8 +2226,9 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
                 buf_str(&out, "Not run: the user has it, and it stays as it is. Answer the user now, in words.");
             } else if (fine) {
                 circles = 0;
-                int less = run_tool(t, name, args, again, json_true(m, "full") && !c->next, &out, r);
-                free(loop.less); loop.less = less ? xstrdup(args) : NULL;
+                int less = run_tool(t, name, args, again, json_true(m, "full") && !c->next, &out, r), cmd = !strcmp(name, "run_command");
+                free(loop.less); loop.less = less == 1 ? xstrdup(args) : NULL;
+                if (less == 2 || cmd) moved_on(&loop, cmd);
                 if (nothing_new(&loop, name, out.s ? out.s : "")) {
                     loop.refused++;
                     buf_fmt(&out, "\n\n[This is what you found before. Other words will not find more, so stop searching. %s]", t->code ? "Go on with what you have, or ask the user for what is missing." : "Answer the user now from what you know, or ask for what is missing.");

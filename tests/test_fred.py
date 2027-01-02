@@ -262,6 +262,18 @@ class TestFiles(Server):
         chat = self.chat({"sent/game.js": "".join(f"let n{i} = {i};\n" for i in range(60))})
         got, _ = self.ask(("read_file", {"path": "sent/game.js"}), ("edit_file", {"path": "sent/game.js", "old_text": "n30 = 30", "new_text": "n30 = 31"}), ("read_file", {"path": "game.js"}), chat=chat)
         self.assertIn("let n59 = 59;", got[0]); self.assertIn("let n30 = 31;", got[1]); self.assertIn("has not changed: you have lines 1-60 above", got[2])
+    def test_a_change_that_changes_nothing(self):
+        """The small model took the number in front of a line for a mistake in the file. It "repaired" that, was told that the file is changed now, and read it again, forty times over."""
+        table = "planet,km\nVenus,6052\nEarth,6371\nMars,3390\nJupiter,69911\n"; chat = self.chat({"planets.csv": table})
+        round_ = [("read_file", {"path": "planets.csv"}), ("edit_file", {"path": "planets.csv", "old_text": "5\tJupiter,69911", "new_text": "Jupiter,69911"}), ("write_file", {"path": "planets.csv", "content": table})]
+        Engine.own, Engine.seen, Engine.script = True, [], [[c] for c in round_ + round_[:2]] + ["Done."]
+        ev = self.send("go", chat=chat); got = [d["result"] for t, d in ev if t == "result"]
+        self.assertIn("Nothing has changed: planets.csv says exactly this already. A number in front of a line only counts the lines", got[1]); self.assertIn("Nothing has changed: planets.csv says exactly this already. Answer", got[2])
+        self.assertEqual([x.split(":")[0] for x in got[3:]], ["Not run"] * 2); self.assertEqual([r.get("tool_choice") for r in Engine.seen], [None] * 5 + ["none"]) # after that he has no tools, and can only answer
+        self.assertEqual((self.own(chat) / "planets.csv").read_text(), table); self.assertFalse(any(d.get("made") for t, d in ev if t == "result"))
+        # a real change in between, and the same steps are worth taking again
+        Engine.seen, Engine.script = [], [[c] for c in (round_[0], ("edit_file", {"path": "planets.csv", "old_text": "Mars,3390", "new_text": "Mars,3389"}), round_[0], round_[2], round_[0])] + ["Done."]
+        ev = self.send("go", chat=chat); self.assertFalse([d["result"] for t, d in ev if t == "result" and "Not run" in d["result"]])
     def test_in_code_mode_the_copy_goes_into_the_project(self):
         other = self.chat({"race.js": "let speed = 88;\n"}); chat = self.chat({"sent/a.txt": "one\n"}, mode="code", project="Home")
         race = ("edit_file", {"path": f"chats/{other}/race.js", "old_text": "88", "new_text": "99"})
