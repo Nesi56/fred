@@ -298,8 +298,9 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
       const out = p.out = el("output");
       const fresh = () => { if (p.f === undefined) return p.v; if (p.busy) { p.self = true; return NaN; } p.busy = true; try { const v = now(p.f); return v?.tagName ? v.value : v; } finally { p.busy = false; } }; /* a graph may need it before it is shown */
       own(out, { ...plainly(fresh), value: { get: fresh, set: v => { p.v = v?.tagName ? v.value : v; out.textContent = show(p.v, p.unit); p.box?.classList.toggle("long", out.textContent.length > 44); } }, set: { value: v => { out.value = v; } } });
-      p.box = el("div"); p.box.append(el("span", "", label), out); place("numbers", p.box);
+      p.box = el("div"); p.box.append(p.name = el("span", "", label), out); place("numbers", p.box);
     }
+    if (typeof label === "function") worked.push(() => { p.name.textContent = label(); }); /* () => `After ${years.value} years` */
     if (f !== undefined) worked.push(() => { if (by && !p.met) { p.met = true; reach(label, unit, f, by); } p.out.value = p.out.value; if (Number.isNaN(p.v)) lost.add(p.self ? `${label}, which is worked out from itself,` : label); });
     return p.out;
   };
