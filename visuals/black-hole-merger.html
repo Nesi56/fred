@@ -1,0 +1,32 @@
+<!--
+title: Two black holes merge
+group: Space 7
+about: Two black holes that circle each other lose energy to waves in space itself. They come closer, turn faster, and the wave gets higher and stronger until they are one. It starts out as the first event ever measured, on 14 September 2015.
+controls: Heavier one (5 Suns to 100 Suns, now 36 Suns); Lighter one (5 Suns to 100 Suns, now 29 Suns); Distance from us (0.1 billion light years to 10 billion light years, now 1.3 billion light years)
+asked: black holes merging, black hole merger, black holes colliding, black hole collision, two black holes, two black holes colliding, gravitational waves
+also: gravitational waves ligo chirp inspiral ringdown gw150914 merger binary black holes strain
+-->
+<script>
+const A = fred.slider("Heavier one", 5, 100, 36, "Suns", 1), B = fred.slider("Lighter one", 5, 100, 29, "Suns", 1), D = fred.slider("Distance from us", .1, 10, 1.3, "billion light years", .1);
+const G = 1.32712440018e20, c = 299792458, M = () => A.value + B.value, nu = () => A.value * B.value / M() ** 2, chirp = () => nu() ** .6 * M(), Tc = m => G * m / c ** 3, LY = 9.4607304725808e15;
+const lost = () => .0572 * nu() + .5435 * nu() ** 2, left = () => M() * (1 - lost()); /* of two that do not spin themselves */
+const last = () => 1 / (6 ** 1.5 * Math.PI * Tc(M())), ring = () => .5293 / (2 * Math.PI * Tc(left())), fade = () => 3.25 / (Math.PI * ring()); /* the last steady orbit; the one that is left rings like a bell, and its tone fades */
+const f = t => { const v = 1 / Math.PI * (5 / 256 / Math.max(-t, 1e-9)) ** .375 * Tc(chirp()) ** -.625; return Math.min(v, ring()); }, join = () => -5 / 256 * (Math.PI * ring()) ** (-8 / 3) * Tc(chirp()) ** (-5 / 3), turned = t => t < join() ? -2 * (-t / (5 * Tc(chirp()))) ** .625 : -2 * (-join() / (5 * Tc(chirp()))) ** .625 + 2 * Math.PI * ring() * (t - join());
+const high = v => 4 * nu() * Tc(M()) * c / (D.value * 1e9 * LY) * Math.min(.249, (Math.PI * Tc(M()) * v) ** (2 / 3)), /* the simple law, up to the most that full computations of a merger give, seen from above */
+   wave = t => t < join() ? high(f(t)) * Math.cos(turned(t)) : high(ring()) * Math.exp(-(t - join()) / fade()) * Math.cos(turned(t));
+const from = () => -14 / last() , to = () => 8 * fade(), apart = t => (G * M() / (Math.PI * f(t)) ** 2) ** (1 / 3); let now = 0;
+fred.drawing(300, (g, w, h, seconds) => {
+  const T = to() - from(); now = from() + Math.min(1, seconds % 13 / 11) * T; const one = now > join(), cx = w / 2, cy = h / 2, rs = m => 2 * G * m / c ** 2, k = Math.min(w, h) * .42 / apart(from()), phi = turned(Math.min(now, join())) / 2, d = apart(now);
+  const R = Math.hypot(w, h) / 2, say = Math.min(1, one ? Math.exp(-(now - join()) / fade()) : f(now) / ring()); g.lineWidth = 3; g.lineCap = "butt";
+  for (let arm = 0; arm < 2; arm++) { let was; for (let i = 0; i <= 150; i++) { const q = i / 150 * R, then = now - q / R * T * .22, a = turned(then) / 2 + arm * Math.PI + Math.PI / 4, p = [cx + q * Math.cos(a), cy - q * Math.sin(a) * .999]; if (was && q > k * d * .6) { g.globalAlpha = Math.min(.8, .16 + .9 * (then < join() ? f(then) / ring() : Math.exp(-(then - join()) / fade()))) * (1 - q / R * .5); g.path("violet", was, p); } was = p; } } g.globalAlpha = 1; g.lineWidth = 2; g.lineCap = "round";
+  const hole = (x, y, m) => { const r = Math.max(4, k * rs(m)); g.dot(x, y, r, "rgb(0 0 1)"); g.ring(x, y, r, "orange"); };
+  if (one) { const r = Math.max(5, k * rs(left())), q = .22 * say * Math.cos(turned(now)); g.beginPath(); g.ellipse(cx, cy, r * (1 + q), r * (1 - q), 0, 0, 7); g.fillStyle = "rgb(0 0 1)"; g.fill(); g.strokeStyle = "var(--orange)"; g.stroke(); }
+  else { const a = A.value / M(), b = B.value / M(); hole(cx + k * d * b * Math.cos(phi), cy - k * d * b * Math.sin(phi), A.value); hole(cx - k * d * a * Math.cos(phi), cy + k * d * a * Math.sin(phi), B.value); }
+  const bar = 100 * 10 ** Math.floor(Math.log10(200 / k / 1000 / 100)) * 1000; g.path("mute", [10, h - 14], [10 + k * bar, h - 14]); g.words(fred.show(bar / 1000, "km"), 10, h - 22, "mute"); g.words(one ? `one of ${fred.show(left())} Suns` : `${fred.show(d / 1000)} km apart, ${fred.show(f(now) / 2)} rounds a second`, w - 4, 16, "ink", "right"); g.words(`slowed down ${fred.show(11 / T, "", 2)} times`, w - 4, h - 14, "mute", "right");
+});
+fred.graph({ x: "Time, ~s", y: "Space stretches, × 10⁻²¹", from, to, curve: t => wave(t) * 1e21, mark: () => now, height: 210 });
+fred.number("Turned into waves", "Suns", () => M() - left());
+fred.number("Highest tone", "Hz", ring);
+fred.number("Speed just before they merge", "% of light", () => 100 * Math.PI * f(join() * 1.0001) * apart(join() * 1.0001) / c);
+fred.number("Four kilometres on Earth change by", "", () => `1/${fred.show(1.68e-15 / (4000 * high(ring())), "", 2)} of a proton's width`);
+</script>

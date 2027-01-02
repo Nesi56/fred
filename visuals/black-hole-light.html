@@ -1,0 +1,44 @@
+<!--
+title: Light near a black hole
+group: Space 4
+about: Rays of light that pass a black hole that does not turn. Aimed closer than 2.6 times its radius they fall in, just outside they go around it, and farther away they only bend. Also how slowly a clock runs near it.
+controls: Mass (1 Suns to 10¹⁰ Suns, now 10 Suns); The orange ray aims beside the middle by (0 radii to 9 radii, now 3 radii); Your distance (1.02 radii to 20 radii, now 2 radii)
+asked: light around a black hole, light bending around a black hole, light at a black hole, photon sphere, gravitational lensing, event horizon
+also: event horizon photon sphere gravitational lensing time dilation schwarzschild radius singularity relativity
+-->
+<script>
+const mass = fred.slider("Mass", 1, 1e10, 10, "Suns"), aim = fred.slider("The orange ray aims beside the middle by", 0, 9, 3, "radii", .02), you = fred.slider("Your distance", 1.02, 20, 2, "radii", .02);
+const radius = () => 2.95325 * mass.value; /* km */
+const ray = (b, far) => { /* everything in radii of the hole: u = 1 / r against the angle */
+  const r0 = Math.hypot(far, b), from = Math.atan2(b, -far), path = [[-far, b]], STEP = .01;
+  let u = 1 / r0, du = Math.sqrt(Math.max(1 / (b * b || 1e-9) - u * u + u ** 3, 0)), turned = 0;
+  if (!b) return { path: [[-far, 0], [-1, 0]], falls: true, turned: 0 };
+  const f = u => 1.5 * u * u - u;
+  while (turned < 20) {
+    const k1 = f(u), k2 = f(u + du * STEP / 2), k3 = f(u + du * STEP / 2 + k1 * STEP * STEP / 4), k4 = f(u + du * STEP + k2 * STEP * STEP / 2);
+    u += du * STEP + (k1 + k2 + k3) * STEP * STEP / 6; du += (k1 + 2 * k2 + 2 * k3 + k4) * STEP / 6; turned += STEP;
+    if (u <= 1 / (3 * far)) break;
+    const r = 1 / u, v = from - turned; path.push([r * Math.cos(v), r * Math.sin(v)]);
+    if (u >= 1) return { path, falls: true, turned };
+  }
+  return { path, falls: false, turned };
+};
+const bend = b => { const far = 4000, r = ray(b, far); return r.falls ? NaN : (r.turned - Math.PI + Math.atan2(b, far) + Math.asin(Math.min(1, b / (3 * far)))) * 180 / Math.PI; };
+fred.drawing(400, (g, w, h) => {
+  const k = h / 15, cx = w * .46, cy = h / 2, far = cx / k + 1, put = ([x, y]) => [cx + x * k, cy - y * k];
+  for (let b = -7; b <= 7.01; b += .5) { const r = ray(Math.abs(b), far); g.globalAlpha = r.falls ? .55 : .7; g.lineWidth = 1.3; g.path(r.falls ? "red" : "mute", r.path.map(([x, y]) => put([x, b < 0 ? -y : y]))); }
+  g.globalAlpha = 1; g.lineWidth = 3;
+  g.path("orange", ray(aim.value, far).path.map(put)); g.lineWidth = 2;
+  g.fillStyle = "#000"; g.beginPath(); g.arc(cx, cy, k, 0, 7); g.fillStyle = "rgb(0 0 1)"; g.fill(); g.ring(cx, cy, k, "ink");
+  g.setLineDash([3, 5]); g.ring(cx, cy, 1.5 * k, "violet"); g.ring(cx, cy, 3 * k, "green"); g.setLineDash([]);
+  const x = Math.min(w - 8, cx + 7.3 * k);
+  const note = (s, c, y, r) => { const a = Math.asin(Math.max(-1, Math.min(1, (cy - y) / (r * k)))); g.lineWidth = 1; g.path(c, [cx + r * k * Math.cos(a), y], [x - 4, y]); g.lineWidth = 2; g.words(s, x, y + 5, c, "left", true); };
+  note("no way back from here", "ink", cy, 1); note("light can circle here", "violet", cy - k * 1.1, 1.5); note("last steady orbit", "green", cy + k * 1.1, 3);
+  if (you.value < 14) { const a = -.95, p = put([you.value * Math.cos(a), you.value * Math.sin(a)]); g.dot(...p, 5, "blue"); g.words("you", p[0] + 9, p[1] + 5, "blue", "left", true); }
+});
+fred.number("Its radius", "km", radius);
+fred.number("The orange ray", "", () => { const v = bend(aim.value); return Number.isNaN(v) ? "falls in" : `bends by ${fred.show(v, "°")}`; });
+fred.number("One hour far away is for you", "minutes", () => 60 * Math.sqrt(1 - 1 / you.value));
+fred.number("Once around at the last steady orbit", "s", () => 2 * Math.PI * Math.sqrt(2 * 27) * radius() / 299792.458);
+fred.number("Pull between head and feet at the edge", "times your weight", () => +(2 * 1.32712e20 * mass.value * 1.8 / (radius() * 1000) ** 3 / 9.81).toPrecision(3));
+</script>

@@ -1,0 +1,31 @@
+<!--
+title: Orbits and Kepler's laws
+group: Space 2
+about: A planet on an ellipse around the Sun. The colored slices all take the same time and have the same area, so it is fast when near and slow when far. The time for one orbit grows with the size to the power of one and a half.
+controls: How stretched the orbit is (0 to 0.9, now 0.5); Mean distance from the Sun (0.3 AU to 30 AU, now 1 AU)
+asked: orbit, kepler's laws, kepler orbit, elliptical orbit, planet orbit, planet orbiting a star, orbit of a planet
+also: kepler ellipse eccentricity planet period equal areas gravity comet
+-->
+<script>
+const e = fred.slider("How stretched the orbit is", 0, .9, .5, "", .01), size = fred.slider("Mean distance from the Sun", .3, 30, 1, "AU", .1), MU = 887.13; /* km²/s² times AU */
+const years = () => size.value ** 1.5, speed = r => Math.sqrt(MU * (2 / r - 1 / size.value)), near = () => size.value * (1 - e.value), far = () => size.value * (1 + e.value);
+const angle = M => { let E = M; for (let i = 0; i < 40; i++) E -= (E - e.value * Math.sin(E) - M) / (1 - e.value * Math.cos(E)); return E; };
+fred.drawing(360, (g, w, h, seconds) => {
+  const A = Math.min((w - 150) / 2, (h / 2 - 26) / Math.sqrt(1 - e.value ** 2)), B = A * Math.sqrt(1 - e.value ** 2), cx = w / 2, cy = h / 2, sun = [cx + A * e.value, cy];
+  const at = E => [cx + A * Math.cos(E), cy - B * Math.sin(E)], N = 12;
+  for (let i = 0; i < N; i++) { const from = angle(2 * Math.PI * i / N), to = angle(2 * Math.PI * (i + 1) / N); g.area(i % 2 ? "blue" : "green", [sun, ...Array.from({ length: 25 }, (_, j) => at(from + (to - from) * j / 24))], .3); }
+  g.path("ink", Array.from({ length: 181 }, (_, i) => at(i * Math.PI / 90)));
+  g.dot(...sun, 10, "orange"); g.words("Sun", sun[0], sun[1] + 27, "mute", "center");
+  const E = angle(seconds * 2 * Math.PI / 9 % (2 * Math.PI)), p = at(E), r = size.value * (1 - e.value * Math.cos(E)), v = speed(r);
+  const d = [-A * Math.sin(E), -B * Math.cos(E)], n = Math.hypot(...d), long = 62 * v / Math.sqrt(MU / size.value);
+  const pull = Math.min(70, 34 * (size.value / r) ** 2), q = [sun[0] - p[0], sun[1] - p[1]], m = Math.hypot(...q);
+  g.path("mute", sun, p); g.arrow(...p, p[0] + d[0] / n * long, p[1] + d[1] / n * long, "blue", "speed"); g.arrow(...p, p[0] + q[0] / m * Math.min(pull, m), p[1] + q[1] / m * Math.min(pull, m), "red");
+  g.dot(...p, 7, "ink");
+  g.words(`${fred.show(r, "AU")} from the Sun, ${fred.show(v, "km/s")}`, 0, 15);
+});
+fred.number("One orbit takes", "", () => years() < 2 ? fred.show(years() * 365.256, "days") : fred.show(years(), "years"));
+fred.number("Nearest", "AU", near);
+fred.number("Farthest", "AU", far);
+fred.number("Fastest", "km/s", () => speed(near()));
+fred.number("Slowest", "km/s", () => speed(far()));
+</script>

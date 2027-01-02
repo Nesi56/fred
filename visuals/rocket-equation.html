@@ -1,0 +1,31 @@
+<!--
+title: The rocket equation
+group: Space 3
+about: How fast a rocket can get for the fuel it carries, and why stages are dropped on the way. The speed grows only with the logarithm of the mass at the start, so every further bit costs more.
+controls: Speed of the exhaust (1.5 km/s to 4.6 km/s, now 3.3 km/s); Start mass for each ton of cargo (2 t to 300 t, now 40 t); Tanks and engines, share of a stage (3% to 20%, now 8%); Stages (1 / 2 / 3, now 2); or what is wanted: Speed gained (it then sets start mass for each ton of cargo)
+asked: rocket equation, tsiolkovsky equation, tsiolkovsky rocket equation, rocket stages, rocket staging
+also: tsiolkovsky delta-v fuel stages exhaust mass ratio launch
+-->
+<script>
+const jet = fred.slider("Speed of the exhaust", 1.5, 4.6, 3.3, "km/s", .05), load = fred.slider("Start mass for each ton of cargo", 2, 300, 40, "t", 1), dead = fred.slider("Tanks and engines, share of a stage", 3, 20, 8, "%", .5), stages = fred.choice("Stages", [1, 2, 3], 2);
+const gain = (n, m) => { const each = m ** (1 / n), d = dead.value / 100; return n * jet.value * Math.log(1 / (1 / each + d * (1 - 1 / each))); };
+fred.drawing(210, (g, w, h) => {
+  const GOALS = [["Around the Earth", 9.4], ["To geostationary orbit", 13.3], ["Away from the Earth", 12.6], ["Down on the Moon", 15.5]].sort((a, b) => a[1] - b[1]), v = gain(stages.value, load.value);
+  const n = stages.value, each = load.value ** (1 / n), y = h - 26, tall = h - 60; let left = 64, from = y;
+  for (let i = 0; i < n; i++) { /* the lowest stage first; the height follows the logarithm, or nothing but the first would show */
+    const part = tall * .86 / n, wide = 34 - i * 8;
+    g.area("soft", [[left - wide / 2, from], [left + wide / 2, from], [left + wide / 2, from - part + 3], [left - wide / 2, from - part + 3]]);
+    g.area("orange", [[left - wide / 2, from], [left + wide / 2, from], [left + wide / 2, from - (part - 3) * (1 - dead.value / 100)], [left - wide / 2, from - (part - 3) * (1 - dead.value / 100)]], .8);
+    g.path("ink", [left - wide / 2, from], [left + wide / 2, from], [left + wide / 2, from - part + 3], [left - wide / 2, from - part + 3], [left - wide / 2, from]);
+    g.words(fred.show(load.value / each ** i * (1 - 1 / each), "t"), left + 26, from - part / 2 + 5, "mute"); from -= part;
+  }
+  g.area("blue", [[left - 9, from], [left + 9, from], [left, from - 24]]); g.words("1 t", left + 26, from - 6, "blue");
+  const x0 = Math.max(w * .42, 300), x1 = w - 14, X = s => x0 + (x1 - x0) * Math.min(s / 20, 1);
+  g.area("soft", [[x0, 20], [x1, 20], [x1, 42], [x0, 42]]); g.area(v >= 9.4 ? "green" : "red", [[x0, 20], [X(v), 20], [X(v), 42], [x0, 42]]);
+  g.words("Speed it can gain", x0, 13, "mute");
+  GOALS.forEach(([s, need], i) => { const yy = 78 + i * 32; g.setLineDash([2, 4]); g.lineWidth = 1; g.path("mute", [X(need), 20], [X(need), yy + 5]); g.setLineDash([]); g.lineWidth = 2; g.words(`${s}: ${need} km/s`, X(need) - 8, yy, v >= need ? "ink" : "mute", "right"); });
+});
+fred.graph({ x: "Start mass for each ton of cargo, t", from: 2, to: 300, y: "Speed gained, km/s", curve: { "one stage": m => gain(1, m), two: m => gain(2, m), three: m => gain(3, m) }, height: 230 });
+fred.number("Speed gained", "km/s", () => gain(stages.value, load.value), [load, jet]);
+fred.number("Fuel, share of the whole", "%", () => 100 * (1 - 1 / load.value) * (1 - dead.value / 100));
+</script>

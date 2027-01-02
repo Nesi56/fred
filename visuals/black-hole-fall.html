@@ -1,0 +1,32 @@
+<!--
+title: Falling into a black hole
+group: Space 6
+about: Whoever falls in notices nothing at the edge and reaches the middle after a short time. Someone far away never sees them arrive: their clock seems to run slower and slower, their light turns red, and they stand still just above the edge. Both are right.
+controls: Mass of the black hole (3 Suns to 10¹⁰ Suns, now 10,000,000 Suns); It starts at (1.5 times the edge to 10 times the edge, now 4 times the edge); Seen by (someone far away / whoever falls, now someone far away)
+asked: falling into a black hole, fell into a black hole, person falling into a black hole, spaghettification
+also: event horizon schwarzschild radius time dilation redshift spaghettification tidal force astronaut singularity relativity black holes
+-->
+<script>
+const M = fred.slider("Mass of the black hole", 3, 1e10, 1e7, "Suns"), from = fred.slider("It starts at", 1.5, 10, 4, "times the edge", .1), by = fred.choice("Seen by", ["someone far away", "whoever falls"]);
+const c = 299792458, GM = () => 1.32712440018e20 * M.value, rs = () => 2 * GM() / c ** 2, unit = () => rs() / c, r0 = () => from.value, far = () => by.name === "someone far away";
+const r = e => r0() / 2 * (1 + Math.cos(e)), own = e => r0() / 2 * Math.sqrt(r0()) * (e + Math.sin(e)), edge = () => Math.acos(2 / r0() - 1); /* lengths in radii of the edge, times in what light takes for one */
+const out = e => { const k = Math.sqrt(r0() - 1), q = Math.tan(e / 2); return q >= k ? Infinity : Math.log((k + q) / (k - q)) + k * (e + r0() / 2 * (e + Math.sin(e))); };
+const END = () => far() ? out(edge() * .999999) * 1.15 : own(Math.PI) * 1.02, find = t => { const f = far() ? out : own; let a = 0, b = far() ? edge() : Math.PI; if (!far() && t >= own(b)) return Math.PI; for (let i = 0; i < 60; i++) { const m = (a + b) / 2; if (f(m) > t) b = m; else a = m; } return a; };
+const span = s => { const t = Math.abs(s); return t < 1 ? fred.show(s, "~s") : t < 120 ? fred.show(s, "s") : t < 7200 ? fred.show(s / 60, "min") : t < 172800 ? fred.show(s / 3600, "hours") : t < 6e7 ? fred.show(s / 86400, "days") : fred.show(s / 31557600, "years"); }; let now = 0;
+const whole = END() * unit(), [size, name] = whole < 1 ? [1, "~s"] : whole < 120 ? [1, "s"] : whole < 7200 ? [60, "min"] : whole < 172800 ? [3600, "hours"] : whole < 6e7 ? [86400, "days"] : [31557600, "years"];
+const tide = R => 2 * GM() * 1.8 / (R * rs()) ** 3 / 9.81;
+fred.drawing(270, (g, w, h, seconds) => {
+  now = Math.min(1, seconds % 11 / 9) * END(); const e = find(now), R = r(e), cy = h / 2, k = Math.min(90, (w - 130) / (r0() + 1)), x0 = k + 6, X = x0 + k * Math.max(0, R), red = far() ? Math.max(0, 1 - 1 / R) * 1 / (1 + Math.sqrt(1 / R)) : 1; /* how much of its light is left, roughly */
+  for (let i = 1; i < 9; i++) { const q = k * (1 + i * r0() / 8); g.globalAlpha = .5; g.lineWidth = 1; g.beginPath(); g.strokeStyle = "var(--soft)"; g.arc(x0, cy, q, -1.2, 1.2); g.stroke(); } g.globalAlpha = 1; g.lineWidth = 2;
+  g.dot(x0, cy, k, "rgb(0 0 1)"); g.ring(x0, cy, k, "orange"); g.words("edge", x0 + k + 5, cy + k * .8 + 12, "orange"); g.setLineDash([3, 5]); g.path("mute", [x0 + k * r0(), cy - 40], [x0 + k * r0(), cy + 40]); g.setLineDash([]); g.words("start", x0 + k * r0(), cy + 58, "mute", "center");
+  const pull = Math.min(1, Math.log10(1 + tide(Math.max(R, .02))) / 7), L = 13 + 30 * pull, B = 9 - 6 * pull, shade = far() ? `rgb(${Math.round(190 - 20 * red)} ${Math.round(30 + 130 * red)} ${Math.round(30 + 130 * red)})` : R < 1 ? "rgb(235 200 120)" : "ink"; g.globalAlpha = far() ? .45 + .55 * red : 1;
+  if (R > .01) { g.lineWidth = 3; const H = B * .62, n = X + 2 * H, at = s => n + 2 * L * s; g.dot(X + H, cy, H, shade); g.path(shade, [n, cy], [at(.7), cy]); g.path(shade, [at(.25), cy], [at(.45), cy - B]); g.path(shade, [at(.25), cy], [at(.45), cy + B]); g.path(shade, [at(.7), cy], [at(1), cy - B * .7]); g.path(shade, [at(.7), cy], [at(1), cy + B * .7]); g.lineWidth = 2; } g.globalAlpha = 1;
+  g.words(far() ? R < 1.02 ? "For someone far away they stand still here, red and dark." : "Head first, seen from far away." : R > 1 ? "Head first, on their own clock." : R > .01 ? "Past the edge. Nothing marked the spot, and there is no way back." : "The middle. Nobody knows what happens there.", w - 2, 15, "mute", "right");
+});
+fred.graph({ x: `Time, ${name}`, y: "Distance from the middle, times the edge", from: 0, to: () => whole / size, curve: { "where they are": x => r(find(x * size / unit())), "the edge": () => 1 }, mark: () => now * unit() / size, height: 210 });
+fred.number("The edge is at", "", () => rs() < 1.5e10 ? fred.show(rs() / 1000, "km") : fred.show(rs() / 1.495978707e11, "times Earth–Sun"));
+fred.number("Own time down to the edge", "", () => span(own(edge()) * unit()));
+fred.number("From there to the middle", "", () => span((own(Math.PI) - own(edge())) * unit()));
+fred.number("Pull between head and feet at the edge", "", () => tide(1) < .001 ? "too little to feel" : `${fred.show(tide(1))} times their weight`);
+fred.number("A clock held at the start runs at", "%", () => 100 * Math.sqrt(1 - 1 / r0()));
+</script>

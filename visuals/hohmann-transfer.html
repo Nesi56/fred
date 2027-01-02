@@ -1,0 +1,58 @@
+<!--
+title: Hohmann transfer
+group: Space 1
+about: The way between two circular orbits that takes the least fuel: one burn onto half an ellipse that just touches the outer orbit, and a second burn there to stay. Works around a planet and between the planets.
+controls: Around (Earth / Moon / Mars / Jupiter / Sun, now Earth); Height of the first orbit (200 km to 60,000 km, now 400 km); Height of the second orbit (200 km to 60,000 km, now 35,800 km); with Sun instead: From and To (Mercury / Venus / Earth / Mars / Jupiter / Saturn, now Earth and Mars)
+fits: earth => - | around the sun => Around=Sun | around mars => Around=Mars | around jupiter => Around=Jupiter | around the moon => Around=Moon | mars => Around=Sun; From=Earth; To=Mars | venus => Around=Sun; From=Earth; To=Venus | jupiter => Around=Sun; From=Earth; To=Jupiter | saturn => Around=Sun; From=Earth; To=Saturn | mercury => Around=Sun; From=Earth; To=Mercury
+asked: hohmann, hohmann transfer, hohmann transfer orbit, hohmann orbit, transfer orbit
+also: orbit orbital mechanics spacecraft satellite delta-v launch window mars geostationary vis-viva
+-->
+<script>
+const BODIES = { Earth: [398600.4418, 6378.1], Moon: [4902.8, 1737.4], Mars: [42828.37, 3389.5], Jupiter: [126686534, 71492], Sun: [132712440018, 695700] };
+const PLANETS = { Mercury: 57.909e6, Venus: 108.209e6, Earth: 149.598e6, Mars: 227.956e6, Jupiter: 778.479e6, Saturn: 1432.041e6 };
+const around = fred.choice("Around", Object.keys(BODIES), "Earth"), sun = around.value === "Sun", [mu, body] = BODIES[around.value];
+let start, goal;
+if (sun) { start = fred.choice("From", PLANETS, "Earth"); goal = fred.choice("To", PLANETS, "Mars"); }
+else { start = fred.slider("Height of the first orbit", 200, 60000, 400, "km", 50); goal = fred.slider("Height of the second orbit", 200, 60000, 35800, "km", 50); }
+const r1 = () => start.value + (sun ? 0 : body), r2 = () => goal.value + (sun ? 0 : body), a = () => (r1() + r2()) / 2;
+const round = r => Math.sqrt(mu / r), on = r => Math.sqrt(mu * (2 / r - 1 / a())); /* speed on a circle, and on the ellipse */
+const burn1 = () => on(r1()) - round(r1()), burn2 = () => round(r2()) - on(r2());
+const turn = r => 2 * Math.PI * Math.sqrt(r ** 3 / mu), way = () => turn(a()) / 2;
+const ahead = () => Math.PI * (1 - ((r1() + r2()) / 2 / r2()) ** 1.5); /* where the goal must be when the trip begins */
+const long = s => s > 2 * 86400 ? fred.show(s / 86400, "days") : s > 7200 ? fred.show(s / 3600, "hours") : fred.show(s / 60, "minutes");
+fred.drawing(430, (g, w, h, seconds) => {
+  const cx = w / 2, cy = h / 2, k = (h / 2 - 34) / Math.max(r1(), r2()), R1 = r1() * k, R2 = r2() * k, A = a() * k, e = (r2() - r1()) / (r1() + r2()), b = A * Math.sqrt(1 - e * e);
+  const SHOW = 7, WAIT = 2.5, t = seconds % (SHOW + 2 * WAIT + 1.5) - WAIT, real = t / SHOW * way(), same = r1() === r2();
+  g.ring(cx, cy, R1, "blue"); g.ring(cx, cy, R2, "green");
+  if (!same) {
+    const half = s => Array.from({ length: 91 }, (_, i) => { const E = i / 90 * Math.PI; return [cx + (A * Math.cos(E) - A * e), cy - s * b * Math.sin(E)]; });
+    g.path("orange", half(1)); g.setLineDash([4, 6]); g.globalAlpha = .5; g.path("orange", half(-1)); g.setLineDash([]); g.globalAlpha = 1;
+  }
+  g.dot(cx, cy, Math.max(sun ? 7 : body * k, 5), sun ? "orange" : around.value === "Mars" ? "red" : around.value === "Earth" ? "blue" : "mute");
+  if (!sun && body * k > 22) g.words(around.value, cx, cy + 5, "paper", "center"); else g.words(around.value, cx, cy + Math.max(body * k, 7) + 18, "mute", "center");
+  /* the goal, which has to arrive at the same moment */
+  const put = (r, v, c, size = 5) => { const x = cx + r * Math.cos(v), y = cy - r * Math.sin(v); g.dot(x, y, size, c); return [x, y]; };
+  const there = ahead() + 2 * Math.PI * real / turn(r2());
+  put(R2, there, "green", 7);
+  let x, y, speed;
+  if (t < 0) { [x, y] = put(R1, 2 * Math.PI * real / turn(r1()), "ink"); speed = round(r1()); }
+  else if (t < SHOW) {
+    const M = real / way() * Math.PI; let E = M; for (let i = 0; i < 12; i++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    x = cx + A * (Math.cos(E) - e); y = cy - b * Math.sin(E); g.dot(x, y, 5, "ink"); speed = on(Math.hypot(x - cx, y - cy) / k);
+  } else { [x, y] = put(R2, there, "ink", 5); speed = round(r2()); }
+  if (Math.abs(t) < .5 || Math.abs(t - SHOW) < .5) g.ring(x, y, 11 + 5 * Math.sin(seconds * 20), "red");
+  const tip = v => Math.sign(v) * Math.max(26, Math.min(70, Math.abs(v) * 24));
+  if (!same) {
+    g.arrow(cx + R1, cy, cx + R1, cy - tip(burn1()), "red"); g.words("Burn 1", cx + R1 + 10, cy + (burn1() > 0 ? -8 : 20), "red");
+    g.arrow(cx - R2, cy, cx - R2, cy + tip(burn2()), "red"); g.words("Burn 2", cx - R2 - 10, cy + (burn2() > 0 ? 20 : -8), "red", "right");
+  }
+  g.words(t < 0 ? "On the first orbit" : t < SHOW ? `On the way: ${long(real)}` : "On the second orbit", 0, 15);
+  g.words(`Speed ${fred.show(speed, "km/s")}`, 0, 35, "mute");
+});
+fred.number("First burn", "km/s", () => Math.abs(burn1()));
+fred.number("Second burn", "km/s", () => Math.abs(burn2()));
+fred.number("Both burns", "km/s", () => Math.abs(burn1()) + Math.abs(burn2()));
+fred.number("Time on the way", "", () => long(way()));
+fred.number("The goal must then be", "", () => `${fred.show(Math.abs(ahead()) * 180 / Math.PI, "°")} ${ahead() < 0 ? "behind" : "ahead"}`);
+fred.number("The chance comes again after", "", () => r1() === r2() ? "any time" : long(1 / Math.abs(1 / turn(r1()) - 1 / turn(r2()))));
+</script>

@@ -1,0 +1,76 @@
+<!--
+title: What a black hole looks like
+group: Space 5
+about: A black hole with a disk of hot gas around it, worked out ray by ray. Its pull bends the light of the back of the disk over the top and under the bottom, and the side that comes toward you is much brighter. The dark spot is its shadow, 2.6 times as wide as the hole itself, since light that passes too close is caught as well.
+controls: Your height above the disk (1° to 89°, now 8°); Outer edge of the disk (5 radii to 16 radii, now 11 radii); Show (hot gas / motion toward and away from you, now hot gas)
+asked: black hole, accretion disk, black hole with an accretion disk, disk around a black hole
+also: accretion disk event horizon interstellar gargantua photon ring shadow doppler gravitational lensing telescope
+-->
+<script>
+const tilt = fred.slider("Your height above the disk", 1, 89, 8, "°", 1), edge = fred.slider("Outer edge of the disk", 5, 16, 11, "radii", .5), look = fred.choice("Show", ["hot gas", "motion toward and away from you"]);
+const W = 400, H = 226, ACROSS = 30, BS = 600, STEP = .012, STEPS = 790; /* the picture is 30 radii wide; paths are kept for 600 distances */
+const off = new OffscreenCanvas(W, H), pen = off.getContext("2d"), image = pen.createImageData(W, H), most = Math.hypot(ACROSS, ACROSS * H / W) / 2;
+const table = (from, to) => { /* 1 / r along every path, by the angle around the hole */
+  const paths = new Float32Array(BS * STEPS), f = u => 1.5 * u * u - u;
+  for (let i = 0; i < BS; i++) {
+    const b = from + (i + .5) / BS * (to - from);
+    let u = 1 / 400, du = Math.sqrt(1 / (b * b) - u * u + u ** 3);
+    for (let j = 0; j < STEPS && u > 0 && u < 1; j++) {
+      paths[i * STEPS + j] = u;
+      const a = f(u), m = u + du * STEP / 2, am = f(m), e = u + du * STEP + a * STEP * STEP / 2, ae = f(e);
+      u += du * STEP + (a + 2 * am) * STEP * STEP / 6; du += (a + 4 * am + ae) * STEP / 6;
+    }
+  }
+  return (b, v) => paths[Math.min(BS - 1, Math.floor((b - from) / (to - from) * BS)) * STEPS + Math.round(v / STEP)];
+};
+const wide = table(0, most), near = table(2.5, 3.1); /* near the edge of the dark spot a hair decides where a ray goes */
+const HEAT = [[.3, 0, 0, 0], [.5, 120, 22, 4], [.75, 226, 92, 18], [1, 255, 176, 84], [1.25, 255, 232, 196], [1.6, 214, 228, 255]];
+const ramp = Array.from({ length: 256 }, (_, i) => { const t = i / 255 * 1.6, k = Math.max(1, HEAT.findIndex(h => h[0] >= t)), a = HEAT[k - 1], b = HEAT[k], s = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0]))); return [1, 2, 3].map(j => a[j] + (b[j] - a[j]) * s); });
+let key, hits = [], most_g = 1, least_g = 1;
+const ray = (x, y, S, C) => {
+  const X = (x - W / 2) / W * ACROSS, Y = (H / 2 - y) / W * ACROSS, b = Math.hypot(X, Y), turn = Math.atan2(Y, X), first = Math.atan2(S, -Math.sin(turn) * C), path = b >= 2.5 && b < 3.1 ? near : wide;
+  for (let n = 0; n < 3; n++) { /* it may cross the plane of the disk in front of the hole, behind it, and once more on its way around */
+    const v = first + n * Math.PI, r = 1 / path(b, v);
+    if (!(r >= 3 && r <= edge.value)) continue;
+    const g = Math.sqrt(1 - 1.5 / r) / (1 + Math.sqrt(.5 / r ** 3) * b * C * Math.cos(turn));
+    return [n, r, Math.atan2(Math.sin(v) * Math.cos(turn), Math.cos(v) * C - Math.sin(v) * Math.sin(turn) * S), g, (r ** -3 * (1 - Math.sqrt(3 / r)) / .0021) ** .25 * Math.min(1, (edge.value - r) * 1.5)];
+  }
+};
+const trace = () => {
+  const up = tilt.value * Math.PI / 180, S = Math.sin(up), C = Math.cos(up), all = []; hits = []; most_g = 0; least_g = 9;
+  for (let i = 0; i < W * H; i++) all.push(ray(i % W + .5, Math.floor(i / W) + .5, S, C));
+  for (let i = 0; i < W * H; i++) {
+    const x = i % W, y = Math.floor(i / W), b = Math.hypot(x + .5 - W / 2, y + .5 - H / 2) / W * ACROSS; let hit = all[i], share = 1;
+    if ((b > 2.45 && b < 3.2) || [i - 1, i + 1, i - W, i + W].some(j => all[j]?.[0] !== hit?.[0])) { /* an edge, or the thin ring: 16 rays in place of one */
+      let n = 0; for (let j = 0; j < 16; j++) { const h = ray(x + (j % 4 + .5) / 4, y + (Math.floor(j / 4) + .5) / 4, S, C); if (h) { n++; hit ??= h; } }
+      share = n / 16;
+    }
+    if (!hit || !share) continue;
+    hits.push([i * 4, hit[1], hit[2], hit[3], hit[4], share]); most_g = Math.max(most_g, hit[3]); least_g = Math.min(least_g, hit[3]);
+  }
+};
+fred.drawing(400, (g, w, h, seconds) => {
+  const now = `${tilt.value} ${edge.value}`; if (key !== now) { key = now; trace(); }
+  const d = image.data; for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 4; d[i + 3] = 255; }
+  const LOOP = 16, t1 = seconds % LOOP, t2 = (seconds + LOOP / 2) % LOOP, w1 = 1 - Math.abs(t1 / LOOP * 2 - 1);
+  const gas = look.value === "hot gas";
+  for (const [i, r, a, shift, heat, share] of hits) {
+    const turn = 2.2 * Math.sqrt(.5 / r ** 3), mark = t => Math.sin(3 * (a - turn * t) + 2.3 * r) * .5 + Math.sin(7 * (a - turn * t) - 3.1 * r + 1) * .3 + Math.sin(13 * (a - turn * t) + 5.7 * r) * .2;
+    const spots = mark(t1) * w1 + mark(t2) * (1 - w1);
+    let c;
+    if (gas) c = ramp[Math.max(0, Math.min(255, Math.round(heat * shift * (1 + .09 * spots) / 1.6 * 255)))];
+    else { const s = Math.max(-1, Math.min(1, Math.log(shift) * 1.6)), q = (1 - Math.abs(s)) * 235 + 20 + 10 * spots; c = s < 0 ? [235, q, q] : [q, q + 15 * s, 250]; }
+    d[i] = c[0] * share; d[i + 1] = c[1] * share; d[i + 2] = c[2] * share;
+  }
+  pen.putImageData(image, 0, 0); g.imageSmoothingQuality = "high";
+  const k = Math.min(w / W, h / H); g.fillStyle = "rgb(4 4 4)"; g.beginPath(); g.rect(0, 0, w, h); g.fill();
+  g.drawImage(off, (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
+  if (tilt.value <= 25) { const r = W * k / ACROSS, note = (s, x, y, tx, ty) => { g.lineWidth = 1; g.path("rgb(190 190 185)", [x, y], [tx - 6, ty - 5]); g.words(s, tx, ty, "rgb(214 214 208)"); };
+    note("the back of the disk, seen over the top", w / 2 + 2.2 * r, h / 2 - 4.6 * r, w / 2 + 3.6 * r, 24);
+    note("its underside, seen from below", w / 2 + 1.2 * r, h / 2 + 3 * r, w / 2 + 3.6 * r, h - 14); }
+});
+fred.number("Dark spot, across", "", () => `${fred.show(3 * Math.sqrt(3))} radii of the hole, which is 2 across itself`);
+fred.number("Gas at the inner edge moves at", "", () => "half the speed of light");
+fred.number("Light from the side coming toward you", "", () => `${fred.show(100 * (most_g - 1))}% ${most_g > 1 ? "bluer" : "redder"}`.replace("-", ""));
+fred.number("From the side going away", "", () => `${fred.show(100 * (1 - least_g))}% redder`);
+</script>
