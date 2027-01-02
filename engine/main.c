@@ -45,7 +45,7 @@ typedef struct Job {
     const Json *tools; int may_call;
     int state;
     Buf text, thought, half; /* half: bytes of a character that is not complete */
-    Buf call; size_t call_at; int calls, call_stage, call_args, call_text; char call_name[80], call_key[80]; Json *all_calls;
+    Buf call; size_t call_at; int calls, call_stage, call_args, call_text, spelt; char call_name[80], call_key[80]; Json *all_calls; /* spelt: 1 in a call that he wrote in letters, 2 after it */
 } Job;
 
 static double open_by_now;
@@ -353,7 +353,7 @@ static void call_step(Job *j, int last) { /* reads what is new in j->call: <func
             j->call_at = (size_t)(e + 1 - j->call.s);
         } else if (j->call_stage == 1) {
             const char *p = strstr(s, "<parameter="), *end = strstr(s, "</function>");
-            if (end && (!p || end < p)) { call_delta(j, NULL, NULL, "}", 1); j->call_stage = 3; return; }
+            if (end && (!p || end < p)) { call_delta(j, NULL, NULL, "}", 1); j->call_stage = 3; j->call_at = (size_t)(end - j->call.s) + sizeof "</function>" - 1; return; }
             if (!p || !(e = strchr(p, '>')) || (!e[1] && !last)) { if (last) { call_delta(j, NULL, NULL, "}", 1); j->call_stage = 3; } return; }
             snprintf(j->call_key, sizeof j->call_key, "%.*s", (int)(e - p - 11), p + 11);
             j->call_text = wants_text(j, j->call_name, j->call_key);
@@ -365,7 +365,8 @@ static void call_step(Job *j, int last) { /* reads what is new in j->call: <func
             j->call_at = (size_t)(e + 1 + (e[1] == '\n') - j->call.s);
             j->call_stage = 2;
         } else if (j->call_stage == 2) {
-            const char *end = strstr(s, VALUE_END);
+            int empty = !strncmp(s, VALUE_END + 1, sizeof VALUE_END - 2); /* it ends where it begins: the line break before this went with the name */
+            const char *end = empty ? s : strstr(s, VALUE_END);
             size_t n = end ? (size_t)(end - s) : left;
             if (!end && !last) { /* keep back what may be the beginning of the end */
                 if (!j->call_text) return;
@@ -383,7 +384,7 @@ static void call_step(Job *j, int last) { /* reads what is new in j->call: <func
                 call_delta(j, NULL, NULL, b.s, b.n);
                 buf_free(&b); json_free(v); free(t);
             }
-            j->call_at += n + (end ? sizeof VALUE_END - 1 : 0);
+            j->call_at += n + (end ? sizeof VALUE_END - 1 - (size_t)empty : 0);
             j->call_stage = 1;
         } else return;
     }
@@ -396,22 +397,78 @@ static size_t whole_part(const char *s, size_t n) { /* all but a character at th
     size_t need = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
     return need > 1 && n - i + 1 < need ? i - 1 : n;
 }
-static void write_out(Job *j, int token) { /* sends one token on, in the right place */
+/* Now and then he spells a call out in letters, instead of with the tokens that are made for it. It is a call all the same if
+ * it names a function that he has and is not shown as code. 1: it is one, -1: it may become one. */
+static int spelled(const Job *j, const char *s, size_t n) {
+    static const char OPEN[] = "<tool_call>", NAME[] = "<function=";
+    size_t k = sizeof OPEN - 1;
+    char before = j->text.n ? j->text.s[j->text.n - 1] : '\n';
+    const char *e;
+    if (!strncmp(s, OPEN, n < k ? n : k)) {
+        if (before == '`') return 0;
+        if (n <= k) n = 0; else for (s += k, n -= k; n && strchr(" \r\n", *s); s++) n--;
+    } else if (before != '\n') return 0;
+    k = sizeof NAME - 1;
+    if (strncmp(s, NAME, n < k ? n : k)) return 0;
+    e = n > k ? memchr(s, '>', n) : NULL;
+    int is = e || n > 90 ? 0 : -1, code = 0;
+    for (const Json *t = e ? j->tools->child : NULL; t && !is; t = t->next) {
+        const char *name = json_str(json_get(t, "function") ? json_get(t, "function") : t, "name", "");
+        is = strlen(name) == (size_t)(e - s) - k && !strncmp(name, s + k, strlen(name));
+    }
+    for (const char *p = is ? j->text.s : NULL; p && (p = strstr(p, "```")); p += 3) if (p == j->text.s || p[-1] == '\n') code = !code;
+    return code ? 0 : is;
+}
+static void write_text(Job *j, const char *s, size_t n) { /* sends on what is new, in the right place */
+    static const char CLOSE[] = "</tool_call>";
+    buf_add(&j->half, s, n);
+    size_t whole = whole_part(j->half.s, j->half.n), at = 0; /* at: how much of it has gone on */
+    if (!whole) return;
+    while (at < whole) {
+        const char *p = j->half.s + at;
+        size_t left = whole - at, go = left;
+        int call = 0;
+        if (j->state == CALLING) {
+            buf_add(&j->call, p, left); call_step(j, 0);
+            at = whole;
+            if (j->spelt && j->call_stage == 3) { /* it is complete, and something may follow */
+                size_t more = j->call.n - j->call_at;
+                at -= more < left ? more : left; j->state = SAYING; j->spelt = 2;
+            }
+            continue;
+        }
+        if (j->spelt) { /* the end of one that was spelled out is not part of the answer either */
+            size_t k = strspn(p, " \r\n"), m = k < left ? left - k : 0;
+            if (m < sizeof CLOSE - 1 && !strncmp(p + k, CLOSE, m)) break;
+            if (!strncmp(p + k, CLOSE, sizeof CLOSE - 1)) at += k + sizeof CLOSE - 1;
+            j->spelt = 0;
+            continue;
+        }
+        Buf *to = j->state == THINKING ? &j->thought : &j->text;
+        if (j->state == SAYING && j->may_call && (*p != '<' || !(call = spelled(j, p, left)))) { /* up to the next place where one may begin */
+            const char *next = memchr(p + 1, '<', left - 1);
+            if (next) go = (size_t)(next - p);
+        }
+        if (call < 0) break; /* what follows will tell */
+        if (call) { j->state = CALLING; buf_free(&j->call); j->call_at = 0; j->call_stage = 0; j->spelt = 1; continue; }
+        buf_add(to, p, go); send_text(j, j->state == THINKING ? "reasoning_content" : "content", p, go);
+        at += go;
+    }
+    memmove(j->half.s, j->half.s + at, j->half.n - at + 1);
+    j->half.n -= at;
+}
+static void write_rest(Job *j) { /* what was kept back turned out to be nothing else */
+    size_t n = j->state == SAYING && !j->spelt ? whole_part(j->half.s, j->half.n) : 0;
+    if (n) { buf_add(&j->text, j->half.s, n); send_text(j, "content", j->half.s, n); }
+    buf_free(&j->half);
+}
+static void write_out(Job *j, int token) {
     int n;
     const char *s = word(token, &n);
-    if (token == THINK_END) { j->state = SAYING; buf_free(&j->half); return; }
-    if (token == CALL_START) { j->state = CALLING; buf_free(&j->call); j->call_at = 0; j->call_stage = 0; return; }
-    if (token == CALL_END) { call_step(j, 1); j->state = SAYING; return; }
-    buf_add(&j->half, s, (size_t)n);
-    size_t whole = whole_part(j->half.s, j->half.n);
-    if (!whole) return;
-    if (j->state == CALLING) { buf_add(&j->call, j->half.s, whole); call_step(j, 0); }
-    else {
-        buf_add(j->state == THINKING ? &j->thought : &j->text, j->half.s, whole);
-        send_text(j, j->state == THINKING ? "reasoning_content" : "content", j->half.s, whole);
-    }
-    memmove(j->half.s, j->half.s + whole, j->half.n - whole + 1);
-    j->half.n -= whole;
+    if (token == THINK_END) { j->state = SAYING; buf_free(&j->half); }
+    else if (token == CALL_START) { write_rest(j); j->state = CALLING; buf_free(&j->call); j->call_at = 0; j->call_stage = 0; j->spelt = 0; }
+    else if (token == CALL_END) { call_step(j, 1); j->state = SAYING; j->spelt = 0; }
+    else write_text(j, s, (size_t)n);
 }
 
 /* ---- one request ---- */
@@ -559,7 +616,7 @@ static int begin(Job *j) { /* 1: it has a room, 0: that chat is still busy, -1: 
 static void end(Job *j, const char *why) {
     Room *r = j->room;
     if (r) {
-        if (j->state == CALLING && j->call.n) call_step(j, 1);
+        if (j->state == CALLING && j->call.n) call_step(j, 1); else write_rest(j);
         if (r->c.n >= j->prompt || j->wrote) { /* it has begun to answer: give the message its number */
             Json *m = json_obj();
             json_set_str(m, "role", "assistant"); json_set_str(m, "content", j->text.s ? j->text.s : "");

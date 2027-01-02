@@ -35,7 +35,10 @@ tests/guess: tests/guess.c engine/model.c engine/matrix.c engine/team.c engine/w
 tests/matrix: tests/matrix.c engine/matrix.c $(wildcard engine/*.h)
 	$(CC) $(FLAGS) $(FAST) $(filter %.c,$^) -lm -o $@
 
-test: all tests/pictures tests/guess tests/matrix
+tests/calls: tests/calls.c $(ENGINE) $(wildcard engine/*.h)
+	$(CC) $(FLAGS) -Wno-unused-function $(FAST) $(filter-out engine/main.c,$(filter %.c,$^)) -lm -o $@
+
+test: all tests/pictures tests/guess tests/matrix tests/calls
 	python3 -m unittest discover -s tests
 
 install: all

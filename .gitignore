@@ -5,6 +5,7 @@
 /tests/pictures
 /tests/guess
 /tests/matrix
+/tests/calls
 __pycache__/
 venv/
 /out/
