@@ -1076,6 +1076,7 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
             return;
         }
         if (same) t->flaws = 4; /* he knows no better */
+        page_with_all(now);
         free(t->page); html = t->page = now;
     }
     size_t n = strlen(html);
@@ -1085,7 +1086,7 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     if (!bare && !strstr(html, "<")) { buf_str(out, "Error: that is not a page. Give HTML: a <script> that uses the parts."); return; }
     if (html != t->page) { free(t->page); t->page = xstrdup(html); }
 
-    Buf page = { 0 }, rel = { 0 };
+    Buf page = { 0 }, rel = { 0 }, idle = { 0 };
     char *words = file_named(*title ? title : "a thing to try");
     buf_fmt(&rel, "visuals/%s.html", words);
     char *name = file_unused(t->kept, rel.s), *full = project_path(t->kept, name, 1);
@@ -1100,6 +1101,7 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
         ok = full && file_write(full, page.s, page.n);
         wrong = ok && t->try ? t->try(t->user, name, &says) : NULL;
         better = wrong && i < 8 ? page_in_order(t->page, wrong) : NULL;
+        if (wrong && i < 8 && !better && (better = page_without(t->page, wrong))) buf_fmt(&idle, "%s ", wrong);
     }
     int same = t->made && (part || made_as(t->made, words));
     buf_free(&rel); free(words);
@@ -1114,7 +1116,7 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     }
     if (wrong && (!last || empty)) remove(full);
     free(full); buf_free(&page);
-    if (!ok) { buf_str(out, "Error: the page could not be saved."); free(wrong); free(says); free(name); free(t->best); t->best = NULL; return; }
+    if (!ok) { buf_str(out, "Error: the page could not be saved."); free(wrong); free(says); free(name); free(t->best); t->best = NULL; buf_free(&idle); return; }
     if (wrong && (!last || empty)) {
         t->flaws += part ? 1 : 2;
         if (last) { /* an empty box is of no use to anyone */
@@ -1123,7 +1125,7 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
         } else buf_fmt(out, "Error: it was tried in the browser first, and does not work yet: %s%s The user has not seen it. %s", wrong, strstr(wrong, " changes nothing.") ? " Use it in a formula or in the drawing, or leave it out." : "",
             empty && t->flaws >= 4 ? "Write the whole page once more, in html, shorter and simpler, and make each thing before a line uses it. This is the last try."
                 : "Call show_visual again with old_text, the line that is wrong exactly as you wrote it, and new_text, what goes in its place: that line alone. Give the whole page, in html, only if most of it is wrong.");
-        free(wrong); free(says); free(name);
+        free(wrong); free(says); free(name); buf_free(&idle);
         return;
     }
 
@@ -1134,6 +1136,8 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     json_set(result, "titles", titles);
     buf_fmt(out, "It is in the chat now, as %s, for the user to take hold of. ", name);
     if (t->made && part) take_back(t, result);
+    if (idle.n) buf_fmt(out, "%sSuch a slider is left out, so do not tell the user to move it. ", idle.s);
+    buf_free(&idle);
     if (wrong) buf_fmt(out, "One thing still does not work: %s Tell the user so, in a few words. ", wrong);
     if (says) buf_fmt(out, "%s ", says);
     t->shows = same ? t->shows + 1 : 1;

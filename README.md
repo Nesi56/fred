@@ -397,6 +397,10 @@ few tries you get the best one he had, and he says what does not work in it. If 
 nothing to see in it, he says that, and explains it in words instead. That finds mistakes in the
 script, not in the physics.
 
+Some mistakes Fred puts right without the model, which takes no time: a line that stands before the
+one it needs, a script above the table that it fills, a name that is made twice, and a slider that
+turns out to do nothing, which is left out.
+
 A loop in his script that does not end is stopped after 3 seconds. Without that, one bad page would
 freeze all of Fred in your browser, not only the visual.
 

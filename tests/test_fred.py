@@ -1098,18 +1098,18 @@ class TestVision(Server):
         self.assertEqual((len(tried), shown), (3, tried[2:]))  # a change is soon made, so he gets more of those
         self.assertIn(good, shown[0].read_text())
         self.assertEqual(len(go(["No."] * 9, [one, *[change(f"'{a}'", f"'{b}'") for a, b in ("ac", "cd", "de")], "Done."])[0]), 4)
-        # then it is the best one he had: a slider that does nothing is better than a script that broke off
-        tried, shown, told = go(["Moving Mass changes nothing.", *["SyntaxError: no."] * 3], [two, change("=> 1)", "=> (1)"), change("=> (1)", "=> ((1)"), change("=> ((1)", "=> (((1)"), "Done."])
+        # then it is the best one he had: a number that is none is better than a script that broke off
+        tried, shown, told = go(["At the start, Mass is not a number.", *["SyntaxError: no."] * 3], [two, change("=> 1)", "=> (1)"), change("=> (1)", "=> ((1)"), change("=> ((1)", "=> (((1)"), "Done."])
         self.assertEqual(shown, tried[3:])
         self.assertIn(good, shown[0].read_text())
-        self.assertIn("One thing still does not work: Moving Mass changes nothing. Tell", told[3])
+        self.assertIn("One thing still does not work: At the start, Mass is not a number. Tell", told[3])
 
     def test_what_he_cannot_mend_is_shown_all_the_same(self):
-        """The mass fell out of his formula. He sent the same lines back twice, gave up, and wrote about a red line and a green circle that nobody saw."""
-        page = "<script>\nfred.slider('Mass', 1, 9, 5);\nfred.number('a', 'N', () => 1);\n</script>"; flaw = "Moving Mass changes nothing."
+        """He sent the same lines back twice, gave up, and wrote about a red line and a green circle that nobody saw."""
+        page = "<script>\nfred.slider('Mass', 1, 9, 5);\nfred.number('a', 'N', () => 1);\n</script>"; flaw = "At the start, a is not a number."
         first = [("show_visual", {"title": "Gyroscope", "html": page})]; same = [("show_visual", {"title": "Gyroscope", "old_text": "=> 1)", "new_text": "=> 1)"})]
         def go(says, script, **kw):
-            Engine.seen, Engine.script = [], script; ev = self.send("show me a gyroscope", wrong=says, **kw); own = self.own(ev)
+            Engine.seen, Engine.script = [], script; ev = self.send("show me a loom", wrong=says, **kw); own = self.own(ev)
             return [own / v for t, d in ev if t == "result" for v in d.get("visuals", [])], [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"], sum(t == "try" for t, d in ev), [d["titles"] for t, d in ev if t == "result" and d.get("titles")], ev
         for says, script, tries in (([flaw] * 2, [first, same, "The mass does nothing here."], 2),             # a change that changes nothing
                                     ([flaw] * 2, [first, first, "The mass does nothing here."], 2),             # the same page once more
@@ -1117,7 +1117,7 @@ class TestVision(Server):
             with self.subTest(script=script[1]):
                 shown, told, tried, titles, ev = go(says, [*script])
                 self.assertEqual((len(shown), tried, titles), (1, tries, [["Gyroscope"]])); self.assertIn("fred.slider('Mass'", shown[0].read_text())
-                self.assertIn("Moving Mass changes nothing. Use it in a formula or in the drawing, or leave it out. The user has not seen it.", told[0]); self.assertIn("It is in the chat now", told[1]); self.assertIn(f"One thing still does not work: {flaw} Tell the user so", told[1]); self.assertNotIn("you have only said it", told[1])
+                self.assertIn(f"{flaw} The user has not seen it.", told[0]); self.assertIn("It is in the chat now", told[1]); self.assertIn(f"One thing still does not work: {flaw} Tell the user so", told[1]); self.assertNotIn("you have only said it", told[1])
                 self.assertEqual([d["text"] for t, d in ev if t == "text"][-1].split()[-1], "here.")
         self.assertEqual(go([flaw] * 2, [first, "Look at the red line.", "Done."], mode="code")[2], 2)
         # a script that broke off is no use to anyone. He is told that his change changes nothing, and it is not tried again
@@ -1126,11 +1126,61 @@ class TestVision(Server):
         # and what works stays as it is
         shown, told, tried, _, _ = go([""], [first, same, "There."]); self.assertEqual((len(shown), tried), (1, 1)); self.assertIn("The user has it as it was. Answer now", told[1]); self.assertTrue(shown[0].exists())
 
+    def test_a_slider_that_does_nothing_is_left_out(self):
+        """In a gyroscope the mass cancels out. He was sent back for that, half a minute each time, and broke a page that was right."""
+        page = "<!doctype html><html><body><script>\nfred.slider('Mass', 1, 9, 5);\nfred.number('a', 'N', () => 1);\n</script></body></html>"; flaw = "Moving Mass changes nothing."; without = '<script>fred.without("Mass")</script>\n'
+        first = [("show_visual", {"title": "Gyroscope", "html": page})]; other = [("show_visual", {"title": "Gyroscope", "old_text": "=> 1)", "new_text": "=> 2)"})]
+        def go(says, script):
+            Engine.seen, Engine.script = [], script; ev = self.send("show me a loom", wrong=says); own = self.own(ev)
+            return [own / v for t, d in ev if t == "result" for v in d.get("visuals", [])], [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"], sum(t == "try" for t, d in ev)
+        shown, told, tried = go([flaw, ""], [first, "Spin it."]); text = shown[0].read_text()
+        self.assertEqual((len(shown), len(told), tried, text.count(without)), (1, 1, 2, 1)); self.assertTrue(text.startswith("<!doctype html>")); self.assertLess(text.index(without), text.index("fred.slider('Mass'"))
+        self.assertIn("It is in the chat now", told[0]); self.assertIn(f"{flaw} Such a slider is left out, so do not tell the user to move it.", told[0]); self.assertNotIn("does not work", told[0])
+        shown, told, tried = go([f'{flaw} Moving The "other" one changes nothing.', ""], [first, "Spin it."]); self.assertEqual((len(shown), tried), (1, 2)); self.assertIn(without + '<script>fred.without("The \\"other\\" one")</script>\n', shown[0].read_text())
+        shown, told, tried = go([flaw, flaw, ""], [first, other, "Done."]); self.assertEqual((len(shown), tried), (1, 3))    # it is a slider of his own, and that did not help
+        self.assertIn(f"{flaw} Use it in a formula or in the drawing, or leave it out. The user has not seen it.", told[0]); self.assertNotIn("fred.without", shown[0].read_text())
+        shown, told, tried = go([f"At the start, a is not a number. {flaw}", ""], [first, other, "Done."]); self.assertEqual((len(shown), tried), (1, 2)); self.assertIn("does not work yet: At the start", told[0]) # something else is wrong as well
+        shown, told, tried = go([flaw, "", ""], [first, other, "Done."]); self.assertEqual(tried, 3); self.assertNotIn("fred.without", shown[-1].read_text()); self.assertIn("=> 2)", shown[-1].read_text()) # after a change it counts again
+
+    def test_the_script_stands_above_what_it_fills(self):
+        """He puts the table below the script that fills it, and there the browser has not read it yet. Six rounds later it was worse."""
+        page = "<html><body><h1>It's money</h1>\n<script>\nconst t = document.querySelector('table');\n</script>\n<table></table>\n<script>t.innerHTML = '<tr><td>1</td></tr>';</script></body></html>"
+        def go(page, *wrong):
+            Engine.seen, Engine.script = [], [[("show_visual", {"title": "Money", "html": page})], "Done."]; ev = self.send("show me a loom", wrong=wrong)
+            return [(self.own(ev) / v).read_text() for t, d in ev if t == "result" for v in d.get("visuals", [])], [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"], sum(t == "try" for t, d in ev)
+        for no in ("TypeError: can't access property \"innerHTML\", document.querySelector(...) is null", "TypeError: Cannot set properties of null (setting 'innerHTML')"):
+            shown, told, tried = go(page, no + " In this line: x.", ""); self.assertEqual((len(shown), len(told), tried), (1, 1, 2)); self.assertIn("It is in the chat now", told[0])
+            self.assertTrue(shown[0].endswith("""<h1>It's money</h1>\n<div class="here"></div>\n\n<table></table>\n<script>\nconst t = document.querySelector('table');\n</script>\n<script>t.innerHTML = '<tr><td>1</td></tr>';</script>\n</body></html>"""), shown[0])
+        shown, told, tried = go("<script>document.body.append('x')</script>", "TypeError: can't access property \"append\", document.body is null In this line: x.", "")
+        self.assertTrue(shown[0].endswith('<div class="here"></div>\n<script>document.body.append(\'x\')</script>\n'), shown[0])       # with something above it there is a body
+        shown, told, tried = go(page, *["TypeError: document.querySelector(...) is null In this line: x."] * 2); self.assertEqual((shown, tried), ([], 2)); self.assertIn("does not work yet", told[0]) # there is no such thing at all
+
+    def test_a_name_that_is_made_twice(self):
+        """He changed one line into six that were there already: "redeclaration of const rows", four times over."""
+        page = """<script>
+const s = fred.slider('Years', 1, 30, 10);
+  const rows = [];
+const f = () => {
+  const rows = 3;
+  return rows; };
+const s = fred.slider('Years', 1, 30, 10);
+const rows = s.value > 3
+  ? [1] : [2];
+fred.number('n', '', () => rows.length);
+</script>"""
+        def go(page, *wrong):
+            Engine.seen, Engine.script = [], [[("show_visual", {"title": "Rows", "html": page})], "Done."]; ev = self.send("show me a loom", wrong=wrong)
+            return [(self.own(ev) / v).read_text() for t, d in ev if t == "result" for v in d.get("visuals", [])], sum(t == "try" for t, d in ev)
+        want = page.replace("  const rows = [];", "  let rows = [];").replace("const s = fred.slider('Years', 1, 30, 10);\nconst rows = s", "rows = s")
+        shown, tried = go(page, "SyntaxError: redeclaration of const s In this line: const s = fred.slider('Years', 1, 30, 10);. s is made more than once, in these lines: x", "SyntaxError: Identifier 'rows' has already been declared In this line: const rows = s.value > 3.", "")
+        self.assertEqual((len(shown), tried), (1, 3)); self.assertTrue(shown[0].endswith(want), shown[0])
+        self.assertEqual(go(page, "SyntaxError: redeclaration of formal parameter q In this line: const q = 1;."), ([], 1))          # not that simple
+
     def test_an_empty_box_is_not_shown(self):
         """His script broke off at its first line, four times over. The user got an empty box, and "a small working thing" under it."""
         bad = lambda n: [("show_visual", {"title": "Gyroscope", "html": f"<script>\nconst a{n} = ;\n</script>"})]; no = "SyntaxError: expected expression. In this line: const a = ;. There is nothing to see."
         def go(says, script, **kw):
-            Engine.seen, Engine.script = [], script; ev = self.send("show me a gyroscope", wrong=says, **kw); own = self.own(ev)
+            Engine.seen, Engine.script = [], script; ev = self.send("show me a loom", wrong=says, **kw); own = self.own(ev)
             return [own / v for t, d in ev if t == "result" for v in d.get("visuals", [])], [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"], [own / d["path"] for t, d in ev if t == "try"], ev
         words = "I could not get it to work. Move the slider in your head: a wheel that spins keeps its axis."
         shown, told, tried, ev = go([no] * 9, [bad(1), [("show_visual", {"title": "Gyroscope", "old_text": "const a1 = ;", "new_text": "const b = ;"})], bad(2), bad(3), bad(4), words])
@@ -1140,7 +1190,7 @@ class TestVision(Server):
         self.assertTrue("".join(d["text"] for t, d in ev if t == "text").endswith(words))         # and that is the end of it: he need not make good on "the slider"
         shown, told, tried, ev = go([no, no, ""], [bad(1), bad(2), [("show_visual", {"title": "Gyroscope", "html": "<script>fred.number('a', 'N', () => 1)</script>"})], "Done."])
         self.assertEqual((shown, len(told)), (tried[2:], 3)); self.assertIn("It is in the chat now", told[2])   # the last try counts
-        shown, told, tried, ev = go(["Moving Mass changes nothing.", no, no, no], [bad(1), bad(2), bad(3), "Done."])
+        shown, told, tried, ev = go(["At the start, Mass is not a number.", no, no, no], [bad(1), bad(2), bad(3), "Done."])
         self.assertEqual(len(shown), 1); self.assertIn("const a1 = ;", shown[0].read_text())                    # there was a better one before
 
     def test_only_the_order_is_wrong(self):
@@ -1232,7 +1282,7 @@ for (const x of [1, 2]) forest(x); function forest(n) { return n; }
     def test_an_argument_he_did_not_end(self):
         """The title went on with the whole page, so there seemed to be none, and he wrote all of it three times."""
         Engine.script = [[("show_visual", {"title": "Gyroscope — spin keeps “it’s” axis\n<parameter=html>\n<script>\nfred.number('a', 'N', () => 1);\n</script>", "about": "x"})], "Done."]
-        ev = self.send("show me a gyroscope"); got = [d for t, d in ev if t == "result"][0]
+        ev = self.send("show me a loom"); got = [d for t, d in ev if t == "result"][0]
         self.assertEqual((got["visuals"], got["titles"]), (["visuals/gyroscope-spin-keeps-its-axis.html"], ["Gyroscope — spin keeps “it’s” axis"]))
         self.assertIn("<script>\nfred.number('a', 'N', () => 1);\n</script>", (self.own(ev) / got["visuals"][0]).read_text())
         text = "How a call looks:\n<parameter=path>\nx\n<parameter=colour>\ny\n"                                     # a file may say such a thing
