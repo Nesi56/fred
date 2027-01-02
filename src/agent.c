@@ -388,6 +388,7 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     buf_str(b, "{\"model\":\"fred\",\"stream\":true,\"return_progress\":true,\"stream_options\":{\"include_usage\":true},");
     buf_fmt(b, "\"max_tokens\":%d,", task ? task->tokens : longest(t, messages));
     int hard = t->mull == 2 ? THINK_VISUAL : t->mull == 4 ? THINK_CHECK : 0, think = hard && !t->think ? 1 : t->think;
+    if (t->hush && t->own_engine && tools && !task) buf_str(b, "\"tool_choice\":\"none\","); /* the tools stay in the request, so nothing has to be read again */
     if (think) buf_str(b, "\"temperature\":1.0,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,"); /* Qwen's advice for reasoning */
     else buf_fmt(b, "\"temperature\":%s,\"chat_template_kwargs\":{\"enable_thinking\":false},", stuck ? "1.0" : t->code ? "0.6,\"repeat_penalty\":1.0" : "0.7,\"repeat_penalty\":1.0"); /* more variety when it repeats itself */
     /* Fred's own engine puts the effort into the chat itself, where it can change without anything being read again. */
@@ -928,6 +929,10 @@ static char *changed_visual(const Turn *t, const char *old, const char *with, Bu
     }
     return now.s ? buf_take(&now) : NULL;
 }
+static int made_as(const char *made, const char *name) { /* visuals/NAME.html, or NAME-2.html */
+    size_t n = strlen(name);
+    return made && !strncmp(made, "visuals/", 8) && !strncmp(made + 8, name, n) && (made[8 + n] == '.' || (made[8 + n] == '-' && isdigit((unsigned char)made[9 + n])));
+}
 static void take_back(Turn *t, Json *result) { /* what he corrects takes the place of what the user was shown before */
     for (Json *m = t->messages->child; m; m = m->next) {
         const Json *l = json_get(m, "visuals");
@@ -976,8 +981,7 @@ static void ready_visual(Turn *t, const Json *a, Buf *out, Json *result) { /* on
     Json *l = json_arr(), *titles = json_arr();
     json_push(l, json_new_str(name)); json_push(titles, json_new_str(v->title));
     json_set(result, "visuals", l); json_set(result, "titles", titles);
-    size_t n = strlen(v->name);
-    if (t->made && (t->again == 1 || (t->again == 2 && aims)) && !strncmp(t->made, "visuals/", 8) && !strncmp(t->made + 8, v->name, n) && (t->made[8 + n] == '.' || (t->made[8 + n] == '-' && isdigit((unsigned char)t->made[9 + n])))) take_back(t, result); /* the same one, now with the values that were asked for */
+    if ((t->again == 1 || (t->again == 2 && aims)) && made_as(t->made, v->name)) take_back(t, result); /* the same one, now with the values that were asked for */
     t->again = plain || !values || v->hint[0] || (says && (strstr(says, "It has no control called") || strstr(says, "It cannot reach"))) ? 1 : *v->goal && !aims ? 2 : 0;
     buf_fmt(out, "It is in the chat now, as %s, for the user to take hold of: %s. %s", name, v->title, v->about);
     if (says) buf_fmt(out, "\n%s", says);
@@ -991,6 +995,15 @@ static void ready_visual(Turn *t, const Json *a, Buf *out, Json *result) { /* on
     free(wrong); free(says); free(t->made); free(t->page);
     t->page = NULL; /* if he is to change it, he goes on from the file */
     t->made = name;
+}
+#define SHOWS 4 /* the first, and three changes to it */
+static int shown_enough(const Turn *t, const char *args) { /* a small model goes on changing what works, and never gets to its answer */
+    if (t->shows < SHOWS) return 0;
+    Json *a = json_parse(args);
+    char *name = file_named(json_str(a, "title", ""));
+    int same = !*json_str(a, "ready", "") && (*json_str(a, "old_text", "") || made_as(t->made, name));
+    free(name); json_free(a);
+    return same;
 }
 static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fred's look goes in when it is served */
     const char *title = json_str(a, "title", ""), *html = json_str(a, "html", ""), *old = json_str(a, "old_text", "");
@@ -1028,6 +1041,7 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     char *name = file_unused(t->kept, rel.s), *full = project_path(t->kept, name, 1);
     int ok = full && file_write(full, page.s, page.n);
     char *says = NULL, *wrong = ok && t->try ? t->try(t->user, name, &says) : NULL;
+    int same = t->made && (part || made_as(t->made, words));
     buf_free(&rel); free(words);
     int last = t->flaws >= 4; /* then it is shown as it is: the best one he had. A slider that does nothing is better than a script that broke off */
     if (wrong && !strstr(wrong, "Error: ")) { free(t->best); free(t->lacks); t->best = xstrdup(page.s); t->lacks = xstrdup(wrong); }
@@ -1055,7 +1069,9 @@ static void visual_tool(Turn *t, const Json *a, Buf *out, Json *result) { /* Fre
     if (t->made && part) take_back(t, result);
     if (wrong) buf_fmt(out, "One thing still does not work: %s Tell the user so, in a few words. ", wrong);
     if (says) buf_fmt(out, "%s ", says);
-    if (says && !t->told && !wrong) { /* he cannot see it, but he can tell that a beam under a car does not sag by 0.0 mm */
+    t->shows = same ? t->shows + 1 : 1;
+    if (t->shows == SHOWS) { buf_str(out, "That was the last change to it. Answer the user now, in words, and if one of these numbers cannot be right, say which one not to trust. "); t->hush = !t->code; }
+    else if (says && !t->told && !wrong) { /* he cannot see it, but he can tell that a beam under a car does not sag by 0.0 mm */
         buf_str(out, "Work out roughly what that should be. If a number cannot be right, such as a thousand times too small because of its unit, call show_visual again with old_text, the line that is wrong exactly as you wrote it, and new_text: that takes the place of what the user sees. ");
         t->told = 1;
         if (t->own_engine) t->mull = 4;
@@ -1868,7 +1884,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     const Ready *one = NULL; /* of the finished visuals: the one that the message asks for, and for nothing else */
     Buf begin = { 0 }; /* and what it says of its controls */
     t->fits = NULL;
-    t->unfit = 0;
+    t->unfit = t->shows = t->hush = 0;
     if (!t->expert && !images->child && !(t->files && t->files->type == J_ARR && t->files->child)) {
         Buf near = { 0 };
         const Ready *v_last;
@@ -1946,7 +1962,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             note(t, "error", "text", "The model gave an empty reply. Try asking in another way.");
             return 0;
         }
-        t->skip = 0;
+        t->skip = t->hush = 0;
         if (t->mull == 2 || t->mull == 4) t->mull = 3;
         int meant = !json_get(m, "tool_calls") && meant_visual(m, !t->made);
         if (meant) note(t, "said", "text", json_str(m, "content", ""));
@@ -1980,6 +1996,9 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
                 out.n = 0; firm = t->expert && looking >= LOOKING;
                 buf_str(&out, t->code ? "Not run: you already did exactly this and have the result above. Decide what it means. If something needs fixing, call edit_file now. If you are done, answer the user."
                                       : "Not run: you already did exactly this and have the result above. Answer the user now.");
+            } else if (fine && !strcmp(name, "show_visual") && shown_enough(t, args)) {
+                out.n = 0; loop.refused++; t->hush = !t->code; /* there may be more to do in a project */
+                buf_str(&out, "Not run: the user has it, and it stays as it is. Answer the user now, in words.");
             } else if (fine) {
                 circles = 0;
                 int less = run_tool(t, name, args, again, json_true(m, "full") && !c->next, &out, r);
@@ -2011,6 +2030,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
         }
         if (t->stop && *t->stop) { loop_clear(&loop); return 0; }
         if (meant && shown && t->mull != 4 && *json_str(m, "content", "")) { loop_clear(&loop); return 1; } /* he has said the rest already */
+        if (!t->code && loop.refused >= 2) t->hush = 1; /* he is going round in circles: he has what he can find, and is to say it */
         if (loop.refused >= 4 || circles >= 2) {
             loop_clear(&loop);
             note(t, "error", "text", "Fred kept repeating the same step, so this stopped. Try saying which change to make, or let him think first, in the menu under the message box.");

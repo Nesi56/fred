@@ -1065,6 +1065,28 @@ class TestVision(Server):
         self.assertEqual([r["reasoning_effort"] for r in Engine.seen], ["off", "off"])
         self.assertEqual(self.req("POST", "/api/tried", {"id": "0" * 32, "wrong": "x"})[0], 200)
 
+    def test_a_visual_that_works_is_not_changed_for_ever(self): # a small model went on for fifteen rounds, and never came to its answer
+        page = lambda a, title="x": [("show_visual", {"title": title, "html": f"<html><body><script>const a = {a};</script></body></html>"})]
+        change = lambda a: [("show_visual", {"title": "x", "old_text": f"const a = {a};", "new_text": f"const a = {a + 1};"})]
+        def go(*script, text="how far is it?"):
+            Engine.seen, Engine.script = [], list(script)
+            ev = self.send(text)
+            return ev, [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"], [r.get("tool_choice") for r in Engine.seen]
+        Engine.own = True
+        try:
+            ev, told, choice = go({"think": "Hm.", "then": page(1)}, change(1), change(2), change(3), "Three.")
+            self.assertEqual([("That was the last change" in t, "It is in the chat now" in t) for t in told], [(False, True)] * 3 + [(True, True)])
+            self.assertEqual(choice, [None] * (len(choice) - 1) + ["none"])                       # so he has to say something, and nothing is read again for it
+            self.assertEqual("".join(d["text"] for t, d in ev if t == "text"), "Three."); self.assertEqual([d for t, d in ev if t == "error"], [])
+            self.assertEqual(go({"think": "Hm.", "then": page(1, "a")}, page(1, "b"), page(1, "c"), page(1, "d"), page(1, "e"), "Five.")[2][-1], None) # several that were asked for
+            (self.home / "n.txt").write_text("7")
+            again = [("read_file", {"path": "n.txt"})]
+            ev, told, choice = go(again, again, again, "Seven.")                                  # he has it, and asks for it again and again
+            self.assertEqual(["Not run" in t for t in told], [False, True, True]); self.assertEqual(choice, [None, None, None, "none"])
+            self.assertEqual("".join(d["text"] for t, d in ev if t == "text"), "Seven.")
+        finally: Engine.own = False
+        ev, told, choice = go(page(1), change(1), change(2), change(3), change(4), "Four.")       # another engine would read everything again, so it is only told
+        self.assertIn("Not run: the user has it, and it stays as it is.", told[-1]); self.assertEqual(set(choice), {None})
     def test_a_visual_has_the_parts_he_is_told_about(self):
         body = self.made("<script>fred.slider('Mass', 1, 50, 10, 'kg')</script>")[1]
         told = next(t["function"]["description"] for t in Engine.seen[-1]["tools"] if t["function"]["name"] == "show_visual")

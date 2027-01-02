@@ -34,6 +34,8 @@ typedef struct Turn {
     int skip;              /* this reply only: answer without reasoning */
     char *made;            /* the last visual the user was shown in this turn; the caller frees it */
     int told;              /* he was asked whether what it says can be right */
+    int shows;             /* how often he has shown one page of his own, each time in place of the last */
+    int hush;              /* his next reply is in words: nothing may be called in it */
     int again;             /* it came with Fred. 1: if he shows the same one once more, that takes its place. 2: only if he then names the result that is wanted. 3: the message asks for just this, as it is */
     int unfit;             /* how often in this turn one that came with Fred was sent back before the user saw it: what he described cannot work */
     const Ready *fits;     /* the finished visual that the message seems to be about, or NULL */
