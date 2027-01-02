@@ -93,7 +93,12 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   addEventListener("load", soon); addEventListener("resize", soon);
   /* The chat says how big its text is, and the sliders and readouts here follow it, a shade smaller
    * as they always were. What is drawn keeps its own size: a drawing is a picture, not words. */
-  addEventListener("message", e => { if (e.data?.fred === "size" && e.data.px > 0) { root.style.fontSize = e.data.px * 15 / 16 + "px"; soon(); } });
+  addEventListener("message", e => { if (e.data?.fred === "size" && e.data.px > 0) { root.style.fontSize = e.data.px * 15 / 16 + "px"; calm = e.data.calm === true; soon(); } });
+  /* While Fred works, what moves in here moves in fewer steps and leaves him the processor. */
+  let calm = false, turns = 0;
+  const raf = requestAnimationFrame.bind(window), noRaf = cancelAnimationFrame.bind(window), waits = new Set();
+  window.requestAnimationFrame = f => { if (!calm) return raf(f); const id = --turns; waits.add(id); setTimeout(() => raf(t => { if (waits.delete(id)) f(t); }), 40); return id; };
+  window.cancelAnimationFrame = id => id < 0 ? waits.delete(id) : noRaf(id);
   new ResizeObserver(soon).observe(root);
   /* A page with a mistake in its script only looks dead, so it says what is wrong, and the chat offers to have it put right. */
   const where = e => e.lineno > END ? e.lineno : [...String(e.error?.stack || "").matchAll(/:(\d+):\d+/g)].map(m => +m[1]).find(n => n > END) || 0; /* a line of his. What stands above END is not */

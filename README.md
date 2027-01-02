@@ -68,6 +68,12 @@ review, 31 to 34 when he changes a file he has just been given. What decides els
   `sudo dmidecode --type memory | grep -E "Size|Speed|Locator"`.
 - **How much of it is free.** The whole model has to fit, 12 GB for L and 9 GB for M. What does
   not fit is read from the disk again and again.
+- **What else is running.** The table is the engine by itself. In use, a browser works on the
+  same four cores, and each time it draws something they all wait. So the page is drawn ten
+  times a second and not for every word, and a moving visual takes 20 steps a second while Fred
+  writes. With Firefox on the same machine, M wrote the same 256 tokens at 24.1 a second with
+  the chat open and at 21.2 with the black hole turning above it. Before that it was 20.7 and
+  18.1, and without a browser it is 26.7. Other tabs and programs cost him speed in the same way.
 - **Power and heat.** Plugged in, in the performance mode (`powerprofilesctl set performance`),
   and with room for air, a laptop keeps its speed. On battery or hot, it does not.
 

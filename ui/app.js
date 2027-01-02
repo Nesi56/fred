@@ -73,7 +73,7 @@ const isDark = () => appear.theme === "dark" || appear.theme === "system" && mat
    to them; they cannot be reloaded to pick it up, since that would lose whatever the user had set. */
 const chatPx = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--chat")) || 16;
 function sizeFrames(one) {
-  for (const f of one ? [one] : document.querySelectorAll(".visual iframe")) f.contentWindow?.postMessage({ fred: "size", px: chatPx() }, "*");
+  for (const f of one ? [one] : document.querySelectorAll(".visual iframe")) f.contentWindow?.postMessage({ fred: "size", px: chatPx(), calm: writing === look }, "*");
 }
 function applyAppear() { const h = document.documentElement; h.dataset.theme = appear.theme; h.dataset.size = appear.size; showLook(); sizeFrames(); }
 function showAppear() {
@@ -147,14 +147,14 @@ function inline(parent, s) {
 function codeBox(text, lang) {
   const box = el("div", "code"), bar = el("div", "bar"), b = el("button", "", "Copy"), pre = el("pre");
   b.type = "button";
-  b.onclick = async () => { try { await navigator.clipboard.writeText(text); } catch { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy"); } b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1200); };
+  b.onclick = async () => { try { await navigator.clipboard.writeText(pre.textContent); } catch { const r = document.createRange(); r.selectNodeContents(pre); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy"); } b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1200); };
   bar.append(el("span", "", lang || "text"), b);
   pre.append(el("code", "", text));
   box.append(bar, pre);
   return box;
 }
-function markdown(root, src) {
-  root.replaceChildren();
+function markdown(box, src) { /* what is there already stays: while he writes, only the end changes */
+  const root = document.createDocumentFragment();
   const L = src.replace(/\r/g, "").split("\n");
   const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
   for (let i = 0; i < L.length;) {
@@ -189,6 +189,17 @@ function markdown(root, src) {
     for (; i < L.length && L[i].trim() && !/^\s*(```|#{1,6}\s)/.test(L[i]) && !(p.length && item.test(L[i])); i++) p.push(L[i].replace(/^>\s?/, ""));
     const e = el("p"); inline(e, p.join("\n")); root.append(e);
   }
+  const was = [...box.childNodes], is = [...root.childNodes];
+  const stays = (a, b) => {
+    if (a.className !== "code" || b.className !== "code" || a.querySelector("span").textContent !== b.querySelector("span").textContent) return a.isEqualNode(b);
+    const has = a.querySelector("code"), now = b.querySelector("code").textContent;
+    if (has.textContent !== now) has.textContent = now; /* only its new lines: its button may just have been pressed */
+    return true;
+  };
+  let same = 0;
+  while (same < was.length && same < is.length && stays(was[same], is[same])) same++;
+  for (const n of was.slice(same)) n.remove();
+  box.append(...is.slice(same));
 }
 
 /* ---- the context window: how much of a chat Fred can have in mind ---- */
@@ -467,7 +478,7 @@ function foldSteps() {
   });
 }
 /* ---- tasks go on in the background; the page shows the one in the open chat ---- */
-let run = "", look = 0; /* the task shown, and a number that changes when something else is shown */
+let run = "", look = 0, writing = null; /* the task shown, a number that changes when something else is shown, and the one that Fred is working in */
 const drafts = new Map(), unread = new Set();
 function leave() { /* before another chat is shown */
   drafts.set(chat, { text: $("text").value, pictures, attached }); Arch.close(); closePage(); document.body.classList.remove("by-expert");
@@ -529,10 +540,12 @@ async function watch(response, mine, sent) {
   const clock = ms => { const s = ms / 1000; return s < 10 ? `${s.toFixed(1)}s` : s < 60 ? `${Math.round(s)}s` : `${Math.floor(s / 60)}m ${String(Math.round(s) % 60).padStart(2, "0")}s`; };
   const tick = () => { if (!wait.hidden) wait.textContent = `${saying} · ${clock(Date.now() - began)}`; };
   const ticking = setInterval(tick, 1000);
-  let speak = sent && $("speak").checked, live = sent, body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading", ended = false, spent = null, expert = "";
-  const paint = () => { frame = 0; if (body) follow(() => markdown(body, src)); };
-  const closeText = () => { if (frame) { cancelAnimationFrame(frame); paint(); } body = null; src = ""; think = null; };
-  const instead = text => { if (!body) return; cancelAnimationFrame(frame); frame = 0; src = text; if (text) paint(); else body.remove(); closeText(); };
+  let speak = sent && $("speak").checked, live = sent, body = null, src = "", think = null, tool = null, ask = null, frame = 0, speed = null, full = null, stage = "Reading", ended = false, spent = null, expert = "", thought = "";
+  /* Ten times a second and not for every word. All cores work for Fred, and each time the page is drawn they wait for it: that made him an eighth slower. */
+  const paint = () => { frame = 0; if (thought) { const s = thought; thought = ""; follow(() => think.lastChild.append(s)); } if (body) follow(() => markdown(body, src)); };
+  const closeText = () => { clearTimeout(frame); paint(); body = null; src = ""; think = null; };
+  const instead = text => { if (!body) return; src = text; if (!text) body.remove(); closeText(); };
+  writing = mine; sizeFrames();
   const show = text => { saying = text; wait.hidden = false; log.append(wait); tick(); };
   const on = {
     chat(d) { const fresh = !chat; chat = d.id; run = d.run; expert = d.expert; if (coding()) home ||= $("project").value; showButtons(); if (fresh) loadChats(); },
@@ -546,8 +559,8 @@ async function watch(response, mine, sent) {
     summary() { show("Making room: writing the summary…"); },
     compacted(d) { stage = "Reading"; wait.before(compacted(d.summary)); show("Reading…"); },
     context(d) { full = d; room.used = d.used; showContext(); },
-    thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); follow(() => think.lastChild.append(d.text)); },
-    text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= requestAnimationFrame(paint); },
+    thinking(d) { wait.hidden = true; if (!think) think = add(thoughts("")); thought += d.text; frame ||= setTimeout(paint, 100); },
+    text(d) { wait.hidden = true; if (!body) { body = add(el("div", "msg")); src = ""; } src += d.text; if (speak) speaker.feed(d.text); frame ||= setTimeout(paint, 100); },
     full() { closeText(); add(fullNote()); },
     made(d) { closeText(); for (const path of d.made) made(path, chat); if (live) loadFiles(); },
     said(d) { if (speak) { speaker.start(); speaker.feed(d.text); } instead(d.text); }, /* not all of it was meant to be read, or he begins again */
@@ -584,8 +597,9 @@ async function watch(response, mine, sent) {
       while ((n = buf.indexOf("\n\n", at)) >= 0) { const e = parse(buf.slice(at + 6, n)); at = n + 2; on[e.type]?.(e.data); }
       buf = buf.slice(at);
     }
-  } catch { } finally { if (mine !== look && frame) cancelAnimationFrame(frame); }
+  } catch { } finally { if (mine !== look) clearTimeout(frame); }
   clearInterval(ticking);
+  if (writing === mine) { writing = null; sizeFrames(); }
   if (mine !== look) return;
   closeText(); ask?.remove(); wait.remove(); run = "";
   if (!ended) problem("The connection to Fred was lost.");
