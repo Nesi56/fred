@@ -1,0 +1,21 @@
+<!--
+title: Sine plus cosine is one wave
+group: Trigonometry 6
+about: However much of sine and cosine you add, the sum is again one plain wave, only higher and shifted. Height and shift are the long side and the angle of a right triangle with the two amounts as its short sides.
+controls: Amount of sin x (-3 to 3, now 2); Amount of cos x (-3 to 3, now 1.5)
+asked: sine plus cosine, sum of sine and cosine, adding sine waves, adding sine and cosine, adding two sine waves
+also: a sin x + b cos x r sin(x+phi) harmonic addition phasor amplitude phase shift superposition combine
+-->
+<script>
+const A = fred.slider("Amount of sin x", -3, 3, 2, "", .1), B = fred.slider("Amount of cos x", -3, 3, 1.5, "", .1), R = () => Math.hypot(A.value, B.value), P = () => Math.atan2(B.value, A.value);
+fred.drawing(330, (g, w, h, seconds) => {
+  const t = seconds * .9 % (2 * Math.PI), k = 34, ox = 150, oy = h / 2, turn = (x, y) => [ox + k * (x * Math.cos(t) - y * Math.sin(t)), oy - k * (x * Math.sin(t) + y * Math.cos(t))], O = [ox, oy], a = turn(A.value, 0), r = turn(A.value, B.value);
+  g.lineWidth = 1; g.path("mute", [ox - 148, oy], [w, oy]); g.ring(ox, oy, Math.max(1, k * R()), "mute"); g.lineWidth = 2; g.arrow(...O, ...a, "red"); g.arrow(...a, ...r, "blue"); g.lineWidth = 3.5; g.arrow(...O, ...r, "green"); g.lineWidth = 2;
+  const x0 = 318, x1 = w - 6, X = v => x0 + (x1 - x0) * v / (4 * Math.PI), f = (F, c, q) => { g.lineWidth = q; g.path(c, Array.from({ length: 401 }, (_, i) => { const v = i / 400 * 4 * Math.PI; return [X(v), oy - k * F(v)]; })); g.lineWidth = 2; };
+  f(v => A.value * Math.sin(v), "red", 1.6); f(v => B.value * Math.cos(v), "blue", 1.6); f(v => R() * Math.sin(v + P()), "green", 3.5); g.setLineDash([3, 5]); g.lineWidth = 1.2; g.path("mute", r, [X(t), r[1]]); g.setLineDash([]); g.dot(X(t), r[1], 6, "green"); g.lineWidth = 2;
+  for (const [s, v] of [["0", 0], ["360°", 2 * Math.PI], ["720°", 4 * Math.PI]]) g.words(s, X(v), h - 6, "mute", v ? "right" : "left"); g.words("sin", 4, 18, "red"); g.words("cos", 36, 18, "blue"); g.words("both together", 72, 18, "green");
+});
+fred.number("Height of the sum: √(a² + b²)", "", R);
+fred.number("It comes", "", () => `${fred.show(Math.abs(P() * 180 / Math.PI))}° ${P() < 0 ? "later" : "earlier"}`);
+fred.number("So the sum is", "", () => `${fred.show(R())}·sin(x ${P() < 0 ? "−" : "+"} ${fred.show(Math.abs(P() * 180 / Math.PI))}°)`);
+</script>

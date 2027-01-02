@@ -1,0 +1,34 @@
+<!--
+title: Unit circle
+group: Trigonometry 1
+about: On a circle of radius 1, the point at an angle lies cos to the side and sin up. The tangent is read off the line that touches the circle. Drag the point.
+controls: Angle (0° to 360°, now 35°); It stops (at every degree / every 15°, now at every degree); Curve (sine / cosine / tangent, now sine)
+asked: unit circle, sine and cosine, sin and cos, sine cosine and tangent, sin cos tan, trigonometry, trig
+also: sine cosine tangent sin cos tan angle radians degrees exact values quadrant trig basics
+-->
+<script>
+const a = fred.slider("Angle", 0, 360, 35, "°", 1), snap = fred.choice("It stops", ["at every degree", "every 15°"]), show = fred.choice("Curve", ["sine", "cosine", "tangent"]);
+const deg = () => snap.name === "every 15°" ? Math.round(a.value / 15) * 15 : a.value, rad = () => deg() * Math.PI / 180, clean = v => Math.abs(v) < 1e-12 ? 0 : v;
+const S = () => clean(Math.sin(rad())), C = () => clean(Math.cos(rad())), T = () => C() ? S() / C() : Infinity;
+const EXACT = [[0, "0"], [1, "1"], [.5, "1/2"], [Math.SQRT1_2, "√2/2"], [Math.sqrt(3) / 2, "√3/2"], [(Math.sqrt(6) - Math.SQRT2) / 4, "(√6 − √2)/4"], [(Math.sqrt(6) + Math.SQRT2) / 4, "(√6 + √2)/4"], [Math.sqrt(3), "√3"], [1 / Math.sqrt(3), "√3/3"], [2 - Math.sqrt(3), "2 − √3"], [2 + Math.sqrt(3), "2 + √3"]];
+const exact = v => { const e = deg() % 15 === 0 && EXACT.find(([x]) => Math.abs(Math.abs(v) - x) < 1e-9); return e ? (v < 0 ? (e[1].length > 5 ? "−(" + e[1].replace(/^\((.*)\)\/4$/, "$1") + (e[1].endsWith("/4") ? ")/4" : ")") : "−" + e[1]) : e[1]) + (Math.abs(v - Math.round(v)) < 1e-9 ? "" : ` = ${fred.show(v)}`) : fred.show(v); };
+const piece = d => { if (!d) return "0"; let x = d, y = 180; while (y) [x, y] = [y, x % y]; const n = d / x, m = 180 / x; return (n === 1 ? "" : n) + "π" + (m === 1 ? "" : "/" + m); };
+const K = 118, ox = 158, oy = 166; /* one unit, and the middle */
+const c = fred.drawing(332, (g, w, h) => {
+  const t = rad(), s = S(), co = C(), P = [ox + K * co, oy - K * s], f = { sine: Math.sin, cosine: Math.cos, tangent: Math.tan }[show.name], col = { sine: "red", cosine: "blue", tangent: "green" }[show.name];
+  g.lineWidth = 1; for (let d = 0; d < 360; d += 15) { const r = d * Math.PI / 180, q = d % 30 && d % 45 ? 4 : 8; g.path("mute", [ox + (K - q) * Math.cos(r), oy - (K - q) * Math.sin(r)], [ox + K * Math.cos(r), oy - K * Math.sin(r)]); }
+  g.path("mute", [ox - K - 20, oy], [ox + K + 26, oy]); g.path("mute", [ox, oy - K - 20], [ox, oy + K + 20]); g.path("line", [ox + K, 8], [ox + K, h - 8]); g.lineWidth = 2; g.ring(ox, oy, K, "ink");
+  g.beginPath(); g.strokeStyle = "var(--orange)"; g.lineWidth = 3; g.arc(ox, oy, 26, 0, -t, true); g.stroke(); g.words(`${deg()}°`, ox + 44 * Math.cos(t / 2), oy - 44 * Math.sin(t / 2) + 5, "orange", "center", true);
+  const tan = T(); if (Math.abs(tan) * K < 400) { g.setLineDash([3, 5]); g.lineWidth = 1.5; g.path("mute", co < 0 ? P : [ox, oy], [ox + K, oy - K * tan]); g.setLineDash([]); g.lineWidth = 4; g.path("green", [ox + K, oy], [ox + K, oy - K * tan]); if (Math.abs(tan) > .1) g.words("tan", ox + K + 8, Math.max(24, Math.min(h - 12, oy - K * tan / 2 + 5)), "green"); }
+  g.lineWidth = 4; g.path("blue", [ox, oy], [P[0], oy]); g.path("red", [P[0], oy], P); g.lineWidth = 2; g.path("ink", [ox, oy], P);
+  if (Math.abs(co) > .14) g.words("cos", (ox + P[0]) / 2, oy + (s >= 0 ? 19 : -9), "blue", "center", true); if (Math.abs(s) > .14) g.words("sin", P[0] + (co >= 0 ? -8 : 8), (oy + P[1]) / 2 + 5, "red", co >= 0 ? "right" : "left", true); g.dot(...P, 8, "ink");
+  const x0 = ox + K + 62, x1 = w - 6, X = d => x0 + (x1 - x0) * d / 360, k = show.name === "tangent" ? K / 2 : K, Y = v => oy - k * v; g.lineWidth = 1; g.path("mute", [x0, oy], [x1, oy]); for (const d of [0, 90, 180, 270, 360]) { g.path("mute", [X(d), oy - 4], [X(d), oy + 4]); g.words(d ? piece(d) : "0", X(d), oy + 20, "mute", "center", true); }
+  g.lineWidth = 2; const pts = []; for (let d = 0; d <= 360; d += 1) { const v = f(d * Math.PI / 180); pts.push(Math.abs(v) < 2.6 || show.name !== "tangent" ? [X(d), Y(v)] : [NaN, NaN]); } g.path(col, pts);
+  const v = { sine: s, cosine: co, tangent: tan }[show.name]; if (Math.abs(Y(v) - oy) < oy) { g.setLineDash([3, 5]); g.lineWidth = 1.2; if (show.name === "sine") g.path("mute", P, [X(deg()), Y(v)]); g.setLineDash([]); g.lineWidth = 4; g.path(col, [X(deg()), oy], [X(deg()), Y(v)]); g.dot(X(deg()), Y(v), 6, col); } g.lineWidth = 2;
+});
+fred.grab(c, () => [[ox + K * C(), oy - K * S()]], (i, x, y) => { const d = Math.atan2(oy - y, x - ox) * 180 / Math.PI; a.value = Math.round(d < 0 ? d + 360 : d); });
+fred.number("sin", "", () => exact(S()));
+fred.number("cos", "", () => exact(C()));
+fred.number("tan = sin ÷ cos", "", () => C() ? exact(T()) : "none, cos is 0");
+fred.number("In radians", "", () => `${piece(deg())} = ${fred.show(rad())}`);
+</script>

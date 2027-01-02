@@ -1,0 +1,30 @@
+<!--
+title: Any triangle: laws of sines and cosines
+group: Trigonometry 7
+about: In every triangle a side divided by the sine of the angle across from it gives the same number, the width of the circle around it. And Pythagoras holds with a correction, which is 0 only at a right angle. Drag the corners.
+controls: Side a (0.5 to 10, now 6); Side b (0.5 to 10, now 4.5); Angle between them (5° to 175°, now 65°); Show (the circle around it / squares on the sides, now the circle around it)
+fits: sines and cosines => Show=the circle around it | cosines => Show=squares on the sides | cosine rule => Show=squares on the sides
+asked: triangle, law of sines, law of cosines, law of sines and cosines, sine rule, cosine rule
+also: law of sines law of cosines sine rule cosine rule solve triangle side angle area circumscribed circle sas
+-->
+<script>
+const a = fred.slider("Side a", .5, 10, 6, "", .1), b = fred.slider("Side b", .5, 10, 4.5, "", .1), G = fred.slider("Angle between them", 5, 175, 65, "°", 1), what = fred.choice("Show", ["the circle around it", "squares on the sides"]);
+const r = Math.PI / 180, c = () => Math.sqrt(a.value ** 2 + b.value ** 2 - 2 * a.value * b.value * Math.cos(G.value * r)), al = () => Math.acos(Math.max(-1, Math.min(1, (b.value ** 2 + c() ** 2 - a.value ** 2) / (2 * b.value * c())))) / r, be = () => 180 - G.value - al(), wide = () => c() / Math.sin(G.value * r);
+let k = 20, O = [200, 260];
+const canvas = fred.drawing(390, (g, w, h) => {
+  const P = [[0, 0], [a.value, 0], [b.value * Math.cos(G.value * r), b.value * Math.sin(G.value * r)]], circle = what.name.includes("circle"), R = wide() / 2, M = [a.value / 2, Math.sqrt(Math.max(0, R * R - a.value ** 2 / 4)) * (al() > 90 ? -1 : 1)];
+  const sq = circle ? [] : [[0, 1], [1, 2], [2, 0]].map(([i, j]) => { const [x, y] = P[i], [u, v] = P[j]; return [[x, y], [u, v], [u + v - y, v - u + x], [x + v - y, y - u + x]]; }); /* outward, for corners that go round against the clock */
+  const all = [...P, ...sq.flat(), ...(circle && R < 9 ? [[M[0] - R, M[1] - R], [M[0] + R, M[1] + R]] : [])], x = all.map(p => p[0]), y = all.map(p => p[1]), X0 = Math.min(...x), X1 = Math.max(...x), Y0 = Math.min(...y), Y1 = Math.max(...y); k = Math.min(36, (w - 70) / (X1 - X0), (h - 56) / (Y1 - Y0)); O = [(w - k * (X0 + X1)) / 2, (h + k * (Y0 + Y1)) / 2];
+  const at = p => [O[0] + k * p[0], O[1] - k * p[1]], [C, B, A] = P.map(at), mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  if (circle) { g.lineWidth = 1.5; g.ring(...at(M), k * R, "mute"); g.setLineDash([4, 5]); const e = at([M[0] + R * .8, M[1] + R * .6]); g.path("mute", at([M[0] - R * .8, M[1] - R * .6]), e); g.setLineDash([]); if (R < 9) g.words(`${fred.show(2 * R)} wide`, e[0] + 10, e[1] - 4, "mute", "left", true); g.lineWidth = 2; }
+  else sq.forEach((q, i) => { const p = q.map(at), m = mid(p[0], p[2]), v = [a.value, c(), b.value][i] ** 2; g.area(["red", "green", "blue"][i], p, .18); g.path(["red", "green", "blue"][i], [...p, p[0]]); g.words(fred.show(v), m[0], m[1] + 5, "ink", "center"); });
+  g.area("soft", [A, B, C], .8); g.lineWidth = 3; g.path("red", B, C); g.path("blue", C, A); g.path("green", A, B); g.lineWidth = 2; const S = [(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3], out = (p, d, s, c) => { const q = Math.hypot(p[0] - S[0], p[1] - S[1]) || 1; g.words(s, p[0] + d * (p[0] - S[0]) / q, p[1] + d * (p[1] - S[1]) / q + 5, c, "center", true); };
+  if (circle) { out(mid(B, C), 16, "a", "red"); out(mid(C, A), 16, "b", "blue"); out(mid(A, B), 16, "c", "green"); } out(A, 20, "A", "ink"); out(B, 20, "B", "ink"); out(C, 20, "C", "ink"); for (const p of [A, B, C]) g.dot(...p, 7, "ink");
+});
+fred.grab(canvas, () => [[O[0] + k * a.value, O[1]], [O[0] + k * b.value * Math.cos(G.value * r), O[1] - k * b.value * Math.sin(G.value * r)]], (i, x, y) => { if (!i) a.value = Math.max(.5, Math.min(10, (x - O[0]) / k)); else { const u = (x - O[0]) / k, v = Math.max(.01, (O[1] - y) / k); b.value = Math.max(.5, Math.min(10, Math.hypot(u, v))); G.value = Math.max(5, Math.min(175, Math.round(Math.atan2(v, u) / r))); } });
+fred.number("Side c", "", c);
+fred.number("Angles A, B, C", "", () => `${fred.show(al())}°, ${fred.show(be())}°, ${fred.show(G.value)}°`);
+fred.number("a/sin A = b/sin B = c/sin C", "", wide);
+fred.number("a² + b² − 2·a·b·cos C = c²", "", () => `${fred.show(a.value ** 2)} + ${fred.show(b.value ** 2)} ${Math.cos(G.value * r) > 0 ? "−" : "+"} ${fred.show(Math.abs(2 * a.value * b.value * Math.cos(G.value * r)))} = ${fred.show(c() ** 2)}`);
+fred.number("Area", "", () => a.value * b.value * Math.sin(G.value * r) / 2);
+</script>

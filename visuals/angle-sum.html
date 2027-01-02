@@ -1,0 +1,30 @@
+<!--
+title: Why sin(x + y) has two parts
+group: Trigonometry 4
+about: A stick of length 1 is held at the angle x + y. Two triangles lead to its tip, both with the angle x in them. Their heights add up to sin(x + y). The width of the lower one less that of the upper one is cos(x + y).
+controls: x (0° to 80°, now 32°); y (0° to 58°, now 30°); Look at (the height: sin(x + y) / the width: cos(x + y), now the height: sin(x + y))
+asked: angle addition formula, angle sum formula, addition formulas, sum of angles, sum of two angles
+also: angle addition formula sum of angles proof geometric sin(a+b) cos(a+b) compound angle
+-->
+<script>
+const x = fred.slider("x", 0, 80, 32, "°", 1), y = fred.slider("y", 0, () => 90 - x.value, 30, "°", 1), what = fred.choice("Look at", ["the height: sin(x + y)", "the width: cos(x + y)"]);
+const r = d => d * Math.PI / 180, S = v => Math.sin(r(v.value)), C = v => Math.cos(r(v.value)), up = () => what.name.startsWith("the height");
+fred.drawing(360, (g, w, h) => {
+  const k = 280, ox = 46, oy = h - 34, at = (a, b) => [ox + k * a, oy - k * b], F = [C(y) * C(x), C(y) * S(x)], T = [Math.cos(r(x.value + y.value)), Math.sin(r(x.value + y.value))];
+  const O = at(0, 0), f = at(...F), t = at(...T), foot = at(F[0], 0), turn = at(F[0], T[1]); /* foot of the lower triangle, and the corner of the upper one */
+  g.area("blue", [O, foot, f], .2); g.area("orange", [f, turn, t], .25); g.lineWidth = 1.4; g.path("blue", O, foot, f); g.path("orange", f, turn, t); g.setLineDash([4, 5]); g.path("mute", t, at(T[0], 0)); g.setLineDash([]);
+  g.lineWidth = 2; g.path("blue", O, f); g.path("orange", f, t); g.lineWidth = 4; g.path("ink", O, t); g.lineWidth = 2; const mark = (p, c, a, b, s, R) => { if (b - a < .07) return; g.beginPath(); g.strokeStyle = `var(--${c})`; g.arc(...p, R, -b, -a); g.stroke(); g.words(s, p[0] + (R + 12) * Math.cos((a + b) / 2), p[1] - (R + 12) * Math.sin((a + b) / 2) + 5, c, "center"); };
+  mark(O, "blue", 0, r(x.value), "x", 46); mark(O, "orange", r(x.value), r(x.value + y.value), "y", 58); mark(f, "blue", Math.PI / 2, Math.PI / 2 + r(x.value), "x", 34);
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], along = (a, b, s, c, off) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d < 46) return; const m = mid(a, b); g.words(s, m[0] + off * (b[1] - a[1]) / d, m[1] - off * (b[0] - a[0]) / d + 5, c, "center", true); };
+  along(O, f, "cos y", "blue", -22); along(f, t, "sin y", "orange", -24); along(O, t, "1", "ink", 14);
+  const X = Math.max(at(1, 0)[0] + 130, w * .7), W = 54;
+  if (up()) { g.lineWidth = 4; g.path("blue", foot, f); g.path("orange", f, turn); g.lineWidth = 2; if (F[1] > .1) g.words("sin x·cos y", foot[0] + 10, (foot[1] + f[1]) / 2 + 5, "blue", "left", true); if (T[1] - F[1] > .08) g.words("cos x·sin y", turn[0] + 10, (turn[1] + f[1]) / 2 + 5, "orange", "left", true);
+    const Y = v => oy - k * v; g.area("blue", [[X, oy], [X + W, oy], [X + W, Y(F[1])], [X, Y(F[1])]], .8); g.area("orange", [[X, Y(F[1])], [X + W, Y(F[1])], [X + W, Y(T[1])], [X, Y(T[1])]], .8); g.area("ink", [[X + W + 16, oy], [X + 2 * W + 16, oy], [X + 2 * W + 16, Y(T[1])], [X + W + 16, Y(T[1])]], .75); g.words("two heights", X + W / 2, Y(T[1]) - 10, "ink", "center"); g.words("sin(x + y)", X + 1.5 * W + 16, oy + 20, "ink", "center"); g.setLineDash([3, 5]); g.lineWidth = 1; g.path("mute", t, [X + 2 * W + 16, Y(T[1])]); g.setLineDash([]); }
+  else { g.lineWidth = 4; g.path("blue", O, foot); g.path("orange", t, turn); g.path("green", O, at(T[0], 0)); g.lineWidth = 2; g.words("cos x·cos y", (O[0] + foot[0]) / 2, oy + 22, "blue", "center"); if (F[0] - T[0] > .06) g.words("sin x·sin y", (t[0] + turn[0]) / 2, t[1] - 10, "orange", "center", true);
+    const x1 = Math.min(at(1, 0)[0] + 40, w - 60), k2 = Math.min(k, w - x1 - 8), bar = (y, a, b, c, s) => { g.area(c, [[x1 + k2 * a, y], [x1 + k2 * b, y], [x1 + k2 * b, y + 30], [x1 + k2 * a, y + 30]], .8); g.words(s, x1, y - 7, c === "orange" ? "orange" : c, "left"); }; bar(70, 0, F[0], "blue", "cos x·cos y"); bar(134, T[0], F[0], "orange", "less sin x·sin y"); bar(198, 0, T[0], "green", "leaves cos(x + y)"); }
+});
+fred.number(up() ? "sin x·cos y" : "cos x·cos y", "", () => up() ? S(x) * C(y) : C(x) * C(y));
+fred.number(up() ? "+ cos x·sin y" : "− sin x·sin y", "", () => up() ? C(x) * S(y) : S(x) * S(y));
+fred.number("Gives", "", () => up() ? S(x) * C(y) + C(x) * S(y) : +(C(x) * C(y) - S(x) * S(y)).toFixed(12));
+fred.number(up() ? "sin(x + y)" : "cos(x + y)", "", () => up() ? Math.sin(r(x.value + y.value)) : +Math.cos(r(x.value + y.value)).toFixed(12));
+</script>

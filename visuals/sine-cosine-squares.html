@@ -1,0 +1,25 @@
+<!--
+title: Why sin² + cos² is always 1
+group: Trigonometry 3
+about: sin and cos are the two short sides of a right triangle whose long side is 1. By Pythagoras the squares on the short sides together are as large as the square on the long one. Whatever one loses, the other gains.
+controls: Angle (0° to 90°, now 35°)
+asked: sin squared plus cos squared, sine squared plus cosine squared, pythagorean identity
+also: pythagorean identity pythagoras theorem proof squares area sine cosine secant tangent
+-->
+<script>
+const a = fred.slider("Angle", 0, 90, 35, "°", 1), K = 112, ox = 140, oy = 200, t = () => a.value * Math.PI / 180, S = () => Math.sin(t()), C = () => Math.cos(t());
+const c = fred.drawing(330, (g, w, h) => {
+  const s = S(), co = C(), k = K, at = (x, y) => [ox + k * x, oy - k * y], box = (col, name, ...p) => { const q = p.map(v => at(...v)); g.area(col, q, .32); g.path(col, [...q, q[0]]); const m = q.reduce((a, b) => [a[0] + b[0] / 4, a[1] + b[1] / 4], [0, 0]); g.words(name, m[0], m[1] + 5, "ink", "center"); };
+  box("blue", co > .32 ? "cos²" : "", [0, 0], [co, 0], [co, -co], [0, -co]); box("red", s > .32 ? "sin²" : "", [co, 0], [co, s], [co + s, s], [co + s, 0]); box("green", "1", [0, 0], [co, s], [co - s, s + co], [-s, co]);
+  g.path("ink", at(0, 0), at(co, 0), at(co, s), at(0, 0)); if (s > .12 && co > .12) g.path("ink", at(co - .08, 0), at(co - .08, .08), at(co, .08)); g.dot(...at(co, s), 8, "ink");
+  const x = Math.max(ox + k * 1.5 + 34, w * .56), W = 46, y1 = h - 40, H = 250, Y = v => y1 - H * v, bar = (x, lo, hi, c, s) => { g.area(c, [[x, Y(lo)], [x + W, Y(lo)], [x + W, Y(hi)], [x, Y(hi)]], .8); if (hi - lo > .07) g.words(s, x + W / 2, (Y(lo) + Y(hi)) / 2 + 5, "paper", "center"); };
+  bar(x, 0, co * co, "blue", "cos²"); bar(x, co * co, 1, "red", "sin²"); g.path("ink", [x, Y(0)], [x + W, Y(0)], [x + W, Y(1)], [x, Y(1)], [x, Y(0)]);
+  const x0 = x + W + 30, x1 = w - 8, X = d => x0 + (x1 - x0) * d / 360, pts = Array.from({ length: 181 }, (_, i) => [X(i * 2), Y(Math.cos(i * Math.PI / 90) ** 2)]); g.area("blue", [[x0, Y(0)], ...pts, [x1, Y(0)]], .55); g.area("red", [[x0, Y(1)], ...pts, [x1, Y(1)]], .55); g.path("ink", [x0, Y(1)], [x1, Y(1)]); g.path("ink", [x0, Y(0)], [x1, Y(0)]); g.setLineDash([3, 4]); g.path("ink", [X(a.value), Y(1)], [X(a.value), Y(0)]); g.setLineDash([]); g.dot(X(a.value), Y(co * co), 5, "ink");
+  for (const d of [0, 180, 360]) g.words(`${d}°`, X(d), y1 + 20, "mute", "center"); g.words("always up to 1", x1, Y(1) - 8, "ink", "right");
+});
+fred.grab(c, () => [[ox + K * C(), oy - K * S()]], (i, x, y) => { a.value = Math.max(0, Math.min(90, Math.round(Math.atan2(oy - y, x - ox) * 180 / Math.PI))); });
+fred.number("cos²", "", () => C() ** 2 < 1e-12 ? 0 : C() ** 2);
+fred.number("sin²", "", () => S() ** 2);
+fred.number("Together", "", () => +(S() ** 2 + C() ** 2).toFixed(12));
+fred.number("Divided by cos²: 1 + tan² = 1/cos²", "", () => C() > 1e-9 ? 1 / C() ** 2 : "no value at 90°");
+</script>
