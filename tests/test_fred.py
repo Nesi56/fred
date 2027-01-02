@@ -312,6 +312,7 @@ class TestFiles(Server):
         old(bare, "Who I am", [("user", "I am Sam, and " + "word " * 900 + "I keep otters in the shed."), ("assistant", "Noted.")], 9999999999993)
         try:
             got, ev = self.ask(("list_chats", {}), text="continue the racing game we made"); me = ev[0][1]["id"]
+            self.assertIn("leave them alone until the user refers to one", Engine.seen[0]["messages"][0]["content"])
             lines = got[0].split("\n"); self.assertRegex(lines[0], f'^{bare}: "Who I am", \\d+ .*, 1 message$'); self.assertTrue(lines[2].startswith(f'{milk}: "Grocery list"') and lines[2].endswith(", 1 message, 2 files"), lines[2])
             self.assertIn(f'{game}: "Racing game"', got[0]); self.assertNotIn(me, got[0])       # of every project, and this chat is not one of the others
             got, _ = self.ask(("list_chats", {"query": "otters shed"}), ("list_chats", {"query": "xylophone"}), ("read_chat", {"id": game}), ("read_chat", {"id": bare, "about": "otters"}), ("read_chat", {"id": "deadbeef"}), ("read_chat", {"id": me}), chat=me)
@@ -320,10 +321,10 @@ class TestFiles(Server):
             self.assertIn("about the project Racer", got[2]); self.assertIn("game loop in main.js", got[2])
             for f in (f"chats/{game}/sent/track.txt", f"chats/{game}/main.js"): self.assertIn(f, got[2]) # what was put in it, and its project
             self.assertIn("I keep otters in the shed.", got[3]); self.assertIn("there is no chat with that id", got[4]); self.assertIn("That is this chat", got[5])
-            got, ev = self.ask(("read_file", {"path": f"chats/{game}/main.js"}), ("read_file", {"path": f"chats/{game}/sent/track.txt"}), ("show_picture", {"path": f"chats/{milk}/pictures/cow.png"}), ("read_file", {"path": f"chats/{milk}/../../settings.json"}), ("read_file", {"path": f"chats/{milk}/nope.txt"}), chat=me)
+            got, ev = self.ask(("read_file", {"path": f"chats/{game}/main.js"}), ("read_file", {"path": f"chats/{game}/sent/track.txt"}), ("show_picture", {"path": f"chats/{milk}/pictures/cow.png"}), ("read_file", {"path": f"chats/{milk}/../../settings.json"}), ("read_file", {"path": f"chats/{milk}/nope.txt"}), ("show_picture", {"path": f"chats/{milk}/list.txt"}), chat=me)
             self.assertIn("let speed = 88;", got[0]); self.assertIn("Left, right, left.", got[1]); self.assertEqual([d["pictures"] for t, d in ev if "pictures" in d and t == "result"], [["pictures/cow.png"]])
             self.assertEqual((self.own(me) / "pictures/cow.png").read_bytes(), PNG)              # shown here, so it is in this chat as well
-            self.assertTrue(all(x.startswith("Error") for x in got[3:]), got[3:])
+            self.assertTrue(all(x.startswith("Error") for x in got[3:]), got[3:]); self.assertIn("read_file reads it", got[5])
             self.ask(("write_file", {"path": f"chats/{milk}/list.txt", "content": "rum\n"}), chat=me); self.assertEqual((self.own(milk) / "list.txt").read_text(), "milk\n")
             self.ask(("edit_file", {"path": f"chats/{game}/main.js", "old_text": "88", "new_text": "1"}), chat=me); self.assertEqual(Path(self.dir, "d/projects/Racer/main.js").read_text(), "let speed = 88;\n")
             got, _ = self.ask(("list_chats", {"query": "racing"}), ("read_file", {"path": f"chats/{milk}/list.txt"}), mode="code"); self.assertIn("Racing game", got[0]); self.assertIn("milk", got[1]) # in Code mode too
@@ -1219,7 +1220,7 @@ class TestVision(Server):
 
     def test_showing_what_is_not_a_picture(self):
         self.put("notes.txt", b"hello"); self.put("broken.png", b"not a picture")
-        for path, why in (("notes.txt", "not a picture"), ("broken.png", "cannot open"),
+        for path, why in (("notes.txt", "that is not a picture, and show_picture is only for those. The user has the file already"), ("broken.png", "cannot open"),
                           ("gone.png", "cannot open"), ("../../etc/passwd", "outside the folder")):
             Engine.seen = []; Engine.script = [[("show_picture", {"path": path})], "ok"]
             ev = self.send("show me " + path, mode="code")

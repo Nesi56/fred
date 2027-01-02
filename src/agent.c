@@ -81,7 +81,7 @@ static const char JUDGE_PROMPT[] =
 static const char GIVEN[] = "The files the user put on this message:\n\n";
 #define GIVEN_CHARS 24000
 static const char CHATS_PROMPT[] =
-    "\nThe user has other chats with you. When they refer to one, or to earlier work that is not in front of you, find it with list_chats and read_chat. "
+    "\nThe user has other chats with you. What was said there stays there: leave them alone until the user refers to one, or to earlier work that is not in front of you. Then find it with list_chats and read_chat. "
     "The files of another chat are named chats/ID/..., and read_file and show_picture open them.";
 static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is the only way to send changes there. Use it only when the user asks for that.";
 
@@ -126,11 +126,11 @@ static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is
     "const k = fred.choice('Metal', { steel: 7.85, gold: 19.3 }); one of several. k.value is what the chosen word stands for.\\n" \
     "fred.button('Shuffle', () => { ... }); a button.\\n" \
     "They label and place themselves, look like the rest of Fred, light or dark, and are worked out and drawn again after every change. So write no elements, styles, layout or events of your own. To draw, the colors are 'var(--ink)', 'var(--mute)', 'var(--green)', 'var(--blue)', 'var(--red)', 'var(--orange)' and 'var(--violet)'. Keep it small: one drawing or graph, and the controls that were asked for. Write each formula once, as a function, and use that everywhere. No address is fetched. Call this first, and say after it, in a sentence or two, what to try.", S("title", "one line saying what it shows") "," S("ready", "the name of a finished one, in place of html") "," S("start", "optional, for a finished one: what its controls begin with, such as Mass=3; Length=2") "," S("html", "the page: a <script> that uses these parts") "," S("old_text", "to change a line or two of the last one, in place of html: those lines alone, exactly as you wrote them, never the whole page") "," S("new_text", "what goes in their place, everywhere they stand"), "\"title\"")
-#define SHOW_TOOL FN("show_picture", "Put a picture in the chat, where the user sees it and you can look at it yourself. Use it whenever the user asks to be shown something rather than told about it: a picture from the web, or a file, such as a screenshot of a program you ran. Never answer with the address of a picture when you could show it.", S("path", "a file, or a web address ending in .png, .jpg and so on") "," S("about", "optional: one line saying what it shows"), "\"path\"")
+#define SHOW_TOOL FN("show_picture", "Put a picture in the chat, where the user sees it and you can look at it yourself. Use it whenever the user asks to be shown something rather than told about it: a picture from the web, or a picture file, such as a screenshot of a program you ran. Never answer with the address of a picture when you could show it. Texts and pages that you make need no showing: the user has them as files.", S("path", "a file, or a web address ending in .png, .jpg and so on") "," S("about", "optional: one line saying what it shows"), "\"path\"")
 
 /* The user's other chats, read-only, for when one of them is meant. */
 #define CHAT_TOOLS \
-    FN("list_chats", "List the user's other chats, each with its id and a piece of it: the newest, or those that fit some words best.", S("query", "optional: words that were used in it"), "") "," \
+    FN("list_chats", "When the user refers to another chat, or to something from before: list their other chats, each with its id and a piece of it, the newest or those that fit some words best.", S("query", "optional: words that were used in it"), "") "," \
     FN("read_chat", "Read one of the user's other chats: what was said and done in it, and which files it has.", S("id", "its id, from list_chats") "," S("about", "optional: what to look for in a long one"), "\"id\"")
 
 /* Other names the model gives an argument. It knows many programs' tools, and after a few steps it mixes them up. */
@@ -864,7 +864,7 @@ static void show_tool(Turn *t, const Json *a, Buf *out, Json *result) {
         char *full = find_file(t, path, 0, NULL), *own = full ? project_path(t->kept, full, 0) : NULL;
         const char *kind = full && picture_name(path) ? picture_of(full, &why) : NULL;
         if (!full) buf_str(out, "Error: that path leads outside the folder.");
-        else if (!picture_name(path)) buf_str(out, "Error: that is not a picture. show_picture is for pictures; use read_file for anything else.");
+        else if (!picture_name(path)) buf_fmt(out, "Error: that is not a picture, and show_picture is only for those. %s", !strncmp(path, "chats/", 6) ? "read_file reads it." : "The user has the file already and can open it, so there is nothing to show.");
         else if (!kind) buf_fmt(out, "Error: cannot open %s: %s.", path, why ? why : "unknown");
         else if (own) kept = plain_name(t->kept, own);
         else {
