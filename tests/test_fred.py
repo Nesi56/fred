@@ -964,6 +964,8 @@ class TestVision(Server):
         Engine.own = True
         ev, asked = go([one, one, "Try it."])
         self.assertEqual(asked, [("off", 1000), ("high", 600), ("off", 1000)])
+        # a thought that is cut short leads to the page
+        self.assertEqual([r.get("thinking_end") for r in Engine.seen], [None, "That is enough thinking. Now I call show_visual, with the whole page in html.", None])
         kinds = [t for t, d in ev]
         self.assertEqual((kinds.count("tool"), kinds.count("writing")), (1, 1))
         self.assertEqual([d["text"] for t, d in ev if t in ("text", "said")][:3], ["Here it is.", "", "Here it is."]) # the first is taken back
@@ -978,6 +980,7 @@ class TestVision(Server):
         self.assertEqual([m["content"][:11] for m in chat[1:]], ["Here it is.", "It is in th", "Try it."]) # and that is taken back
         Engine.own = False
         self.assertEqual(len(go([one, "Try it."])[1]), 2) # another engine would have to read everything again
+        self.assertFalse([r for r in Engine.seen if "thinking_end" in r]) # nor does it know this
 
     def test_a_visual_is_tried_before_it_is_shown(self):
         """Nothing here can run a page but the browser, so that says whether it works."""
@@ -1034,6 +1037,7 @@ class TestVision(Server):
         self.assertIn("It says: Sag 0.0 mm. Work out roughly what that should be.", told[0])
         self.assertIn("It says: Sag 1.7 mm. If one of these still cannot be right, tell the user plainly", told[1]) # asked once, then he is to be honest about it
         self.assertEqual(asked, [("off", 1000), ("high", 300), ("off", 1000)])
+        self.assertIn("If a number is wrong I correct that line now", Engine.seen[1]["thinking_end"])
         self.assertEqual((shown[0][1], shown[1][1], kept), (None, shown[0][0], [shown[1][0]])) # the second takes the place of the first
         self.assertEqual([(self.visuals / v).exists() for v, _ in shown], [False, True])
         self.assertIn("P * 1000 / 9", (self.visuals / shown[1][0]).read_text())

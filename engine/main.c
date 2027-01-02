@@ -41,6 +41,7 @@ typedef struct Job {
     int foretold, alike;     /* what was foretold for the next token, and how many tokens before it were alike; 0 if nothing was */
     double spent, begun, reading, writing, told; /* seconds */
     int save_at[2], prompt, known, wrote, most, think_most, think_least, from;
+    Tokens last; int lasts;  /* what ends a thought that has gone on for long enough, and how much of it is written */
     float heat, sure, least; int among; uint64_t dice;
     const Json *tools; int may_call;
     int state;
@@ -764,9 +765,23 @@ static int worth(int alike, int n) { /* of n guesses, as many as give the most w
 }
 
 /* ---- writing ---- */
+/* When it has thought enough, it may end the line. Then a sentence is put into its thought that leads to the answer, and the
+ * thought ends there. In its training no thought ended in the middle, or with a line break: cut off like that, the small
+ * model lost the thread now and then, and went on with something else altogether. */
 static int next_token(Job *j, float *row) { /* row: how likely each token is to follow */
-    int thought = j->state == THINKING && j->think_most > 0 ? j->wrote - j->think_most : -1; /* it has thought enough: let it end the line, and then answer */
-    return thought >= 60 || (thought >= 0 && j->thought.n && j->thought.s[j->thought.n - 1] == '\n') ? THINK_END : choose_from(j, row);
+    if (j->lasts && j->lasts < j->last.n) return j->last.t[j->lasts++];
+    int token = choose_from(j, row), over = j->state == THINKING && j->think_most > 0 ? j->wrote - j->think_most : -1, n;
+    if (over < 0 || token == THINK_END) return token;
+    const char *s = word(token, &n), *line = memchr(s, '\n', (size_t)n), *say = json_str(j->in, "thinking_end", "That is enough thinking. Now I answer.");
+    int begins = j->thought.n && j->thought.s[j->thought.n - 1] == '\n';
+    if (over < 60 && !line && !begins) return token;
+    Buf b = { 0 };
+    if (line) buf_add(&b, s, (size_t)(line - s)); /* the full stop that goes with it */
+    if (*say && (b.n || !begins)) buf_str(&b, "\n\n");
+    buf_str(&b, say);
+    add_text(&j->last, &b);
+    token_add(&j->last, THINK_END);
+    return j->last.t[j->lasts++];
 }
 static int write_down(Job *j, int token) { /* 0: the answer ends here, and j may be gone */
     Room *r = j->room;
@@ -972,7 +987,7 @@ static void chat_request(int fd, char *body, int only_measure) {
         if (!dead && poll(&q, 1, 0) > 0 && q.revents & (POLLRDHUP | POLLHUP | POLLERR)) dead = 1;
         if (dead) j->stop = 1;
     }
-    json_free(j->in); json_free(j->all_calls); free(j->next_word); free(j->rows);
+    json_free(j->in); json_free(j->all_calls); free(j->next_word); free(j->rows); free(j->last.t);
     buf_free(&j->out); buf_free(&j->text); buf_free(&j->thought); buf_free(&j->half); buf_free(&j->call);
     pthread_mutex_destroy(&j->lock); pthread_cond_destroy(&j->wake);
     free(j);

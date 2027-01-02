@@ -116,6 +116,10 @@ class Engine(Base):
         q = [{"role": "user", "content": "Prove that there are infinitely many primes. Check every step of it twice."}]
         a = self.ask(q, max_tokens=180, chat_template_kwargs={})["choices"][0]                      # here he may think for 60 tokens, and end the line
         self.assertTrue(a["message"]["reasoning_content"] and a["message"]["content"], a["message"])
+        # Cut off in the middle, or behind a line break, the small model lost the thread: no thought ended like that in its training.
+        self.assertTrue(a["message"]["reasoning_content"].endswith("\n\nThat is enough thinking. Now I answer."), a["message"])
+        c = self.ask(q, max_tokens=180, chat_template_kwargs={}, thinking_end="Now I say it.")["choices"][0]["message"]["reasoning_content"]
+        self.assertTrue(c.endswith("\n\nNow I say it."), c)
         b = self.ask(q, max_tokens=180, chat_template_kwargs={}, reasoning_effort="high")["choices"][0]  # one that does say gets what it asked for
         self.assertEqual((b["finish_reason"], b["message"]["content"]), ("length", ""), b["message"])
 

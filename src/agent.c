@@ -393,6 +393,7 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     else buf_fmt(b, "\"temperature\":%s,\"chat_template_kwargs\":{\"enable_thinking\":false},", stuck ? "1.0" : t->code ? "0.6,\"repeat_penalty\":1.0" : "0.7,\"repeat_penalty\":1.0"); /* more variety when it repeats itself */
     /* Fred's own engine puts the effort into the chat itself, where it can change without anything being read again. */
     if (t->own_engine) buf_fmt(b, "\"reasoning_effort\":\"%s\",\"thinking_budget\":%d,", !think || t->skip || task ? "off" : think > 1 || hard ? "high" : "low", think > 1 ? THINK_LONG : hard ? hard : THINK_SHORT);
+    if (t->own_engine && hard) buf_fmt(b, "\"thinking_end\":\"That is enough thinking. %s\",", t->mull == 2 ? "Now I call show_visual, with the whole page in html." : "If a number is wrong I correct that line now, and if not I answer the user."); /* his last thought, if he gets that far */
     buf_str(b, "\"messages\":[");
     /* Qwen4 is trained to obey this line, which must come first. Tarkh v2.4.3 leaves it out and
      * ignores the usual effort setting, so Fred writes it and opens the reasoning himself, below. */
