@@ -53,12 +53,15 @@ class Base(unittest.TestCase):
         with urllib.request.urlopen(r, timeout=900) as f: return json.load(f)
 
 
-class GoingBack(unittest.TestCase):
-    """Without the model."""
-    def test_a_chat_put_aside_comes_back_to_the_last_bit(self):
-        helper = HERE / "tests/aside"
+@unittest.skipUnless(HAVE, f"the model is not installed ({MODEL})")
+class GuessingAhead(unittest.TestCase):
+    """Without the server: it needs the memory for itself."""
+    def test_guesses_leave_every_number_as_it_was(self):
+        """The same tokens one at a time and with guesses among them, right ones and wrong ones: what may follow
+        each token, and all the chat remembers at the end, has to be the same to the last bit."""
+        helper = HERE / "tests/guess"
         if not helper.exists(): self.skipTest("run make test first")
-        r = subprocess.run([str(helper)], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([str(helper), str(MODEL), str(PAIRS)], capture_output=True, text=True, timeout=600)
         self.assertEqual((r.stdout.strip(), r.returncode), ("same", 0), r.stderr)
 
 
@@ -162,45 +165,42 @@ class Engine(Base):
         """The experts finish in any order. While they were also added up in that order, this
         question had three answers in six tries, with nothing guessed and nothing left to chance."""
         q = [{"role": "user", "content": "Write a C function that reverses a string in place."}]
-        self.post("/guess", {"n": 0})
         self.ask(q, max_tokens=30)      # this one reads the question, and the others go on from what was kept of it
         said = [self.ask(q, max_tokens=30)["choices"][0]["message"]["content"] for _ in range(5)]
         self.assertEqual(said, said[:1] * 5)
 
-    def test_what_is_guessed_and_then_put_back_leaves_no_mark(self):
-        """Guesses the model rejects have to be undone, and thirty of its forty layers keep a
-        running memory that cannot be wound back by forgetting a token, so the whole of it is
-        copied aside and brought back. That the copy is exact is checked in GoingBack, without
-        the model. Here the whole of it is put to work: a prompt repetitive enough that guesses
-        both stand and fail, where the answer comes out as it does with no guessing at all.
-
-        It does not test that guessing can never move a word. It can, rarely: reading several
-        places in one pass is not bit-for-bit the same arithmetic as reading them one at a
-        time, and where two words are all but tied the winner can change. In code that is being
-        quoted back, nothing is anywhere near a tie."""
+    def test_guessing_ahead_does_not_change_the_answer(self):
+        """Not with words that are nowhere near a tie, and not with a throw of the dice for each of them either. He guesses
+        wherever he can here, also where it does not pay, so that many are right and many are wrong."""
+        self.addCleanup(self.post, "/guess", {"n": 3})
         code = "\n".join(f"static int f{i}(int a, int b) {{ return a {op} b; }}" for i, op in enumerate("+-*"))
-        q = [{"role": "user", "content": "Here is some C:\n\n" + code + "\n\nPrint it back exactly."}]
-        self.post("/guess", {"n": 0})
-        plain = self.ask(q, max_tokens=110)["choices"][0]["message"]["content"]
-        was = self.post("/guess", {"n": 6})
-        quick = self.ask(q, max_tokens=110)["choices"][0]["message"]["content"]
-        now = self.post("/guess", {"n": 0})
-        stood, guessed = now["stood"] - was["stood"], now["guessed"] - was["guessed"]
-        self.assertGreater(stood, 0, "nothing was guessed right, so nothing was really tested")
-        self.assertLess(stood, guessed, "none was put back either, so the undoing went untested")
-        self.assertEqual(plain, quick)
+        for say, warmth, n in ((f"Here is some C:\n\n{code}\n\nPrint it back, with long instead of int.", 0, 110), ("Tell me a short story about a lighthouse keeper.", 1, 60)):
+            with self.subTest(say=say[:20]):
+                q = [{"role": "user", "content": say}]
+                self.ask(q, max_tokens=1)           # reads the question; the others go on from what was kept of it
+                self.post("/guess", {"n": 0})
+                plain = self.ask(q, max_tokens=n, temperature=warmth)["choices"][0]["message"]["content"]
+                was = self.post("/guess", {"n": 3, "always": 1})
+                quick = self.ask(q, max_tokens=n, temperature=warmth)["choices"][0]["message"]["content"]
+                now = self.post("/guess", {"n": 3})
+                self.assertEqual(plain, quick)
+                right, all_ = now["stood"] - was["stood"], now["guessed"] - was["guessed"]
+                if not warmth: self.assertGreater(right, 15, "hardly anything was guessed right, so little was tested")
+                self.assertGreater(all_ - right, 5, "hardly anything was guessed wrong, so little was tested")
 
-    def test_it_says_how_often_its_guesses_stand(self):
-        self.addCleanup(self.post, "/guess", {"n": 0})     # the other tests are about the engine without it
-        d = self.post("/guess", {"n": 4})
-        self.assertEqual(d["guess"], 4)
-        self.assertLessEqual(d["stood"], d["guessed"])     # it cannot agree with more than it guessed
-        before = d["guessed"]
-        self.ask([{"role": "user", "content": "Repeat exactly, three times: the cat sat on the mat."}], max_tokens=60)
-        self.assertGreater(self.post("/guess", {"n": 4})["guessed"], before)  # plain repetition is what it is for
+    def test_guessing_stops_where_the_answer_has_to(self):
+        """At the number of tokens that were asked for, even in the middle of guesses that are all right."""
+        self.addCleanup(self.post, "/guess", {"n": 3})
+        q = [{"role": "user", "content": "Repeat exactly, five times: the cat sat on the mat."}]
+        for n in (17, 18, 19, 20):
+            with self.subTest(n=n):
+                self.post("/guess", {"n": 3, "always": 1}); a = self.ask(q, max_tokens=n)
+                self.assertEqual([a["usage"]["completion_tokens"], a["choices"][0]["finish_reason"]], [n, "length"])
+        s = self.get("/state")
+        self.assertGreater(s["guessed_right"], 0); self.assertLessEqual(s["guessed_right"], s["guessed"])
 
     def test_the_guessing_dial_refuses_nonsense(self):
-        for n in (-1, 9, 1000):
+        for n in (-1, 4, 1000):
             with self.subTest(n=n), self.assertRaises(urllib.error.HTTPError) as e:
                 self.post("/guess", {"n": n})
             self.assertEqual(e.exception.code, 400)

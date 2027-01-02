@@ -29,13 +29,13 @@ fred-engine: $(ENGINE) $(wildcard engine/*.h) src/util.h
 tests/pictures: tests/pictures.c engine/decode.c engine/picture.c engine/team.c src/util.c $(wildcard engine/*.h)
 	$(CC) $(FLAGS) $(FAST) $(filter %.c,$^) -lm -o $@
 
-tests/aside: tests/aside.c engine/model.c engine/matrix.c engine/team.c engine/weights.c src/util.c $(wildcard engine/*.h)
+tests/guess: tests/guess.c engine/model.c engine/matrix.c engine/team.c engine/weights.c src/util.c $(wildcard engine/*.h)
 	$(CC) $(FLAGS) $(FAST) $(filter %.c,$^) -lm -o $@
 
 tests/matrix: tests/matrix.c engine/matrix.c $(wildcard engine/*.h)
 	$(CC) $(FLAGS) $(FAST) $(filter %.c,$^) -lm -o $@
 
-test: all tests/pictures tests/aside tests/matrix
+test: all tests/pictures tests/guess tests/matrix
 	python3 -m unittest discover -s tests
 
 install: all

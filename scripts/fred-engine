@@ -29,7 +29,7 @@ open=${FRED_OPEN:-1.5} dirs=${FRED_DIRS:-$here/models/uncensored.dirs}
 if [ "$open" != 0 ] && [ -n "${FRED_DIRS:-}" ] && [ ! -f "$dirs" ]; then echo "fred-engine: no directions at $dirs" >&2; exit 1; fi
 if [ "$open" != 0 ] && [ -f "$dirs" ]; then args+=(--open "$dirs" --open-by "$open"); fi
 # One thread for each real core by default.
-# How many tokens to guess ahead at once. 0 turns guessing off.
+# How many tokens to guess ahead at once, 3 at most and unless you say otherwise. 0 turns guessing off.
 if [ -n "${FRED_GUESS:-}" ]; then args+=(--guess "$FRED_GUESS"); fi
 if [ -n "${FRED_THREADS:-}" ] && [ "$FRED_THREADS" != auto ]; then args+=(--threads "$FRED_THREADS"); fi
 if [ -n "${FRED_MEMORY:-}" ]; then args+=(--memory "$FRED_MEMORY"); fi

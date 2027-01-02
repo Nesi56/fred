@@ -34,12 +34,8 @@ int chat_room(Chat *c, int tokens);         /* makes room for so many tokens; -1
 void chat_clear(Chat *c);
 void chat_free(Chat *c);
 /* All of it but the past, in state_bytes: enough to go back to this moment, because the past only grows. */
-void chat_save(const Chat *c, uint8_t *to);
+void chat_save(Chat *c, uint8_t *to);
 void chat_load(Chat *c, const uint8_t *from);
-/* The same for a moment, in memory, and to the last bit: chat_save rounds to 16-bit floats.
- * chat_back trades the two places, so going back costs nothing, and aside is spent. */
-int chat_aside(const Chat *c, Chat *aside); /* aside starts out empty and keeps its memory. -1 if there is none */
-void chat_back(Chat *c, Chat *aside);
 
 typedef struct {
     const int *token;
@@ -48,8 +44,11 @@ typedef struct {
     const int (*place)[3]; /* or NULL: one after the other */
     int want;              /* 0 nothing, 1 what follows the last token, 2 what follows each */
     float *out;            /* [want == 2 ? n : 1][VOCAB] */
+    int guessed;           /* 1: every token but the first is only a guess, at most GUESSES of them */
 } Batch;
 void model_run(Chat *c, const Batch *b);
+#define GUESSES 3          /* with so few in one pass every digit is the same as one token at a time */
+void model_right(Chat *c, int right); /* after a batch with guesses: so many of them were right, and the chat goes on behind those */
 extern double model_time[8]; /* seconds spent in each kind of work */
 extern void (*model_layer)(int layer); /* called before each layer, or NULL: to show how far it is */
 #endif

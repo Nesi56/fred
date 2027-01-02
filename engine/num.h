@@ -20,6 +20,13 @@ static inline F8 abs8(F8 v) { return (F8)((I8)v & 0x7fffffff); }
 static inline F8 pick8(I8 m, F8 a, F8 b) { return (F8)(((I8)a & m) | ((I8)b & ~m)); }
 static inline F8 max8(F8 a, F8 b) { return pick8(a > b, a, b); }
 static inline F8 min8(F8 a, F8 b) { return pick8(a < b, a, b); }
+static inline F8 fused8(F8 a, F8 b, F8 c) { /* a * b + c, rounded once. Said outright where two loops have to give the same last bit */
+#ifdef __FMA__
+    return (F8)__builtin_ia32_vfmaddps256(a, b, c);
+#else
+    return a * b + c;
+#endif
+}
 static inline float sum8(F8 v) { v = v + MIX(v, 4, 5, 6, 7, 0, 1, 2, 3); v = v + MIX(v, 2, 3, 0, 1, 6, 7, 4, 5); return v[0] + v[1]; }
 static inline F8 exp8(F8 x) {
     x = min8(max8(x, same8(-87.f)), same8(88.f));

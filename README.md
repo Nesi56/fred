@@ -266,50 +266,48 @@ echo performance | sudo tee /sys/devices/system/cpu/cpu*/cpufreq/scaling_governo
 
 ### Guessing ahead
 
-Fred can guess the next few tokens before the model has written them, put the guesses to it
-all in one pass, and keep the ones it would have chosen anyway. The guesses come from the text
-itself: the last time that same run of tokens went by, whatever followed it is tried again. No
-second model, nothing to download.
+Fred guesses the next few words before the model has written them, puts up to three of them to
+it in one pass, and keeps the ones it would have chosen anyway. The guesses come from the text
+itself: where the same last few tokens went by before, in this chat or in another one that is
+open, whatever followed them is tried again. No second model, nothing to download.
 
-Every place is still drawn from the model's own distribution for that place, in the same
-order, with one throw of the same dice, and a guess is kept only where the model would have
-chosen that word anyway. When a guess fails, what the model remembers is put back to the last
-bit, and a test checks that.
+**It does not change an answer.** Each word is drawn from the same numbers as without guessing,
+the same to the last bit, with the same throw of the dice. `tests/guess` reads the same tokens
+one at a time and with right and wrong guesses among them and compares every number, and in the
+table below every answer was the same both ways.
 
-It can still move a word, though, and now and then it does. Reading several places in one pass
-is not bit-for-bit the same arithmetic as reading them one at a time, so where two words are
-all but tied the winner can change. Asked for a C function with nothing left to chance
-(temperature 0), he wrote the same 54 words with guessing and without, and then one of the two
-put in a comment. Without guessing, asking again from the same point gives the same answer.
+It is on by itself. Fred counts how often his guesses stand, measures what one more token in a
+pass costs on the machine he runs on, and guesses only as many as pay, which is often none:
 
-What it is worth, on the 12 GB model without thinking, the three in turns so that a busy
-moment hits them all, middle of three:
-
-| what he is writing | off | guessing 4 | guessing 8 | guesses that stood |
+| what he is writing | L, off | L, on | M, off | M, on |
 |---|---|---|---|---|
-| prose | 16.3/s | 15.6/s | 16.7/s | none are made |
-| quoting code back | 13.5/s | 13.7/s | 14.2/s | 32 of 44 |
-| a numbered list | 14.0/s | 12.6/s | 12.6/s | 0 of 12 |
+| an explanation | 18.5 | 18.7 | 23.9 | 24.1 |
+| a Python class | 18.2 | 18.2 | 24.3 | 24.0 |
+| a table of planets | 18.3 | 18.4 | 23.9 | 24.1 |
+| a web page with two sliders | 18.3 | 18.8 | 24.2 | 24.3 |
+| a review of some C, with the fixed code | 18.2 | 18.1 | 23.7 | 26.7 |
+| a short script with one name changed | 18.1 | 20.1 | 23.4 | 31.2 |
+| a file of 2,600 characters with one name changed | 17.4 | 22.2 | 22.2 | 33.8 |
+| all of them | 18.1 | 19.1 | 23.6 | 26.2 |
 
-In prose nothing is guessed, so those three numbers differ by chance alone, and the others can
-be off by as much. Quoting code gains 2 to 5%, which is hardly more than that, and a list
-loses 10%. That is a poor showing next to the doubling this trick gives elsewhere, and the
-reason is worth knowing. One token takes 67 ms here, and five in one pass take 281: four times
-as long. Every token wants eight experts of its own in each layer, and of the 40 that five
-tokens ask for, 25 are different ones, so little of the work is shared. And thirty of this
-model's forty layers keep a running memory rather than a note per token, so after a guess that
-fails, the memory is put back and the tokens that did stand are read again, for 150 ms or
-more. Putting the memory aside takes only 3. The same batching pays handsomely at 512 tokens,
-which is why reading a prompt is so much faster than writing one.
+Tokens a second on a four-core cloud machine, 230 tokens of each, twice, in turns. Less than
+half a token either way is chance.
 
-So it is **off** unless you ask for it: a few per cent on code is not worth an answer that can
-move, and on everything else it is worth nothing or less. `FRED_GUESS=4` in `~/.config/fred/env`
-turns it on, and 8 reaches further. `POST /guess {"n": 4}` moves it while the engine runs and
-says how many guesses have stood, which is how the table above was measured.
+Why it is no more than that: one token takes 42 ms with M here, and each further one in the
+same pass 24, because every token wants eight experts of its own in each layer. With L it is 57
+and 40. So a guess has to be right about six times in ten to pay with M, and seven in ten with
+L, and only text that repeats something is that easy to foretell. Where the memory holds a
+machine back and not the arithmetic, which is likely in a laptop with one memory module, the
+tokens of one pass share the largest part of what has to be read, and guessing should pay more
+often. Nobody has measured that yet.
 
-It is worth keeping for two reasons. The Pi is another machine, where the sums may come out
-differently, and nobody has measured it there yet. And the hard part — putting a running memory back after a guess the model would not have made —
-is now written and tested, which is what a proper drafting model would need.
+It used to be off. Thirty of this model's forty layers keep a running memory rather than a note
+per token, and a wrong guess meant putting that memory back and reading again, which ate up what
+the right ones had saved. Now what a guess would change is kept beside the memory until it is
+known to be right, so a wrong one costs its share of the pass and nothing else.
+
+`FRED_GUESS=0` in `~/.config/fred/env` turns it off, and `POST /guess {"n": 0}` does so while
+the engine runs. Architecture → Model shows how many of the guesses were right.
 
 ### Pictures
 

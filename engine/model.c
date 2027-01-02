@@ -89,7 +89,8 @@ static Many m_wide, m_dim, m_dim2, m_low, m_half, m_mid;
  * measured; the tables of the streams are four times as big, and leave the fast memory sooner. */
 #define FEW 8
 static inline int few(int bits, int n) { return n <= (bits == 6 ? 4 : bits == 5 ? 6 : FEW); }
-static inline int few_wide(int bits, int n) { return n <= (bits == 6 ? 2 : 4); }
+static int guessing; /* this pass holds guesses: it takes the same way as one token alone, so that every digit is the same */
+static inline int few_wide(int bits, int n) { return guessing || n <= (bits == 6 ? 2 : 4); }
 static uint8_t *tables;
 static float *scratch[64];
 #define SCRATCH (512 * 64 * 4)
@@ -239,13 +240,67 @@ int chat_room(Chat *c, int tokens) { /* a full disk has to show here, not while 
     for (; c->pieces * PIECE_TOKENS < tokens; c->pieces++) if (posix_fallocate(c->past_file, (off_t)((size_t)c->pieces * piece_bytes), (off_t)piece_bytes)) return -1;
     return 0;
 }
+/* ---- tokens that are only guessed ----
+ * The model reads a guess like any other token, but the chat's running memory stays as it was after the
+ * token before it: what the guess would change is kept beside it, and the next pass makes the changes of
+ * those that were right, in the same order and to the same last bit. So a wrong guess costs its share of
+ * one pass; nothing is copied, put back or read again. */
+typedef struct { float key[16][128], add[32][128], keep[32]; } Learned; /* by one token in one layer: memory * keep + key * add */
+static struct {
+    Chat *c;                          /* the chat whose memory has yet to follow, or NULL */
+    int right;                        /* how many of the guesses it will follow */
+    int token[1 + GUESSES], before, place, n;
+    Learned (*learned)[GUESSES];      /* [DELTAS] */
+    float *tail, *echo;               /* [DELTAS][3 + 1 + GUESSES][WIDE], [9 + 1 + GUESSES][WIDE]: the rows before these tokens, and theirs */
+    float group[FULLS][1 + GUESSES][128], turn[1 + GUESSES][64]; /* after each of them */
+} late;
+static inline float *late_tail(int which, int row) { return late.tail + (size_t)(which * (3 + 1 + GUESSES) + row) * WIDE; }
+static void follow(float *S, const Learned *l, int pair, int h, int col) { /* 16 columns of a head's memory */
+    const float *k = l->key[pair];
+    F8 d0 = load8(l->add[h] + col), d1 = load8(l->add[h] + col + 8), keep_ = same8(l->keep[h]);
+    for (int r = 0; r < 128; r++) { save8(S + r * 16, fused8(load8(S + r * 16), keep_, k[r] * d0)); save8(S + r * 16 + 8, fused8(load8(S + r * 16 + 8), keep_, k[r] * d1)); }
+}
+static void follow_head(void *a, int p, int me) {
+    int which = p / 32, h = p % 32;
+    (void)a; (void)me;
+    for (int b = 0; b < 8; b++) for (int g = 0; g < late.right; g++) follow(late.c->mind + ((size_t)p * 8 + (size_t)b) * 2048, &late.learned[which][g], h / 2, h, b * 16);
+}
+static void follow_now(void) { /* when there is no next pass, or another chat's comes first */
+    Chat *c = late.c;
+    if (!c) return;
+    if (late.right) team_run(follow_head, NULL, DELTAS * 32);
+    for (int i = 0; i < DELTAS; i++) memcpy(c->tail + (size_t)i * 3 * WIDE, late_tail(i, 1 + late.right), 3 * WIDE * sizeof(float));
+    memcpy(c->echo, late.echo + (size_t)(1 + late.right) * WIDE, 9 * WIDE * sizeof(float));
+    late.c = NULL;
+}
+static void forget_late(const Chat *c) { if (late.c == c) late.c = NULL; }
+void model_right(Chat *c, int right) {
+    if (late.c != c) return;
+    late.right = right;
+    c->n = late.n + 1 + right; c->place = late.place + 1 + right;
+    c->before[0] = right ? late.token[right - 1] : late.before; c->before[1] = late.token[right];
+    for (int i = 0; i < FULLS; i++) memcpy(c->group[i], late.group[i][right], sizeof c->group[i]);
+    memcpy(c->turn, late.turn[right], sizeof c->turn);
+}
+static void guesses_begin(Chat *c, const Batch *b) {
+    if (!late.learned) {
+        late.learned = keep(sizeof *late.learned * DELTAS);
+        late.tail = keep(sizeof(float) * DELTAS * (3 + 1 + GUESSES) * WIDE);
+        late.echo = keep(sizeof(float) * (9 + 1 + GUESSES) * WIDE);
+    }
+    memcpy(late.token, b->token, sizeof(int) * (size_t)b->n);
+    late.n = c->n; late.before = c->before[1]; late.place = b->place ? b->place[0][0] : c->place;
+}
+
 void chat_clear(Chat *c) {
+    forget_late(c);
     memset(c->mind, 0, (MIND + TAIL + ECHO) * sizeof(float));
     memset(c->group, 0, sizeof c->group);
     c->before[0] = c->before[1] = END_OF_TEXT;
     c->n = c->place = 0;
 }
 void chat_free(Chat *c) {
+    forget_late(c);
     if (c->mind) munmap(c->mind, (MIND + TAIL + ECHO) * sizeof(float));
     if (c->past) munmap(c->past, (size_t)(c->most / PIECE_TOKENS) * piece_bytes);
     if (c->past && c->past_file >= 0) close(c->past_file);
@@ -256,7 +311,8 @@ static struct { float *f; uint8_t *b; } st;
 static void state_out(void *a, int p, int me) { (void)a; (void)me; for (size_t i = (size_t)p << 16; i < (size_t)(p + 1) << 16; i += 8) *(S8 *)(st.b + 2 * i) = __builtin_convertvector(load8(st.f + i), S8); }
 static void state_in(void *a, int p, int me) { (void)a; (void)me; for (size_t i = (size_t)p << 16; i < (size_t)(p + 1) << 16; i += 8) save8(st.f + i, __builtin_convertvector(*(const S8 *)(st.b + 2 * i), F8)); }
 _Static_assert(MIND % 65536 == 0 && sizeof(Rest) <= REST, "");
-void chat_save(const Chat *c, uint8_t *to) {
+void chat_save(Chat *c, uint8_t *to) {
+    if (late.c == c) follow_now();
     Rest r = { .n = c->n, .before = { c->before[0], c->before[1] }, .place = c->place };
     memcpy(r.group, c->group, sizeof r.group); memcpy(r.turn, c->turn, sizeof r.turn);
     memset(to, 0, REST); memcpy(to, &r, sizeof r);
@@ -266,32 +322,13 @@ void chat_save(const Chat *c, uint8_t *to) {
 }
 void chat_load(Chat *c, const uint8_t *from) {
     Rest r;
+    forget_late(c);
     memcpy(&r, from, sizeof r);
     c->n = r.n; c->before[0] = r.before[0]; c->before[1] = r.before[1]; c->place = r.place;
     memcpy(c->group, r.group, sizeof r.group); memcpy(c->turn, r.turn, sizeof r.turn);
     st.f = c->mind; st.b = (uint8_t *)(uintptr_t)from + REST;
     team_run(state_in, NULL, (int)(MIND >> 16));
     memcpy(c->tail, from + REST + 2 * MIND, 4 * (TAIL + ECHO));
-}
-static struct { float *to; const float *from; } put;
-static void put_aside(void *a, int p, int me) { (void)a; (void)me; memcpy(put.to + ((size_t)p << 16), put.from + ((size_t)p << 16), sizeof(float) << 16); }
-static void same_place(Chat *c, const Chat *as) {
-    c->n = as->n; c->before[0] = as->before[0]; c->before[1] = as->before[1]; c->place = as->place;
-    memcpy(c->group, as->group, sizeof c->group); memcpy(c->turn, as->turn, sizeof c->turn);
-}
-int chat_aside(const Chat *c, Chat *aside) {
-    if (!aside->mind && room_for_mind(aside)) return -1;
-    same_place(aside, c);
-    put.to = aside->mind; put.from = c->mind;
-    team_run(put_aside, NULL, (int)(MIND >> 16));
-    memcpy(aside->tail, c->tail, 4 * (TAIL + ECHO));
-    return 0;
-}
-void chat_back(Chat *c, Chat *aside) {
-    Chat spent = *c;
-    same_place(c, aside);
-    c->mind = aside->mind; c->tail = aside->tail; c->echo = aside->echo;
-    aside->mind = spent.mind; aside->tail = spent.tail; aside->echo = spent.echo;
 }
 
 /* ---- one input, a few or many, through matrices that share them ---- */
@@ -436,7 +473,7 @@ static void unmix_part(void *a, int p, int me) {
 static void unmix(int n) { team_run(unmix_part, NULL, n); }
 
 /* ---- a running memory of fixed size ---- */
-static struct { const Layer *l; float *mind, *tail; int n; } dl;
+static struct { const Layer *l; float *mind, *tail; const float *before; int n; Learned *late; int right; } dl; /* before: the three rows before these tokens; late: what guesses changed or will change */
 #define TURNS 64 /* tokens taken through one head at a time */
 
 static void delta_rates(void *a, int p, int me) { /* how fast each head forgets, and how much it learns */
@@ -449,22 +486,25 @@ static void delta_rates(void *a, int p, int me) { /* how fast each head forgets,
         logit[i * 64 + 32 + h] = 1.f / (1.f + expf(-dot_brain(dl.l->b + h * DIM, x, DIM)));
     }
 }
-/* 16 columns of a head's memory, 128 rows: forget, learn what the token adds, and answer its question. */
-static void remember(float *S, const float *q, const float *k, const float *v, const float *rate, int h, int n, float *out) {
+/* 16 columns of a head's memory, 128 rows: forget, learn what the token adds, and answer its question.
+ * With guess, only the first token changes the memory; the others change a copy, and leave here what they would add. */
+static void remember(float *S, const float *q, const float *k, const float *v, const float *rate, int h, int n, float *out, Learned *guess, int col) {
+    float copy[128 * 16] __attribute__((aligned(64))), *to = S;
     F8 m0 = { 0 }, m1 = m0, o0 = m0, o1 = m0;
     for (int r = 0; r < 128; r++) { F8 s0 = load8(S + r * 16), s1 = load8(S + r * 16 + 8); m0 += k[r] * s0; m1 += k[r] * s1; }
     for (int t = 0; t < n; t++, q += 128, k += 128, v += 128, out += 128, rate += 64) {
         float keep_ = rate[h], learn = rate[32 + h];
-        F8 d0 = (load8(v) - keep_ * m0) * learn, d1 = (load8(v + 8) - keep_ * m1) * learn;
+        F8 d0 = (load8(v) - keep_ * m0) * learn, d1 = (load8(v + 8) - keep_ * m1) * learn, kept = same8(keep_);
         o0 = o1 = m0 = m1 = same8(0);
-        const float *next = k + 128;
+        const float *next = k + 128, *from = to;
+        if (guess && t) { to = copy; save8(guess[t - 1].add[h] + col, d0); save8(guess[t - 1].add[h] + col + 8, d1); }
         if (t + 1 < n) for (int r = 0; r < 128; r++) {
-            F8 s0 = load8(S + r * 16) * keep_ + k[r] * d0, s1 = load8(S + r * 16 + 8) * keep_ + k[r] * d1;
-            save8(S + r * 16, s0); save8(S + r * 16 + 8, s1);
+            F8 s0 = fused8(load8(from + r * 16), kept, k[r] * d0), s1 = fused8(load8(from + r * 16 + 8), kept, k[r] * d1);
+            save8(to + r * 16, s0); save8(to + r * 16 + 8, s1);
             o0 += q[r] * s0; o1 += q[r] * s1; m0 += next[r] * s0; m1 += next[r] * s1;
         } else for (int r = 0; r < 128; r++) {
-            F8 s0 = load8(S + r * 16) * keep_ + k[r] * d0, s1 = load8(S + r * 16 + 8) * keep_ + k[r] * d1;
-            save8(S + r * 16, s0); save8(S + r * 16 + 8, s1);
+            F8 s0 = fused8(load8(from + r * 16), kept, k[r] * d0), s1 = fused8(load8(from + r * 16 + 8), kept, k[r] * d1);
+            save8(to + r * 16, s0); save8(to + r * 16 + 8, s1);
             o0 += q[r] * s0; o1 += q[r] * s1;
         }
         save8(out, o0); save8(out + 8, o1);
@@ -484,7 +524,7 @@ static void delta_heads(void *a, int p, int me) { /* two heads that share questi
     const int mine[3][2] = { { p * 128, 128 }, { 2048 + p * 128, 128 }, { 4096 + p * 256, 256 } }; /* their channels */
     (void)a;
 #define TAILS(to, from) for (int i = 0; i < 3; i++) for (int r = 0; r < 3; r++) memcpy((to) + r * WIDE + mine[i][0], (from) + r * WIDE + mine[i][0], (size_t)mine[i][1] * sizeof(float))
-    TAILS(raw, dl.tail); /* the three tokens before these */
+    TAILS(raw, dl.before); /* the three tokens before these */
     for (int f = 0; f < dl.n; f += TURNS) {
         int n = dl.n - f < TURNS ? dl.n - f : TURNS;
         const float *x = in + (size_t)f * WIDE;
@@ -493,7 +533,12 @@ static void delta_heads(void *a, int p, int me) { /* two heads that share questi
         unit(q, n, 0.0883883476f); unit(k, n, 1); /* the first is 1 / sqrt(128) */
         for (int h = 2 * p; h < 2 * p + 2; h++) {
             conv_part(dl.l->conv, x + 4096 + h * 128, WIDE, 4096 + h * 128, n, v);
-            for (int b = 0; b < 8; b++) remember(dl.mind + (size_t)(h * 8 + b) * 2048, q, k, v + b * 16, logit + f * 64, h, n, o + b * 16);
+            for (int b = 0; b < 8; b++) {
+                float *S = dl.mind + (size_t)(h * 8 + b) * 2048;
+                for (int g = 0; g < dl.right; g++) follow(S, &dl.late[g], p, h, b * 16); /* the guesses of the last pass that were right */
+                remember(S, q, k, v + b * 16, logit + f * 64, h, n, o + b * 16, guessing ? dl.late : NULL, b * 16);
+            }
+            if (guessing) for (int t = 1; t < n; t++) dl.late[t - 1].keep[h] = logit[t * 64 + h];
             for (int t = 0; t < n; t++) {
                 const float *y = o + t * 128, *z = wide + (size_t)(f + t) * 4096 + h * 128;
                 float s = 1.f / sqrtf(dot(y, y, 128) / 128 + 1e-6f), *to = N + (size_t)(f + t) * 4096 + h * 128;
@@ -501,11 +546,17 @@ static void delta_heads(void *a, int p, int me) { /* two heads that share questi
             }
         }
     }
-    TAILS(dl.tail, raw + (size_t)dl.n * WIDE);
+    if (!guessing) { TAILS(dl.tail, raw + (size_t)dl.n * WIDE); return; }
+    for (int t = 1; t < dl.n; t++) memcpy(dl.late[t - 1].key[p], k + t * 128, 128 * sizeof(float));
+    for (int i = 0; i < 3; i++) for (int r = 0; r < 3 + dl.n; r++) memcpy(dl.tail + r * WIDE + mine[i][0], raw + r * WIDE + mine[i][0], (size_t)mine[i][1] * sizeof(float)); /* which of them are the last three will be known later */
 #undef TAILS
 }
 static void delta(const Layer *l, Chat *c, int which, int n) {
+    int behind = late.c == c;
     dl.l = l; dl.n = n; dl.mind = c->mind + (size_t)which * 32 * 128 * 128; dl.tail = c->tail + (size_t)which * 3 * WIDE;
+    dl.before = behind ? late_tail(which, 1 + late.right) : dl.tail;
+    dl.right = behind ? late.right : 0; dl.late = behind || guessing ? late.learned[which] : NULL;
+    if (guessing) dl.tail = late_tail(which, 0);
     team_run(delta_rates, NULL, n * 8);
     mul.k = 2;
     mul.t[0] = (Term){ .m = &l->in[0], .y = raw + 3 * WIDE, .stride = WIDE };
@@ -584,6 +635,7 @@ static void full_marks(int n) { /* one mark for every four tokens, by which they
         int at = fl.from + i;
         if (at % 4 == 0) { memset(g, 0, sizeof m); memcpy(turn, rot + i * 64, sizeof turn); }
         for (int j = 0; j < 128; j += 8) save8(g + j, load8(g + j) + load8(k + j) * 0.25f);
+        if (guessing) { memcpy(late.group[fl.which][i], g, sizeof m); memcpy(late.turn[i], turn, sizeof turn); }
         if (at % 4 != 3) continue;
         Past o = past(c, fl.which, at / PIECE_TOKENS);
         int s = at % PIECE_TOKENS / 4;
@@ -927,7 +979,7 @@ static void pair_add(void *a, int i, int me) {
     }
 }
 static void word_pairs(Chat *c, int n) {
-    memcpy(raw, c->echo, 9 * WIDE * sizeof(float));
+    memcpy(raw, late.c == c ? late.echo + (size_t)(1 + late.right) * WIDE : c->echo, 9 * WIDE * sizeof(float));
     team_run(pair_get, NULL, n);
     mul.k = 1;
     mul.t[0] = (Term){ .m = &pairs.key, .y = N, .stride = WIDE };
@@ -936,7 +988,8 @@ static void word_pairs(Chat *c, int n) {
     multiply(X, DIM, n, &m_dim);
     team_run(pair_gate, NULL, n);
     team_run(pair_add, NULL, n);
-    memmove(c->echo, raw + (size_t)n * WIDE, 9 * WIDE * sizeof(float));
+    if (guessing) memcpy(late.echo, raw, (size_t)(9 + n) * WIDE * sizeof(float));
+    else memcpy(c->echo, raw + (size_t)n * WIDE, 9 * WIDE * sizeof(float));
 }
 
 /* ---- the whole way ---- */
@@ -969,6 +1022,9 @@ static void positions(Chat *c, const Batch *b) {
 void model_run(Chat *c, const Batch *b) {
     int n = b->n, deltas = 0, fulls = 0;
     double t0 = seconds(), t1;
+    guessing = b->guessed && n > 1 && n <= 1 + GUESSES;
+    if (late.c != c) follow_now();
+    if (guessing) guesses_begin(c, b);
 #define SPENT(i) (t1 = seconds(), model_time[i] += t1 - t0, t0 = t1)
     if (!embed_size) {
         const Entry *e = file_find(&model_file, "model.language_model.embed_tokens.weight");
@@ -1008,6 +1064,8 @@ void model_run(Chat *c, const Batch *b) {
         multiply(X, DIM, k, &m_dim);
         SPENT(6);
     }
+    late.c = guessing ? c : NULL;
+    if (guessing) { model_right(c, 0); return; } /* until it is said how many were right */
     c->before[0] = n > 1 ? b->token[n - 2] : c->before[1];
     c->before[1] = b->token[n - 1];
     c->n += n;
