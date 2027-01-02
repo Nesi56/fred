@@ -39,6 +39,7 @@ typedef struct Turn {
     int again;             /* it came with Fred. 1: if he shows the same one once more, that takes its place. 2: only if he then names the result that is wanted. 3: the message asks for just this, as it is */
     int unfit;             /* how often in this turn one that came with Fred was sent back before the user saw it: what he described cannot work */
     const Ready *fits;     /* the finished visual that the message seems to be about, or NULL */
+    int see;               /* the message asks for something to be seen */
     int mull;              /* a visual comes out right more often if he reasons first. He did not: 1 ask again, 2 this reply, 3 done. 4: in this reply he checks what it says */
     int vision;            /* the engine can see pictures; set by turn_run */
     int own_engine;        /* it is Fred's own, which takes the reasoning effort as a setting; set by turn_run */

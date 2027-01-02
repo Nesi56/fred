@@ -398,6 +398,12 @@ He thinks for a moment before he makes one, also when he is set to answer right 
 that he got the bending of a beam wrong in six tries out of six. With it the formula was right
 in six out of six, but in three of those he mixed up units or drew it the wrong way round.
 
+We asked for six things that nobody has prepared (a gyroscope, pulleys, compound interest, the gears
+of a bicycle, cooling coffee, a parabola), twice with each of the two model files. 20 of the 24 ran
+without a fault at the first try. It was 12 before he thought a little cooler about them
+(temperature 0.7 instead of 1.0). He now does the same in Code mode: of 24 short programs that the
+small file wrote after thinking briefly, 12 passed their tests, and 7 before.
+
 It looks like the rest of Fred, light or dark. Change the theme and it changes too, and keeps
 what you had set in it. The ones he made before he knew how do the same.
 

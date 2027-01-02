@@ -983,6 +983,17 @@ class TestVision(Server):
         self.assertEqual(len(go([one, "Try it."])[1]), 2) # another engine would have to read everything again
         self.assertFalse([k for r in Engine.seen for k in ("thinking_end", "last_call") if k in r]) # nor does it know these
 
+    def test_he_thinks_cooler_where_it_ends_in_code(self):
+        """Of 24 visuals, 12 worked at the first try with the heat that Qwen advises for reasoning, and 20 with this one."""
+        page, heat = [("show_visual", {"title": "x", "html": "<script>fred.slider('a', 0, 1)</script>"})], lambda: [r["temperature"] for r in Engine.seen]
+        for own in (True, False):
+            Engine.own = own
+            for text, script, want, kw in (("Is 91 a prime?", ["No."], [1.0], {"think": "long"}), ("Show me how a gyroscope works", ["Look."], [.7], {"think": "short"}), ("Fix it", ["Done."], [.7], {"think": "short", "mode": "code"}),
+                                           ("go", [page, page, "Done."] if own else [page, "Done."], [.7] * (3 if own else 2), {})):
+                with self.subTest(own=own, text=text):
+                    Engine.seen, Engine.script = [], script
+                    self.send(text, **kw); self.assertEqual(heat()[:len(want)], want)
+
     def test_a_visual_is_tried_before_it_is_shown(self):
         """Nothing here can run a page but the browser, so that says whether it works."""
         bad, good = "<script>fred.number('a', 'N', () => b)</script>", "<script>fred.number('a', 'N', () => 1)</script>"

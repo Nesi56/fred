@@ -390,7 +390,9 @@ static void build_request(Buf *b, const Turn *t, const Json *messages, int tools
     int hard = t->mull == 2 ? THINK_VISUAL : t->mull == 4 ? THINK_CHECK : 0, think = hard && !t->think ? 1 : t->think;
     if (t->hush && t->own_engine && tools && !task) buf_str(b, "\"tool_choice\":\"none\","); /* the tools stay in the request, so nothing has to be read again */
     if (t->own_engine && tools && !task) buf_str(b, "\"last_call\":[\"show_visual\"],"); /* it is tried out first. The small model went on in the same breath, and looked for files that nobody spoke of */
-    if (think) buf_str(b, "\"temperature\":1.0,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,"); /* Qwen's advice for reasoning */
+    /* Qwen's advice for reasoning is 1.0, and for the models before this one 0.6 where it ends in code. With 1.0, 12 of 24 visuals
+     * worked at the first try, and with 0.7 it was 20. Of 24 short programs by the small model, 7 were right, and then 12. */
+    if (think) buf_fmt(b, "\"temperature\":%s,\"top_p\":0.95,\"top_k\":20,\"min_p\":0,\"repeat_penalty\":1.0,", hard || t->see || t->code ? "0.7" : "1.0");
     else buf_fmt(b, "\"temperature\":%s,\"chat_template_kwargs\":{\"enable_thinking\":false},", stuck ? "1.0" : t->code ? "0.6,\"repeat_penalty\":1.0" : "0.7,\"repeat_penalty\":1.0"); /* more variety when it repeats itself */
     /* Fred's own engine puts the effort into the chat itself, where it can change without anything being read again. */
     if (t->own_engine) buf_fmt(b, "\"reasoning_effort\":\"%s\",\"thinking_budget\":%d,", !think || t->skip || task ? "off" : think > 1 || hard ? "high" : "low", think > 1 ? THINK_LONG : hard ? hard : THINK_SHORT);
@@ -1984,13 +1986,13 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
     const Ready *one = NULL; /* of the finished visuals: the one that the message asks for, and for nothing else */
     Buf begin = { 0 }; /* and what it says of its controls */
     t->fits = NULL;
-    t->unfit = t->shows = t->hush = 0;
+    t->unfit = t->shows = t->hush = t->see = 0;
     if (!t->expert && !images->child && !(t->files && t->files->type == J_ARR && t->files->child)) {
         Buf near = { 0 };
         const Ready *v_last;
         const char *begun = "";
         size_t said = full.n;
-        int show = ready_asked(text, &one, &near, &begin);
+        t->see = ready_asked(text, &one, &near, &begin);
         if (t->code && one) { buf_str(&near, one->name); one = NULL; } /* there it can be the name of something in the project */
         if (near.n) {
             char *first = xstrndup(near.s, strcspn(near.s, ","));
@@ -2011,7 +2013,7 @@ int turn_run(Turn *t, Json *messages, const char *text, const Json *pictures) {
             buf_fmt(&full, "\n\n(The visual above is %s%s%s. If the user wants to see it with other values, call show_visual with ready and with all of its values in start. Change no file for that.", v_last->name, *begun ? ", begun with " : "", begun);
             start_names(&full, v_last);
             buf_str(&full, ")");
-        } else if (show && !one && !t->code) buf_str(&full, "\n\n(If a visual helps here, call show_visual before you write anything. The user sees nothing of it until then.)");
+        } else if (t->see && !one && !t->code) buf_str(&full, "\n\n(If a visual helps here, call show_visual before you write anything. The user sees nothing of it until then.)");
         near.n = 0;
         ready_pins(text, &near);
         if (near.n) buf_fmt(&full, "\n\n(From a table, and certain. Pins by number: %s.)", near.s);
