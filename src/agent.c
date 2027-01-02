@@ -92,7 +92,7 @@ static const char HUB_PROMPT[] = "\nThis project is on GitHub. save_to_github is
 #define READ_TOOLS \
     FN("list_files", "List the files here.", S("folder", "optional folder"), "") "," \
     FN("search_files", "Find the passages in the files that best match some words.", S("query", "words to look for"), "\"query\"") "," \
-    FN("read_file", "Read a file: code, text, PDF, Word or a picture. Every fifth line has its number. Lines you already have above and that have not changed are left out.", S("path", "file") "," I("start", "first line, default 1") "," I("lines", "how many, default all that fit"), "\"path\"")
+    FN("read_file", "Read a file: code, text, PDF, Word or a picture. In a program, every fifth line has its number. Lines you already have above and that have not changed are left out.", S("path", "file") "," I("start", "first line, default 1") "," I("lines", "how many, default all that fit"), "\"path\"")
 #define WRITE_TOOLS \
     FN("write_file", "Create or replace a whole file.", S("path", "file") "," S("content", "full new content") "," B("append", "true: add content to the end of the file instead"), "\"path\",\"content\"") "," \
     FN("edit_file", "Replace one exact piece of text in a file. old_text must occur exactly once.", S("path", "file") "," S("old_text", "text to replace") "," S("new_text", "replacement"), "\"path\",\"old_text\",\"new_text\"")
@@ -944,7 +944,7 @@ static char *changed_visual(const Turn *t, const char *old, const char *with, Bu
     if (!was) { buf_str(out, "Error: there is none to change yet. Give the whole page in html."); return NULL; }
     if (strstr(was, old)) for (; (hit = strstr(from, old)); from = hit + n) { buf_add(&now, from, (size_t)(hit - from)); buf_str(&now, with); }
     else { /* it may only be set in by more or less */
-        long at = seen_find(was, old, with, &n, &better, &near);
+        long at = seen_find("page.html", was, old, with, &n, &better, &near);
         if (at < 0 && strstr(was, READY_MARK)) buf_str(out, "Error: old_text is not in that page. It came with Fred, and you have not seen its script. To set its controls, call show_visual with its name in ready and the values in start. Only to change how it works, read it first.");
         else if (at < 0) buf_fmt(out, "Error: old_text is not in that page. %s%s%s", near.n ? "The lines that come closest are:\n" : "", near.n ? near.s : "", "Copy it exactly, or give the whole page in html.");
         else { buf_add(&now, was, (size_t)at); buf_str(&now, better); from = was + at + n; }
@@ -1267,7 +1267,7 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
                 if (!hit) { /* it may only be set in by more or less */
                     char *better = NULL;
                     Buf near = { 0 };
-                    long found = seen_find(was, json_str(a, "old_text", ""), json_str(a, "new_text", ""), &old, &better, &near);
+                    long found = seen_find(of ? of : path, was, json_str(a, "old_text", ""), json_str(a, "new_text", ""), &old, &better, &near);
                     if (found >= 0) {
                         char *part = xstrndup(was + found, old);
                         hit = was + found;
@@ -1278,8 +1278,8 @@ static int run_tool(Turn *t, const char *name, const char *raw, int again, int p
                         file = from ? xstrdup(of) : plain_name(t->root, full);
                         seen_forget(t->messages, file); /* it will want to look */
                         buf_str(out, "Error: old_text was not found. ");
-                        if (near.n) buf_fmt(out, "The lines that come closest are:\n%sCopy them exactly, without line numbers.", near.s);
-                        else buf_str(out, "Read the file and copy it exactly, without line numbers.");
+                        if (near.n) buf_fmt(out, "The lines that come closest are:\n%sCopy them exactly", near.s); else buf_str(out, "Read the file and copy it exactly");
+                        buf_str(out, seen_numbered(file) ? ", without line numbers." : ".");
                     }
                     free(better); buf_free(&near);
                 }

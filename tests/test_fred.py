@@ -457,7 +457,7 @@ class TestAgent(Server):
         f = self.home / "w.txt"; f.write_bytes(b"one\r\ntwo\r\nthree\r\n")
         Engine.script = [[("read_file", {"path": "w.txt"}), ("edit_file", {"path": "w.txt", "old_text": "one\ntwo", "new_text": "1\n2\n2b"})], "ok"]
         self.send("go", mode="code", auto_edit=True)
-        self.assertEqual([f.read_bytes(), Engine.seen[1]["messages"][-2]["content"]], [b"1\r\n2\r\n2b\r\nthree\r\n", "1\tone\ntwo\nthree\n"])
+        self.assertEqual([f.read_bytes(), Engine.seen[1]["messages"][-2]["content"]], [b"1\r\n2\r\n2b\r\nthree\r\n", "one\ntwo\nthree\n"])
         Engine.script = [[("write_file", {"path": "w.txt", "content": "a\nb\n"})], "ok"]
         self.send("go", mode="code", auto_edit=True); self.assertEqual(f.read_bytes(), b"a\r\nb\r\n")
     def test_chat_mode_cannot_change_things(self):
@@ -506,7 +506,7 @@ class TestAgent(Server):
         Engine.script = [[("read_file", {"path": "big.txt"}), ("read_file", {"path": "big.txt", "start": 2990})], "ok"]
         self.send("read", mode="code")
         a, b = [m["content"] for m in Engine.seen[1]["messages"] if m["role"] == "tool"]
-        self.assertIn("read again with start=", a); self.assertLess(len(a), 7500); self.assertTrue(b.startswith("2990\tline 2990 é"))
+        self.assertIn("read again with start=", a); self.assertLess(len(a), 7500); self.assertTrue(b.startswith("[from line 2990]\nline 2990 é\n"))
     def answers(self): return [m["content"] for m in Engine.seen[-1]["messages"] if m["role"] == "tool"]
     def test_nothing_is_read_twice(self):
         text = "".join(f"let v{i} = {i};\n" for i in range(1, 41))

@@ -7,7 +7,7 @@
 #define AROUND 2      /* lines shown on both sides of what is new */
 #define WORTH 6       /* so many lines or more are left out together */
 #define WIDEST 300    /* characters of a line that is only shown to say where something is */
-#define EACH_NUMBER 5 /* every fifth line has its number: with one on each, a file takes a fifth more tokens */
+#define EACH_NUMBER 5 /* in a program, every fifth line has its number: with one on each, a file takes a fifth more tokens */
 
 /* ---- the lines of a text, and a number that tells each from others ---- */
 typedef struct { const char *s; size_t n; } Line;
@@ -103,15 +103,26 @@ static void match(const uint64_t *old, int m, const uint64_t *now, int n, int *a
     free(l);
 }
 
-static void put_line(Buf *out, const Line *l, int i, int *number, size_t show) {
-    if (*number || (i + 1) % EACH_NUMBER == 0) buf_fmt(out, "%d\t", i + 1);
-    *number = 0;
+int seen_numbered(const char *path) {
+    static const char CODE[] = " c h cc cpp cxx hpp hh m mm cs java kt kts swift go rs zig d js mjs cjs ts tsx jsx vue svelte html htm css scss less php py pyi pyw rb pl pm lua r jl sh bash zsh fish ps1 bat cmd"
+                               " sql asm s v sv vhd vhdl ino pde dart scala clj hs ml fs ex exs erl lisp el scm tcl f f90 pas vb gd glsl hlsl vert frag cu cl cmake mk gradle nix tf proto ";
+    const char *dot = strrchr(path, '.');
+    char k[12] = " ";
+    size_t n = 1;
+    if (!dot || strchr(dot, '/') || strlen(dot + 1) > 8) return 0;
+    while (*++dot) k[n++] = (char)tolower((unsigned char)*dot);
+    k[n++] = ' '; k[n] = 0;
+    return n > 2 && strstr(CODE, k) != NULL;
+}
+static void put_line(Buf *out, const Line *l, int i, int *number, size_t show) { /* number: -1: none in this file, 1: this line has it in any case */
+    if (*number > 0 || (!*number && (i + 1) % EACH_NUMBER == 0)) buf_fmt(out, "%d\t", i + 1);
+    if (*number > 0) *number = 0;
     buf_add(out, l[i].s, show);
     buf_str(out, show < l[i].n ? " [line cut]\n" : "\n");
 }
 
 int seen_show(Json *messages, Json *to, const char *path, const char *text, int start, int lines, int again, size_t most, Buf *out) {
-    int n, m, less = 0, number = 1;
+    int n, m, less = 0, first_number = seen_numbered(path) ? 1 : -1, number = first_number;
     Line *l = split(text, &n);
     size_t base = out->n;
     if (start < 1) start = 1;
@@ -133,11 +144,12 @@ int seen_show(Json *messages, Json *to, const char *path, const char *text, int 
         if (k - i < WORTH && !(i == first && k == end)) memset(say + i, 1, (size_t)(k - i));
         i = k + 1;
     }
+    if (number < 0 && first && say[first]) buf_fmt(out, "[from line %d]\n", start);
     for (int i = first; i < end;) {
         if (!say[i]) {
             int k = i;
             while (k < end && !say[k]) k++;
-            less = 1; number = 1;
+            less = 1; number = first_number;
             if (i == first && k == end) buf_fmt(out, "%s has not changed: you have lines %d-%d above, just as they are now.", path, i + 1, k);
             else buf_fmt(out, "[lines %d-%d have not changed, you have them above]\n", i + 1, k);
             i = k;
@@ -181,10 +193,10 @@ void seen_edited(Json *messages, Json *to, const char *path, const char *as, con
         if ((i < a || i > b) && !shown && (k < 0 || k >= nw || known[k] < 0)) after[i] = 0;
     }
     save(messages, to, path, after, n);
-    int from = a > AROUND ? a - AROUND : 0, end = b + AROUND < n ? b + AROUND + 1 : n, number = 1;
-    if (n) buf_str(out, " Now it says:\n");
+    int from = a > AROUND ? a - AROUND : 0, end = b + AROUND < n ? b + AROUND + 1 : n, first_number = seen_numbered(path) ? 1 : -1, number = first_number;
+    if (n && number < 0 && from) buf_fmt(out, " From line %d on it now says:\n", from + 1); else if (n) buf_str(out, " Now it says:\n");
     for (int i = from; i < end; i++) {
-        if (b - a > 11 && i > a + 3 && i < b - 2) { if (i == a + 4) { buf_str(out, "[...]\n"); number = 1; } continue; }
+        if (b - a > 11 && i > a + 3 && i < b - 2) { if (i == a + 4) { buf_str(out, "[...]\n"); number = first_number; } continue; }
         put_line(out, l, i, &number, l[i].n > WIDEST ? utf8_cut(l[i].s, WIDEST) : l[i].n);
     }
     free(l); free(w); free(mine); free(before); free(after); free(known);
@@ -213,7 +225,7 @@ static char *no_numbers(const char *s) { /* without the numbers read_file puts b
     if (!had) { buf_free(&b); return xstrdup(s); }
     return buf_take(&b);
 }
-long seen_find(const char *text, const char *old, const char *new_text, size_t *n, char **with, Buf *out) {
+long seen_find(const char *path, const char *text, const char *old, const char *new_text, size_t *n, char **with, Buf *out) {
     char *o = no_numbers(old), *w = no_numbers(new_text);
     const char *hit = *o ? strstr(text, o) : NULL;
     long found = -1;
@@ -261,7 +273,7 @@ long seen_find(const char *text, const char *old, const char *new_text, size_t *
         }
     }
     if (found < 0 && best && best * 3 >= need) {
-        int a = where > AROUND ? where - AROUND : 0, b = where + (need < 40 ? need : 40) + AROUND, number = 1;
+        int a = where > AROUND ? where - AROUND : 0, b = where + (need < 40 ? need : 40) + AROUND, number = seen_numbered(path) ? 1 : -1;
         for (int i = a; i < b && i < nt; i++) put_line(out, t, i, &number, t[i].n > WIDEST ? utf8_cut(t[i].s, WIDEST) : t[i].n);
     }
     free(t); free(l); free(v); free(o); free(w);
