@@ -136,6 +136,9 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
   let zone, due, clock = 0, last = 0, turn = 0, pause, drags, drawn = [], worked = [];
   const lost = new Set(); /* results that are not a number */
 
+  /* "const rate = () => r.value / 100", and then rate.value, as if it were a slider. It is clear what he means. */
+  Object.defineProperty(Function.prototype, "value", { configurable: true, get() { return this(); }, set(value) { Object.defineProperty(this, "value", { value, writable: true, configurable: true }); } });
+
   /* His script runs once. What it works out at the top from a slider, such as const I = b * h ** 3 / 12, would stay as it
    * was for good. So when such a slider moves, the whole script runs again, and each part gives back what it made the first
    * time. Not if it puts things on the page itself or waits for something: those would be there twice. */
@@ -287,13 +290,14 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     unit ??= "";
     if (typeof unit !== "string" || (unit.trim() && !isNaN(unit) && f !== undefined)) [unit, f] = [f ?? "", unit]; /* a unit is never a number */
     const p = part("number", label);
-    p.unit = unit; p.by = by;
+    p.unit = unit; p.by = by; p.f = f;
     if (!p.box) {
       const out = p.out = el("output");
-      own(out, { value: { get: () => p.v, set: v => { p.v = v?.tagName ? v.value : v; out.textContent = show(p.v, p.unit); p.box?.classList.toggle("long", out.textContent.length > 44); } }, set: { value: v => { out.value = v; } } });
+      const fresh = () => { if (p.f === undefined) return p.v; if (p.busy) { p.self = true; return NaN; } p.busy = true; try { const v = now(p.f); return v?.tagName ? v.value : v; } finally { p.busy = false; } }; /* a graph may need it before it is shown */
+      own(out, { value: { get: fresh, set: v => { p.v = v?.tagName ? v.value : v; out.textContent = show(p.v, p.unit); p.box?.classList.toggle("long", out.textContent.length > 44); } }, set: { value: v => { out.value = v; } } });
       p.box = el("div"); p.box.append(el("span", "", label), out); place("numbers", p.box);
     }
-    if (f !== undefined) worked.push(() => { if (by && !p.met) { p.met = true; reach(label, unit, f, by); } p.out.value = now(f); if (Number.isNaN(p.v)) lost.add(label); });
+    if (f !== undefined) worked.push(() => { if (by && !p.met) { p.met = true; reach(label, unit, f, by); } p.out.value = p.out.value; if (Number.isNaN(p.v)) lost.add(p.self ? `${label}, which is worked out from itself,` : label); });
     return p.out;
   };
 
@@ -376,13 +380,14 @@ td, th { border: 1px solid var(--mute); padding: 3px 10px; text-align: left; }
     if (k) sizes[k] = first;
     return Math.min(first, room / v);
   };
-  const graph = ({ x = "", y = "", from = 0, to = 1, curve, height = 280, log = "", mark }) => { /* log: "x", "y" or "xy"; mark: where on x we are now */
+  const graph = ({ x = "", y = "", from = 0, to = 1, curve, height = 280, log = "", mark, labels = [] }) => { /* log: "x", "y" or "xy"; mark: where on x we are now */
     const INKS = ["--blue", "--orange", "--violet", "--green"], TOPS = [1, 1.5, 2, 3, 4, 5, 6, 8, 10], n = 400;
     const [[xname, xunit], [yname, yunit]] = [x, y].map(s => (/^(.+?)(?:, *| *\()([^(),]+)\)?$/.exec(s) || [s, s, ""]).slice(1));
     const p = part("graph", y);
     const c = drawing(height, (g, w, h) => {
       let { top = 0, low = 0, hand } = p;
-      const a = now(from), b = now(to), lines = typeof curve === "function" ? [["", curve]] : Object.entries(curve);
+      const a = now(from), b = now(to), several = typeof curve === "function" && curve(a); /* he may give back a list */
+      const lines = Array.isArray(several) ? several.map((_, i) => [labels[i] ?? "", x => curve(x)[i]]) : typeof curve === "function" ? [["", curve]] : Object.entries(curve);
       const far = log.includes("x"), steep = log.includes("y"), tens = (a, b) => Array.from({ length: Math.floor(Math.log10(b) + 1e-9) - Math.ceil(Math.log10(a) - 1e-9) + 1 }, (_, i) => 10 ** (Math.ceil(Math.log10(a) - 1e-9) + i));
       const at = i => far ? a * (b / a) ** (i / n) : a + (b - a) * i / n, ys = lines.map(([, f]) => Array.from({ length: n + 1 }, (_, i) => f(at(i)))), all = ys.flat().filter(Number.isFinite);
       if (!all.length) lost.add(y);
